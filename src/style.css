@@ -117,6 +117,8 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 .card.room .art::after { display: none; }
 .card.room .art img { position: absolute; top: calc(9% + 3px); left: calc(13% + 3px); width: calc(74% - 6px); height: calc(91% - 3px); object-fit: cover; mask: var(--arch) center / 100% 100% no-repeat; }
 .card.sel { box-shadow: 0 0 0 3px var(--gold-hi), 0 8px 18px #000a; transform: translateY(-4px); }
+/* Circled in the notebook: ringed in red ink when picking an accusation. */
+.card.circled { outline: 3px solid #d0412f; outline-offset: 3px; }
 .card.can { box-shadow: 0 0 0 3px var(--gold-hi); animation: beckon 1.4s ease-in-out infinite; }
 .card.dim { opacity: 0.35; }
 .card.back { width: 54px; aspect-ratio: 3 / 4; padding: 0; background: url(/art/ui-cardback.webp) center / cover, #231b42; border: 2px solid var(--gold); }
@@ -348,20 +350,43 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .notebook tbody tr:not(.cat) th { display: flex; align-items: center; gap: .35rem; text-align: start; }
 .notebook tbody .thumb { width: 24px; height: 24px; border-radius: 5px; box-shadow: 0 0 0 1px #2b1f1466; }
 .notebook tbody th span { position: relative; }
-/* Held: a hand-drawn ink strike, slightly askew. */
-.notebook tr.held th span::after { content: ''; position: absolute; inset-inline: -2px; top: 52%; height: 2px; background: #2b1f14cc; border-radius: 2px; transform: rotate(-2deg); }
-.notebook tr.held th { color: #2b1f1499; }
-.notebook tr.held .thumb { filter: grayscale(1) sepia(.4); opacity: .55; }
-.notebook tr.solved { background: linear-gradient(90deg, #e6c96f88, #e6c96f22); }
-.notebook tr.solved th { font-weight: 700; color: var(--ink-red); }
-.notebook .seal { width: 26px; height: auto; margin-inline-start: auto; filter: drop-shadow(0 1px 1px #0006); animation: stamp .45s cubic-bezier(.2, 1.6, .4, 1) both; }
+/* Card names are buttons: tap to strike the row out, again to circle it. */
+.notebook th .name { all: unset; display: flex; align-items: center; gap: .35rem; cursor: pointer; border-radius: 6px; }
+.notebook th .name:focus-visible { outline: 2px solid var(--ink-red); outline-offset: 2px; }
+.notebook th .name:disabled { cursor: default; }
+.notebook tr.struck > * { position: relative; }
+.notebook tr.struck > ::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--ink-red); opacity: .85; pointer-events: none; }
+.notebook tr.struck th { color: #2b1f1499; }
+.notebook tr.struck .thumb { filter: grayscale(1) sepia(.4); opacity: .55; }
+.notebook tr.circled th span { padding: 0 .4em; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink-red); color: var(--ink-red); font-weight: 700; }
+/* Cards in a player's hand: coloured for ones I know, grey for the rest. */
+.notebook .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 30px; margin: 4px auto 0; }
+.notebook .dots i { width: 6px; height: 6px; border-radius: 50%; background: #8a7f6e55; box-shadow: inset 0 0 0 1px #2b1f1433; }
+.notebook .dots i.on { background: var(--c); box-shadow: 0 0 0 1px #2b1f1488; }
 .notebook td { text-align: center; padding: 1px; }
 .notebook .cell { box-shadow: none; display: inline-grid; place-items: center; width: 100%; min-width: 24px; height: 24px; padding: 0; border-radius: 5px; background: #fff3; border: 1px solid #8a6f2e55;
   color: var(--ink-dark); font-family: var(--display); font-size: 1rem; font-weight: 700; line-height: 1; box-shadow: inset 0 1px 2px #5a3d1a33; }
 .notebook button.cell:hover { background: #fff8; border-color: var(--c); }
 .notebook .cell:disabled { opacity: 1; cursor: default; }
-.notebook .cell.has { background: radial-gradient(circle, color-mix(in srgb, var(--c) 75%, white) 55%, color-mix(in srgb, var(--c) 40%, white)); border-color: var(--c); color: #1c1530; box-shadow: inset 0 0 0 1px #fff6; }
-.notebook .cell.not { background: none; border-color: transparent; box-shadow: none; color: #8a7a5c; }
+.notebook .cell { position: relative; }
+.notebook .cell.m-v { color: var(--ink-green); font-size: 1.1rem; }
+/* Marks the game made: filled and fixed. */
+.notebook .cell.auto.m-v { background: radial-gradient(circle, color-mix(in srgb, var(--c) 75%, white) 55%, color-mix(in srgb, var(--c) 40%, white)); border-color: var(--c); color: #1c1530; box-shadow: inset 0 0 0 1px #fff6; }
+.notebook .cell.auto.m-x { background: #8a6f2e1f; border-color: transparent; box-shadow: none; }
+.notebook .cell sub { position: absolute; inset-inline-end: 2px; bottom: 1px; font-size: .62rem; color: #3b2a8a; font-family: var(--body, inherit); }
+.note-pick { position: fixed; z-index: 30; display: grid; gap: 2px; padding: 6px 8px; border-radius: 6px; --c: var(--gold);
+  background: #f6ecd2; border: 1px solid #8a6f2e; box-shadow: 0 10px 24px #0008, inset 0 1px 0 #fff8; color: var(--ink-dark); }
+.note-pick .marks, .note-pick .nums { display: flex; gap: 4px; justify-content: space-between; }
+.note-pick .marks { padding-bottom: 4px; border-bottom: 1px solid #a8892e66; }
+.notebook .note-pick .cell, .note-pick .num { all: unset; display: grid; place-items: center; width: 40px; height: 36px; border-radius: 6px; cursor: pointer;
+  font-family: var(--display); font-weight: 700; font-size: 1.35rem; line-height: 1; }
+.notebook .note-pick .cell:hover, .note-pick .num:hover { background: #fff7; }
+.note-pick .cell.on, .note-pick .num.on { background: #fff9; box-shadow: inset 0 0 0 2px var(--ink-red); }
+.note-pick .num { color: #1c1530; }
+.note-pick .erase { color: #1c1530; font-size: 1.2rem; }
+.notebook .note-pick .m-x { color: var(--ink-red); }
+.notebook .note-pick .m-v { color: var(--ink-green); }
+.note-pick .num:focus-visible, .note-pick .cell:focus-visible { outline: 2px solid var(--ink-red); outline-offset: 1px; }
 .notebook .cell.m-x { color: var(--ink-red); font-size: 1.1rem; }
 .notebook .cell.m-q { color: #7a5a12; background: #f1d48a99; }
 .notebook .cell.m-bang { color: var(--ink-green); background: #9fd6a888; border-color: var(--ink-green); }

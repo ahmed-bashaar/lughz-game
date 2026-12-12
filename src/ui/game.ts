@@ -6,11 +6,10 @@ import type { Mark, Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
 import { audioToggles, narrate, say, sfx, tension } from '../audio';
-import { deduce } from './deduce';
+import { crossRest, deduce, handSize } from './deduce';
 import { h, modal } from './dom';
 import { asset } from '../asset';
 
-const MARKS: Mark[] = ['', 'x', '?', '!'];
 
 export function cardEl(c: Card, images: Images, onclick?: () => void, extra = '') {
   const kind = SUSPECTS.includes(c as Suspect) ? 'suspect' : WEAPONS.includes(c as Weapon) ? 'weapon' : 'room';
@@ -206,52 +205,106 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   }
 
   let freshNote = '';
-  function notesEl() {
+  let openNote = ''; // the box whose palette is open
+  let notesNode: HTMLElement | undefined;
+  let closePick: AbortController | undefined;
+  const GLYPH: Record<Mark, string> = { '': '', v: '✓', x: '✕', '?': '?', '!': '!' };
+  const MARK_CLASS: Record<Mark, string> = { '': 'none', v: 'v', x: 'x', '?': 'q', '!': 'bang' };
+  function notesEl(): HTMLElement {
     const s = sess.state;
     const n = sess.notes();
-    const { grid, solved } = deduce(s, sess.me, sess.hand(), sess.shown());
+    const grid = deduce(s, sess.shown());
+    const redraw = () => notesNode?.replaceWith(notesEl());
     const thumb = (c: Card) => {
       const kind = SUSPECTS.includes(c as Suspect) ? 'suspect' : WEAPONS.includes(c as Weapon) ? 'weapon' : 'room';
       const img = images[`${kind}-${c}`];
       return h('i', { class: `thumb ${kind}`, style: { '--c': COLORS[c as Suspect] ?? 'var(--gold)', ...(img?.naturalWidth ? { '--img': `url("${img.src}")` } : {}) } });
     };
-    const head = h('tr', {}, h('th', {}), s.players.map((p, i) =>
-      h('th', { style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect), class: i === sess.me ? 'me' : '' }, thumb(p.suspect))));
+    const hand = sess.hand();
+    // Under each player: a coloured dot per card I know they hold, grey for the rest.
+    const known = (i: number) => i === sess.me ? hand.length : [...grid].filter(([c, row]) => row[i] === 'has' || (!row[i] && n[`${c}@${i}`] === 'v')).length;
+    const head = h('tr', {}, h('th', {}), s.players.map((p, i) => {
+      const size = handSize(i, s.players.length), k = Math.min(known(i), size);
+      return h('th', { style: { '--c': COLORS[p.suspect] }, title: `${nameOf(p.suspect)} · ${k}/${size}`, class: i === sess.me ? 'me' : '' },
+        thumb(p.suspect),
+        h('span', { class: 'dots', 'aria-label': `${k}/${size}` }, Array.from({ length: size }, (_, d) => h('i', { class: d < k ? 'on' : '' }))));
+    }));
+    // Marks and a number 1-5 for one box. The game's own marks are fixed; a number can still go on them.
+    const palette = (c: Card, i: number, auto: string, mark: Mark, num: string) => {
+      const k = `${c}@${i}`;
+      const pick = (fn: () => void) => () => (sfx('note', 0.5), (freshNote = k), (openNote = ''), fn());
+      const setMark = (m: Mark) => {
+        sess.setNote(k, mark === m ? '' : m);
+        if (m === 'v' && mark !== 'v') for (const j of crossRest(grid.get(c)!, i)) sess.setNote(`${c}@${j}`, 'x');
+      };
+      return h('div', { class: 'note-pick', role: 'group', 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}`,
+        onkeydown: (e: KeyboardEvent) => e.key === 'Escape' && ((openNote = ''), redraw()) },
+        h('span', { class: 'marks' },
+          !auto && (['x', 'v', '?', '!'] as Mark[]).map((m) =>
+            h('button', { class: `cell m-${MARK_CLASS[m]} ${mark === m ? 'on' : ''}`, 'aria-pressed': String(mark === m), onclick: pick(() => setMark(m)) }, GLYPH[m])),
+          h('button', { class: 'cell erase', 'aria-label': t('noteErase'), title: t('noteErase'),
+            onclick: pick(() => (auto || sess.setNote(k, ''), sess.setNote(`${k}#`, ''))) }, '⌫')),
+        h('span', { class: 'nums' }, ['1', '2', '3', '4', '5'].map((d) =>
+          h('button', { class: `num ${num === d ? 'on' : ''}`, 'aria-pressed': String(num === d), onclick: pick(() => sess.setNote(`${k}#`, num === d ? '' : d)) }, d))));
+    };
     const rows = (title: string, cards: readonly Card[]) => [
       h('tr', { class: 'cat' }, h('th', { colspan: String(s.players.length + 1) }, h('span', {}, title))),
       ...cards.map((c) => {
         const row = grid.get(c)!;
-        const held = row.indexOf('has');
-        return h('tr', { class: `${held >= 0 ? 'held' : ''} ${solved.has(c) ? 'solved' : ''}` },
-          h('th', { title: solved.has(c) ? t('envelope') : held >= 0 ? `${t('heldBy')} ${nameOf(s.players[held].suspect)}` : '' },
-            thumb(c), h('span', {}, nameOf(c)), solved.has(c) && h('img', { class: 'seal', src: asset('art/ui-envelope.webp'), alt: t('envelope') })),
+        const mine = hand.includes(c);
+        const look = mine ? 's' : n[c] === 's' || n[c] === 'o' ? n[c] : '';
+        // Tap a card's name: struck out, then circled, then plain. My own cards stay struck.
+        const next = () => (sfx('note', 0.5), sess.setNote(c, look === '' ? 's' : look === 's' ? 'o' : ''));
+        return h('tr', { class: look === 's' ? 'struck' : look === 'o' ? 'circled' : '' },
+          h('th', {}, h('button', { class: 'name', disabled: mine, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : t('noteName'), onclick: next },
+            thumb(c), h('span', {}, nameOf(c)))),
           row.map((auto, i) => {
             const k = `${c}@${i}`;
-            const mark = auto ? '' : (n[k] ?? '');
+            const mark: Mark = auto === 'has' ? 'v' : auto === 'not' ? 'x' : ((n[k] ?? '') as Mark);
+            const num = n[`${k}#`] ?? '';
             return h('td', { style: { '--c': COLORS[s.players[i].suspect] } },
               h('button', {
-                class: `cell ${auto} m-${{ '': 'none', x: 'x', '?': 'q', '!': 'bang' }[mark]} ${k === freshNote ? 'fresh' : ''}`,
-                disabled: !!auto || undefined,
-                'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}`,
-                onclick: () => (sfx('note', 0.5), (freshNote = k), sess.setNote(k, MARKS[(MARKS.indexOf(mark) + 1) % MARKS.length])),
-              }, auto === 'has' ? '✓' : auto === 'not' ? '·' : mark === 'x' ? '✕' : mark));
+                class: `cell m-${MARK_CLASS[mark]} ${auto ? 'auto' : ''} ${k === freshNote ? 'fresh' : ''}`,
+                'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}${auto ? ` (${t('noteAuto')})` : ''}`,
+                'aria-expanded': String(openNote === k),
+                onclick: () => ((openNote = openNote === k ? '' : k), redraw()),
+              }, GLYPH[mark], num && h('sub', {}, num)),
+              openNote === k && palette(c, i, auto, mark, num));
           }));
       }),
     ];
     freshNote = '';
     const key = (cls: string, m: string, label: string) => h('li', {}, h('b', { class: `cell ${cls}` }, m), label);
-    return h('section', { class: 'notebook' },
+    notesNode = h('section', { class: 'notebook' },
       h('h3', {}, t('notebook')),
       h('table', {}, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS), rows(t('weapons'), WEAPONS), rows(t('rooms'), ROOMS))),
       h('footer', {},
         h('p', {}, t('noteHint')),
-        h('ul', {}, key('has', '✓', t('noteHas')), key('m-x', '✕', t('noteNo')), key('m-q', '?', t('noteMaybe')), key('m-bang', '!', t('noteSure')))));
+        h('ul', {}, key('m-v', '✓', t('noteHas')), key('m-x', '✕', t('noteNo')), key('m-q', '?', t('noteMaybe')), key('m-bang', '!', t('noteSure')),
+          key('m-v auto', '✓', t('noteAuto'))))) as HTMLElement;
+    closePick?.abort();
+    queueMicrotask(() => {
+      const pick = notesNode?.querySelector<HTMLElement>('.note-pick');
+      if (!pick?.isConnected) return;
+      // Fixed to the viewport, so the drawer's scroll box never clips it; a tap elsewhere or a scroll closes it.
+      // A transformed ancestor moves the fixed origin: measure where 0,0 lands and offset from there.
+      pick.style.left = pick.style.top = '0px';
+      const o = pick.getBoundingClientRect(), r = pick.parentElement!.getBoundingClientRect(), w = o.width, ht = o.height;
+      pick.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) - o.left}px`;
+      pick.style.top = `${(r.bottom + ht + 6 > innerHeight ? r.top - ht - 4 : r.bottom + 4) - o.top}px`;
+      pick.querySelector('button')?.focus({ preventScroll: true });
+      closePick = new AbortController();
+      const shut = (e: globalThis.Event) => !pick.parentElement!.contains(e.target as Node) && ((openNote = ''), redraw());
+      document.addEventListener('pointerdown', shut, { signal: closePick.signal });
+      document.addEventListener('scroll', shut, { signal: closePick.signal, capture: true });
+    });
+    return notesNode;
   }
 
   function picker<T extends Card>(title: string, options: readonly T[], selected: { v?: T }) {
     const row = h('div', { class: 'cards pick' });
     const draw = () =>
-      row.replaceChildren(...options.map((c) => cardEl(c, images, () => ((selected.v = c), draw()), selected.v === c ? 'sel' : '')));
+      row.replaceChildren(...options.map((c) => cardEl(c, images, () => ((selected.v = c), draw()), `${selected.v === c ? 'sel' : ''} ${sess.notes()[c] === 'o' ? 'circled' : ''}`)));
     draw();
     return h('div', {}, h('h4', {}, title), row);
   }

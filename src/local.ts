@@ -2,7 +2,7 @@
 import type { Card, Suspect } from './game/data';
 import { dealLocal, type Envelope } from './game/deal';
 import { apply, matching, newGame, type State } from './game/engine';
-import type { Intent, Mark, Session } from './session';
+import type { Intent, Session } from './session';
 
 const die = () => 1 + Math.floor(Math.random() * 6);
 
@@ -12,7 +12,7 @@ export class LocalSession implements Session {
   private hands: Card[][];
   private envelope: Envelope;
   private seen: { by: number; card: Card }[][];
-  private marks: Record<string, Mark>[];
+  private marks: Record<string, string>[];
   private subs: (() => void)[] = [];
   solution?: Envelope;
 
@@ -22,7 +22,7 @@ export class LocalSession implements Session {
     this.hands = d.hands;
     this.envelope = d.envelope;
     this.seen = this.hands.map(() => []);
-    this.marks = this.hands.map((h) => Object.fromEntries(h.map((c) => [c, 'x' as Mark])));
+    this.marks = this.hands.map(() => ({}));
   }
 
   get me() {
@@ -38,8 +38,8 @@ export class LocalSession implements Session {
   notes() {
     return this.marks[this.me];
   }
-  setNote(key: string, m: Mark) {
-    this.marks[this.me][key] = m;
+  setNote(key: string, value: string) {
+    this.marks[this.me][key] = value;
     this.emit();
   }
   onChange(cb: () => void) {
@@ -62,7 +62,6 @@ export class LocalSession implements Session {
         this.state = apply(s, me, { t: 'refute', shown: i.card !== null });
         if (i.card) {
           this.seen[s.suggestion!.by].push({ by: me, card: i.card });
-          this.marks[s.suggestion!.by][i.card] = 'x';
         }
         break;
       }

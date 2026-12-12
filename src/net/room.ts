@@ -367,7 +367,6 @@ export class Room {
     this.priv.hand = d.u[n]
       .map((h, pos) => (this.owner(pos) === this.seat ? pointCard(unlock(unlock(h, k2), k1)) : undefined))
       .filter((c): c is Card => !!c);
-    for (const c of this.priv.hand) this.priv.notes[c] ??= 'x';
   }
 
   /** Hand of a seat whose keys are public. */
@@ -388,7 +387,6 @@ export class Room {
       if (sug?.t === 'suggest' && sug.p === this.seat) {
         const by = rs.refutes.find((r) => r.at === a.at && r.commit === undefined)?.seat ?? -1;
         this.priv.seen.push({ by, card: a.card });
-        this.priv.notes[a.card] = 'x';
       }
     }
   }
@@ -437,7 +435,6 @@ export class Room {
       const ok = r.commit === commit(p.card, p.nonce) && sug?.t === 'suggest' && [sug.s.suspect, sug.s.weapon, sug.s.room].includes(p.card as never);
       if (ok && !this.priv.seen.some((s) => s.card === p.card && s.by === r.seat)) {
         this.priv.seen.push({ by: r.seat, card: p.card });
-        this.priv.notes[p.card] = 'x';
         this.save();
         this.emit();
       }

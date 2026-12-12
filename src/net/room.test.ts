@@ -56,7 +56,6 @@ it('deals privately: each hand is 6 cards, all distinct, none in the envelope', 
   for (const r of [a, b, c]) expect(r.rs!.phase).toBe('play');
   const hands = [a, b, c].map((r) => r.priv.hand);
   hands.forEach((h) => expect(h).toHaveLength(6));
-  for (const c of a.priv.hand) expect(a.priv.notes[c]).toBe('x');
   expect(new Set(hands.flat()).size).toBe(18);
   // The shared state holds no dealt card or envelope card in the clear.
   const d = a.rs!.deck!;

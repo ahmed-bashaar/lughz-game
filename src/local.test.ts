@@ -19,7 +19,6 @@ it('local session rejects false refutes and records shown cards', async () => {
       await s.send({ t: 'refute', card: can[0] });
       expect(s.me).toBe(0);
       expect(s.shown()).toEqual([{ by, card: can[0] }]);
-      expect(s.notes()[can[0]]).toBe('x');
       return;
     }
     await s.send({ t: 'refute', card: null });

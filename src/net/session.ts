@@ -1,6 +1,6 @@
 // Session over a Room, for network games.
 import type { Envelope } from '../game/deal';
-import type { Intent, Mark, Session } from '../session';
+import type { Intent, Session } from '../session';
 import { auditRoom } from './audit';
 import type { Room } from './room';
 
@@ -20,10 +20,10 @@ export class NetSession implements Session {
     return this.room.priv.seen;
   }
   notes() {
-    return this.room.priv.notes as Record<string, Mark>;
+    return this.room.priv.notes;
   }
-  setNote(key: string, m: Mark) {
-    this.room.note(key, m);
+  setNote(key: string, value: string) {
+    this.room.note(key, value);
   }
   get solution(): Envelope | undefined {
     const rs = this.room.rs!;
