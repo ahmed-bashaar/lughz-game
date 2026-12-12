@@ -221,17 +221,17 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       glb(g, 'tierfountain', 1.9, 3.2, { w: 1.7 }, (s) => fountain(s, 1.9, 3.2, 0.7));
       spray(g, 1.9, 3.2, 1.3, 0.45, 0.45);
       // Stepping-stone walks from both doors to the fountain, and on to the benches.
-      path(g, 0.25, 6.5, 1.5, 4.5); // in from the garden gate
+      path(g, 0.25, 6.5, 2.2, 4.5); // in from the garden gate
       path(g, 6.8, 1.5, 3.1, 2.6); path(g, 7.8, 4.5, 3.1, 3.8); path(g, 5.3, 1.9, 5.4, 1.1); path(g, 1.6, 4.5, 1.0, 5.1);
       bench(g, 0.45, 5.2, E);
       bench(g, 5.4, 0.45);
-      palm(g, 0.7, 0.7); palm(g, 0.7, h - 0.7); palm(g, 6.4, h - 0.7);
+      palm(g, 0.7, 0.7); palm(g, 6.4, h - 0.7); // the south-west corner is left clear for the gate
       for (const x of [2.0, 5.0]) tree(g, x, h - 0.5); // a row of pomegranates along the south wall
       tree(g, 7.5, 2.9);
       lights.push(lantern(g, 4.4, 0, 5.3));
       break;
     case 'sahn': // 9x5 courtyard: an arcade on the north side, the fountain in the open
-      for (const x of [1.35, 3.3, 7.0, w - 0.35]) column(g, x, 0.35);
+      for (const x of [1.35, 3.3, 7.0, w - 1.1]) column(g, x, 0.35); // the last one clear of the east gate's swing
       arcadeRoof(g, 1, w, 0.75, 1.65); // the room's north row starts one square in
       paving(g, 3.5, 3.9, 1.15, 8);
       glb(g, 'starfountain', 3.5, 3.9, { w: 1.7 }, (s) => fountain(s, 3.5, 3.9, 0.7, 8, C.blue));
