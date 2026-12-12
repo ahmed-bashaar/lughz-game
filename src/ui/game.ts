@@ -255,13 +255,13 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       ...cards.map((c) => {
         const row = grid.get(c)!;
         // Hard info locks the row: my card is a full line, a card shown to me a half-line (through the name).
-        // My own check half-lines it too, and my own line or circle can still go on top.
+        // My own check half-lines it too, and my own line or circle can still replace that.
         const mine = hand.includes(c);
         const shownMe = others.some((i) => row[i] === 'has');
         const myCheck = others.some((i) => !row[i] && n[`${c}@${i}`] === 'v');
         const locked = mine || shownMe;
         const look = mine ? 's' : shownMe ? '' : n[c] === 's' || n[c] === 'o' ? n[c] : '';
-        const half = !mine && (shownMe || myCheck);
+        const half = !mine && !look && (shownMe || myCheck); // my own line or circle takes its place, never both
         // Tap a card's name: line, then circle, then nothing.
         const next = () => (sfx('note', 0.5), sess.setNote(c, look === '' ? 's' : look === 's' ? 'o' : ''));
         return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${half ? 'half' : ''}` },
@@ -277,7 +277,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
                 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}${auto ? ` (${t('noteAuto')})` : ''}`,
                 'aria-expanded': String(openNote === k),
                 onclick: () => ((openNote = openNote === k ? '' : k), redraw()),
-              }, h('b', { class: 'glyph' }, GLYPH[mark]), num && h('span', { class: 'slots' }, ['1', '2', '3', '4', '5'].map((d) => h('i', {}, num.includes(d) ? d : '')))),
+              }, h('b', { class: 'glyph' }, GLYPH[mark]), h('span', { class: 'slots' }, ['1', '2', '3', '4', '5'].map((d) => h('i', {}, num.includes(d) ? d : '')))),
               openNote === k && palette(c, i, auto, mark, num));
           }));
       }),
@@ -295,17 +295,24 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     queueMicrotask(() => {
       const pick = notesNode?.querySelector<HTMLElement>('.note-pick');
       if (!pick?.isConnected) return;
-      // Fixed to the viewport, so the drawer's scroll box never clips it; a tap elsewhere or a scroll closes it.
+      // Fixed to the viewport, so the drawer's scroll box never clips it; scrolling is held while it is open, and a tap elsewhere closes it.
       // A transformed ancestor moves the fixed origin: measure where 0,0 lands and offset from there.
-      pick.style.left = pick.style.top = '0px';
-      const o = pick.getBoundingClientRect(), r = pick.parentElement!.getBoundingClientRect(), w = o.width, ht = o.height;
-      pick.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) - o.left}px`;
-      pick.style.top = `${(r.bottom + ht + 6 > innerHeight ? r.top - ht - 4 : r.bottom + 4) - o.top}px`;
+      const place = () => {
+        pick.style.left = pick.style.top = '0px';
+        const o = pick.getBoundingClientRect(), r = pick.parentElement!.getBoundingClientRect(), w = o.width, ht = o.height;
+        pick.style.left = `${Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) - o.left}px`;
+        pick.style.top = `${(r.bottom + ht + 6 > innerHeight ? r.top - ht - 4 : r.bottom + 4) - o.top}px`;
+      };
+      place();
       pick.querySelector('button')?.focus({ preventScroll: true });
       closePick = new AbortController();
       const shut = (e: globalThis.Event) => !pick.parentElement!.contains(e.target as Node) && ((openNote = ''), redraw());
       document.addEventListener('pointerdown', shut, { signal: closePick.signal });
-      document.addEventListener('scroll', shut, { signal: closePick.signal, capture: true });
+      const hold = (e: globalThis.Event) => e.cancelable && e.preventDefault();
+      for (const type of ['wheel', 'touchmove']) document.addEventListener(type, hold, { signal: closePick.signal, passive: false });
+      document.addEventListener('keydown', (e) => ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key) && e.preventDefault(), { signal: closePick.signal });
+      document.addEventListener('scroll', place, { signal: closePick.signal, capture: true, passive: true }); // a scroll already under way when it opened
+      addEventListener('resize', place, { signal: closePick.signal });
     });
     return notesNode;
   }
