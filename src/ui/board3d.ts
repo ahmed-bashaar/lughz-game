@@ -5,11 +5,17 @@ import {
   type Room, type Suspect, type XY,
 } from '../game/data';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { inRoom, type Pos, type State } from '../game/engine';
 import { nameOf } from '../i18n';
 import type { Images } from './board';
-import { model, modelsLoaded } from './models3d';
-import { furnish, plazaFountain } from './props3d';
+import { model, modelsLoaded, shade, surface } from './models3d';
+import { furnish, grounds, plazaFountain } from './props3d';
 import { walkPath } from './path';
 
 const HALF = SIZE / 2;
@@ -90,20 +96,37 @@ function floorTexture(room: Room, w: number, h: number) {
   return t;
 }
 
+/** Per room: board cells one texture tile spans, and roughness (glazed tile shines, carpet and grass don't). */
+const FLOOR_FINISH: Record<Room, [number, number]> = {
+  diwan: [2, 0.45], sahn: [2, 0.65], qaa: [2, 0.45], matbakh: [2, 0.75], sath: [3, 0.9],
+  maktaba: [3, 0.45], makhzan: [3, 0.85], majlis: [2.5, 1], bustan: [3, 1],
+};
+
 const suspectSpot = (room: Room, i: number) => {
   const c = ROOM_SPOTS[room][i + 1];
   return at(c.x + 0.5, c.y + 0.5);
 };
 
+/** Profile of a piece's plinth, turned on a lathe: foot, cove, gilt-banded step, top. */
+const PLINTH = [[0, 0], [0.4, 0], [0.41, 0.03], [0.39, 0.06], [0.35, 0.08], [0.33, 0.11], [0.34, 0.13], [0.32, 0.14], [0, 0.14]].map(([x, y]) => new THREE.Vector2(x, y));
+
 type Piece = { obj: THREE.Object3D; card: THREE.Object3D; key: string; path: THREE.Vector3[]; seg: number; hop: boolean };
 
-function textTexture(text: string, color: string, px = 64) {
+function textTexture(text: string, color: string, px = 64, plate = false) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
   const font = `700 ${px}px "Noto Naskh Arabic", system-ui, sans-serif`;
   g.font = font;
-  c.width = Math.ceil(g.measureText(text).width) + px;
+  c.width = Math.ceil(g.measureText(text).width) + px * (plate ? 1.4 : 1);
   c.height = Math.ceil(px * 1.6);
+  if (plate) {
+    // A dark nameplate with a gold rim, so the name reads over any floor.
+    const b = px / 10;
+    g.fillStyle = '#d4a63c';
+    g.beginPath(); g.roundRect(0, 0, c.width, c.height, px / 3); g.fill();
+    g.fillStyle = '#1a1230';
+    g.beginPath(); g.roundRect(b, b, c.width - 2 * b, c.height - 2 * b, px / 3 - b); g.fill();
+  }
   g.font = font;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -141,17 +164,47 @@ export class Board3D {
   private fly: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; k: number; dur: number } | null = null;
   private lastTurn = -1;
   private seenModels = 0;
+  private composer?: EffectComposer;
+  private overlay = new THREE.Scene();
 
   constructor(private getState: () => State, private images: Images) {
     this.canvas.className = 'board board3d';
     Object.assign(this.canvas, { view: this }); // lets e2e scripts find screen spots
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    // Filmic tone, soft shadows and a studio environment for reflections: what lifts it past flat, early-3D shading.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 0.9;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.18;
+    pmrem.dispose();
     this.scene.background = new THREE.Color('#0e0b1e');
-    this.scene.add(new THREE.HemisphereLight(0x9fb0e0, 0x2a2048, 1.3));
-    const moon = new THREE.DirectionalLight(0xb8c8ff, 1.1);
-    moon.position.set(10, 20, 6);
-    this.scene.add(moon, this.marks, this.labels);
+    this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x1a1430, 0.35));
+    const moon = new THREE.DirectionalLight(0xc8d4ff, 2.6);
+    moon.position.set(-10, 12, -9); // from behind the house and to the side, so shadows fall toward the viewer where they can be seen
+    moon.castShadow = true;
+    Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 50 });
+    moon.shadow.camera.updateProjectionMatrix(); // bounds only take effect after this
+    moon.shadow.mapSize.set(2048, 2048);
+    moon.shadow.bias = -0.0004;
+    moon.shadow.normalBias = 0.02;
+    moon.shadow.radius = 3;
+    // Contact shadows and lantern glow. shortcut: off on touch devices to spare phone GPUs; revisit if mid-range phones cope.
+    if (!matchMedia('(pointer: coarse)').matches) {
+      this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      const ao = new GTAOPass(this.scene, this.camera);
+      ao.updateGtaoMaterial({ radius: 0.25, distanceExponent: 2, thickness: 0.6, scale: 1, samples: 16 });
+      ao.blendIntensity = 0.45;
+      this.composer.addPass(ao);
+      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.4, 1.0));
+      this.composer.addPass(new OutputPass());
+    }
+    this.scene.add(moon, this.marks);
+    this.overlay.add(this.labels); // drawn after post-processing, so names stay crisp
 
     this.camera.position.copy(OVERVIEW_POS);
     this.controls = new OrbitControls(this.camera, this.canvas);
@@ -165,6 +218,7 @@ export class Board3D {
 
     this.buildTable();
     for (const s of SUSPECTS) this.pieces.set(s, this.makeStandee(s));
+    shade(this.scene, this.renderer.capabilities.getMaxAnisotropy());
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: '#ffd36b' }));
     this.ring.rotation.x = Math.PI / 2;
     this.ring.position.y = 0.06;
@@ -266,6 +320,8 @@ export class Board3D {
     const size = this.renderer.getSize(new THREE.Vector2());
     if (size.x !== w || size.y !== h) {
       this.renderer.setSize(w, h, false);
+      this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+      this.composer?.setSize(w, h);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.dirty = true;
@@ -313,7 +369,11 @@ export class Board3D {
       const d = this.camera.position.clone().sub(p.obj.position);
       p.card.rotation.y = Math.atan2(d.x, d.z);
     }
-    this.renderer.render(this.scene, this.camera);
+    if (this.composer) this.composer.render(dt);
+    else this.renderer.render(this.scene, this.camera);
+    this.renderer.autoClear = false;
+    this.renderer.render(this.overlay, this.camera);
+    this.renderer.autoClear = true;
     this.dirty = false;
   }
 
@@ -352,17 +412,35 @@ export class Board3D {
 
   private buildTable() {
     // Corridor floor: stone tiles painted once into a texture; empty cells hold garden beds.
+    // Each walkway cell is its own limestone slab, cut from the plaster photo, with grout on the cell edges so steps can be counted.
+    const P = 96;
     const c = document.createElement('canvas');
-    c.width = c.height = SIZE * 32;
+    c.width = c.height = SIZE * P;
     const g = c.getContext('2d')!;
-    g.fillStyle = '#14101f';
-    g.fillRect(0, 0, c.width, c.height);
+    const paint = (stone?: HTMLImageElement) => {
+      g.fillStyle = '#3a3026';
+      g.fillRect(0, 0, c.width, c.height);
+      for (let y = 0; y < SIZE; y++)
+        for (let x = 0; x < SIZE; x++) {
+          if (!isCorridor({ x, y })) continue;
+          if (stone) {
+            const k = (x * 7 + y * 13) % 16;
+            g.drawImage(stone, (k % 4) * 256, Math.floor(k / 4) * 256, 256, 256, x * P + 2, y * P + 2, P - 4, P - 4);
+            g.fillStyle = (x + y) % 2 ? 'rgba(255,240,210,0.12)' : 'rgba(90,60,30,0.08)';
+            g.fillRect(x * P + 2, y * P + 2, P - 4, P - 4);
+          } else {
+            g.fillStyle = (x + y) % 2 ? '#e9d9b4' : '#ddc999';
+            g.fillRect(x * P + 2, y * P + 2, P - 4, P - 4);
+          }
+        }
+    };
+    paint();
+    const stone = new Image();
+    stone.onload = () => { paint(stone); floorTex.needsUpdate = true; this.dirty = true; };
+    stone.src = `${import.meta.env.BASE_URL}tex/plaster.webp`;
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++) {
-        if (isCorridor({ x, y })) {
-          g.fillStyle = (x + y) % 2 ? '#e9d9b4' : '#ddc999';
-          g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30);
-        } else if (isFountain({ x, y })) {
+        if (isFountain({ x, y })) {
           if (!isFountain({ x: x - 1, y }) && !isFountain({ x, y: y - 1 })) {
             const f = plazaFountain();
             f.position.copy(at(x + 1, y + 1));
@@ -372,12 +450,14 @@ export class Board3D {
       }
     const floorTex = new THREE.CanvasTexture(c);
     floorTex.colorSpace = THREE.SRGBColorSpace;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({ map: floorTex }));
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }));
     floor.rotation.x = -Math.PI / 2;
     this.scene.add(floor);
 
+    this.scene.add(grounds(HALF));
+
     // Wooden frame around the table.
-    const frame = new THREE.MeshLambertMaterial({ color: '#5a3a22' });
+    const frame = surface(new THREE.MeshStandardMaterial({ roughness: 0.4 }), 'maktaba', 6, 0.5);
     for (const [w, d, x, z] of [[SIZE + 1, 0.5, 0, -HALF - 0.25], [SIZE + 1, 0.5, 0, HALF + 0.25], [0.5, SIZE, -HALF - 0.25, 0], [0.5, SIZE, HALF + 0.25, 0]]) {
       const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), frame);
       b.position.set(x, 0.1, z);
@@ -387,7 +467,10 @@ export class Board3D {
     const lamps: THREE.Vector3[] = [];
     for (const room of ROOMS) {
       const q = ROOM_RECTS[room];
-      const rf = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), new THREE.MeshLambertMaterial({ map: floorTexture(room, q.w, q.h) }));
+      // The painted pattern shows until the room's photographed surface loads.
+      const [cells, rough] = FLOOR_FINISH[room];
+      const fm = new THREE.MeshStandardMaterial({ map: floorTexture(room, q.w, q.h), roughness: rough });
+      const rf = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), surface(fm, room, q.w / cells, q.h / cells));
       rf.position.y = 0.01;
       this.scene.add(rf);
 
@@ -430,13 +513,13 @@ export class Board3D {
       caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
     }
     this.scene.add(
-      new THREE.Mesh(mergeGeometries(walls)!, new THREE.MeshLambertMaterial({ color: '#c9ad82' })),
-      new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshLambertMaterial({ color: '#d4a63c' })),
+      new THREE.Mesh(mergeGeometries(walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6)),
+      new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 })),
     );
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
     for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
-      const l = new THREE.PointLight(0xffb35c, 5, 7, 1.3);
+      const l = new THREE.PointLight(0xffb35c, 3.5, 5.5, 1.6);
       l.position.copy(v);
       this.scene.add(l);
     }
@@ -446,8 +529,8 @@ export class Board3D {
   private hangPainting(room: Room, cx: number, y: number) {
     const S = 1.15;
     const tex = this.texture(`room-${room}`);
-    const pic = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial(tex ? { map: tex } : { color: '#3b2a5c' }));
-    const fr = new THREE.Mesh(new THREE.BoxGeometry(S + 0.16, S + 0.16, 0.05), new THREE.MeshLambertMaterial({ color: '#b08a3a' }));
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshStandardMaterial(tex ? { map: tex } : { color: '#3b2a5c' }));
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(S + 0.16, S + 0.16, 0.05), new THREE.MeshStandardMaterial({ color: '#b08a3a' }));
     fr.position.copy(at(cx, y + 0.1, WALL_BACK - 0.12 - S / 2));
     pic.position.copy(at(cx, y + 0.13, WALL_BACK - 0.12 - S / 2));
     this.scene.add(fr, pic);
@@ -458,9 +541,9 @@ export class Board3D {
     this.labels.clear();
     for (const room of ROOMS) {
       const m = roomCentre(room);
-      const { t, aspect } = textTexture(nameOf(room), '#f6ecd2');
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
-      sp.scale.set(0.9 * aspect, 0.9, 1);
+      const { t, aspect } = textTexture(nameOf(room), '#f6ecd2', 64, true);
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false }));
+      sp.scale.set(0.75 * aspect, 0.75, 1);
       sp.position.copy(at(m.x, m.y - 0.6, 1.9));
       sp.renderOrder = 2;
       this.labels.add(sp);
@@ -472,8 +555,12 @@ export class Board3D {
     const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 24), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35 }));
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.02;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.14, 28), new THREE.MeshLambertMaterial({ color: COLORS[who] }));
-    base.position.y = 0.07;
+    // A turned, enamelled plinth with a gilt rim, in the suspect's colour.
+    const base = new THREE.Group();
+    base.add(
+      new THREE.Mesh(new THREE.LatheGeometry(PLINTH, 48), new THREE.MeshStandardMaterial({ color: COLORS[who], roughness: 0.3, metalness: 0.2 })),
+      new THREE.Mesh(new THREE.TorusGeometry(0.385, 0.018, 8, 48).rotateX(Math.PI / 2).translate(0, 0.05, 0), new THREE.MeshStandardMaterial({ color: '#d4a63c', roughness: 0.3, metalness: 0.9 })),
+    );
     const card = new THREE.Group();
     const H = 2.2;
     const plane = new THREE.Mesh(
@@ -519,6 +606,7 @@ export class Board3D {
       const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
       for (const mat of mats) ((mat as THREE.MeshBasicMaterial).map?.dispose(), mat.dispose());
     });
+    this.composer?.dispose();
     this.renderer.dispose();
   }
 }

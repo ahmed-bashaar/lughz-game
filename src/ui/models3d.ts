@@ -9,17 +9,56 @@ let loaded = 0;
 /** Bumps whenever a model lands, so the board knows to redraw. */
 export const modelsLoaded = () => loaded;
 
+const texLoader = new THREE.TextureLoader();
+const texCache = new Map<string, THREE.Texture>();
+function tex(file: string, srgb: boolean, onLoad: (t: THREE.Texture) => void) {
+  const cached = texCache.get(file);
+  if (cached) return onLoad(cached);
+  texLoader.load(`${import.meta.env.BASE_URL}tex/${file}.webp`, (t) => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(file, t);
+    onLoad(t);
+  });
+}
+/** Give `mat` the PBR surface `key` (colour + normal map from public/tex), repeated `rx` by `ry` times and tinted `tint`. Missing files leave it as it was. */
+export function surface(mat: THREE.MeshStandardMaterial, key: string, rx = 1, ry = 1, normal = 1, tint = '#ffffff') {
+  const fit = (t: THREE.Texture) => {
+    const c = t.clone(); // repeat is per texture, so each surface gets its own view of the shared image
+    c.repeat.set(rx, ry);
+    return c;
+  };
+  tex(key, true, (t) => { mat.map = fit(t); mat.color.set(tint); mat.needsUpdate = true; loaded++; });
+  tex(`${key}-n`, false, (t) => { mat.normalMap = fit(t); mat.normalScale.setScalar(normal); mat.needsUpdate = true; loaded++; });
+  return mat;
+}
+
+/** Every opaque mesh under `root` casts and takes shadow; textures stay sharp at a slant. */
+export function shade(root: THREE.Object3D, anisotropy: number) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (mat.transparent) return;
+    m.castShadow = m.receiveShadow = true;
+    if (mat.map) mat.map.anisotropy = anisotropy;
+  });
+}
+
 function load(key: string) {
   if (!cache.has(key))
     cache.set(
       key,
       loader.loadAsync(`${import.meta.env.BASE_URL}models/${key}.glb`).then((gltf) => {
         const root = gltf.scene;
-        // Lambert like the rest of the table: cheaper on phones and lit the same way.
+        // Models made with PBR maps keep their own material; the rest carry base colour only and get a soft matte finish.
         root.traverse((o) => {
           const m = o as THREE.Mesh;
-          if (m.isMesh) m.material = new THREE.MeshLambertMaterial({ map: (m.material as THREE.MeshStandardMaterial).map });
+          const own = m.material as THREE.MeshStandardMaterial;
+          if (m.isMesh && !own.roughnessMap) m.material = new THREE.MeshStandardMaterial({ map: own.map, roughness: 0.75 });
         });
+        shade(root, 4);
         return root;
       }),
     );
