@@ -5,6 +5,7 @@ export function wsSignaler(url: string, room: string, mesh: Mesh, onPeers: (ids:
   let ws: WebSocket;
   let closed = false;
   const queue: string[] = [];
+  let peers = 0;
   const open = () => {
     ws = new WebSocket(url);
     ws.onopen = () => {
@@ -13,7 +14,7 @@ export function wsSignaler(url: string, room: string, mesh: Mesh, onPeers: (ids:
     };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (m.t === 'peers') onPeers(m.ids);
+      if (m.t === 'peers') onPeers(m.ids), (peers = m.ids.length);
       else if (m.t === 'sig') void mesh.handleSignal(m.from, m.data);
     };
     ws.onclose = (e) => !closed && e.code !== 4000 && setTimeout(open, 2000); // 4000: this id opened elsewhere (another tab)
@@ -24,6 +25,9 @@ export function wsSignaler(url: string, room: string, mesh: Mesh, onPeers: (ids:
       const m = JSON.stringify({ t: 'sig', to, data });
       if (ws.readyState === WebSocket.OPEN) ws.send(m);
       else queue.push(m);
+    },
+    status() {
+      return `${['connecting', 'open', 'closing', 'closed'][ws.readyState]}, ${peers} other(s) in room`;
     },
     close() {
       closed = true;
