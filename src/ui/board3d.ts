@@ -29,6 +29,7 @@ const SLIDE_S = 0.7;
 const WALL_BACK = 1.7;
 const MOON = new THREE.Vector3(-10, 12, -9);
 /** Rooms under the sky; the rest are roofed, so the moon doesn't reach inside. */
+const LABEL_PX = 20;
 const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
 /** Grand rooms stand taller than the house's middle height, service rooms lower. */
 const ROOM_H: Partial<Record<Room, number>> = { diwan: 2.1, majlis: 2.1, qaa: 2.1, matbakh: 1.45, makhzan: 1.45 };
@@ -737,6 +738,12 @@ export class Board3D {
       moving = true;
     }
     this.controls.update(dt);
+    // Plaques keep a readable size on a small screen: never under LABEL_PX tall.
+    const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
+    for (const sp of this.labels.children) {
+      const k = Math.max(0.8, (LABEL_PX * sp.position.distanceTo(this.camera.position)) / perUnit);
+      if (Math.abs(sp.scale.y - k) > 0.005) (sp.scale.set((k * sp.scale.x) / sp.scale.y, k, 1), (this.dirty = true));
+    }
     if (this.tilt.length) {
       // Depth of field follows the zoom: none on the full board, full strength up close.
       const k = 1 - THREE.MathUtils.smoothstep(this.camera.position.distanceTo(this.controls.target), 12, 40);
