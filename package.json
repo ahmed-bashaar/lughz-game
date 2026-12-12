@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "signal": "node server/signal.mjs",
-    "host": "npm run build && node server/host.mjs"
+    "host": "npm run build && node server/host.mjs",
+    "start": "node server/web.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
@@ -25,6 +26,10 @@
     "@noble/hashes": "^2.5.0",
     "jsqr": "^1.4.0",
     "qrcode-generator": "^2.0.4",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

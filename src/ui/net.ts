@@ -15,7 +15,10 @@ import { qrEl, scanner } from './qr';
 import { audioToggles, narrate } from '../audio';
 import { asset } from '../asset';
 
-const SIGNAL_URL: string = import.meta.env.VITE_SIGNAL_URL || `ws://${location.hostname}:8787`;
+// Built game: the socket is on the same address as the page (server/web.mjs). `npm run dev`: server/signal.mjs on :8787.
+const SIGNAL_URL: string =
+  import.meta.env.VITE_SIGNAL_URL ||
+  (import.meta.env.DEV ? `ws://${location.hostname}:8787` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/signal`);
 const ICE: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.env.VITE_ICE) : [{ urls: 'stun:stun.l.google.com:19302' }];
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
