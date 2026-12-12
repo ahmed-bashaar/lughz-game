@@ -2,7 +2,8 @@ import { COLORS, PASSAGES, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type 
 import { inRoom, matching, reachable, type Event, type State } from '../game/engine';
 import { fmt, fullName, nameOf, t } from '../i18n';
 import type { Mark, Session } from '../session';
-import { Board, type Images } from './board';
+import type { Images } from './board';
+import { BoardView } from './boardview';
 import { h, modal } from './dom';
 
 const MARKS: Mark[] = ['', 'x', '?', '!'];
@@ -56,10 +57,9 @@ export type GameOpts = {
 };
 
 export function gameScreen(sess: Session, images: Images, onExit: () => void, opts: GameOpts = {}): HTMLElement {
-  const board = new Board(() => sess.state);
-  board.images = images;
+  const board = new BoardView(() => sess.state, images);
   const panel = h('aside', { class: 'panel' });
-  const root = h('main', { class: 'game' }, h('div', { class: 'board-wrap' }, board.canvas), panel);
+  const root = h('main', { class: 'game' }, h('div', { class: 'board-wrap' }, board.el), panel);
 
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
   let seenCount = new Map<number, number>();

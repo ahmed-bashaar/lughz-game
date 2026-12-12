@@ -11,6 +11,7 @@ export function loadImages(onLoad: () => void): Images {
     out[key] = img;
   };
   SUSPECTS.forEach((s) => add(`suspect-${s}`));
+  SUSPECTS.forEach((s) => add(`standee-${s}`));
   WEAPONS.forEach((w) => add(`weapon-${w}`));
   ROOMS.forEach((r) => add(`room-${r}`));
   return out;

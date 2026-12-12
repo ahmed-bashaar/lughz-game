@@ -1,0 +1,55 @@
+import type { State, Pos } from '../game/engine';
+import { store } from '../identity';
+import { t } from '../i18n';
+import { Board, type Images } from './board';
+import type { Board3D } from './board3d';
+import { h } from './dom';
+
+/** The board, in 3D by default with the flat 2D board as fallback and a toggle between them.
+ * The 3D board loads lazily so the 2D one shows at once. */
+export class BoardView {
+  readonly el: HTMLElement;
+  highlights: Pos[] = [];
+  onPick?: (p: Pos) => void;
+  private flat: Board;
+  private deep?: Board3D;
+  private btn: HTMLButtonElement;
+
+  constructor(private getState: () => State, private images: Images) {
+    this.flat = new Board(getState);
+    this.flat.images = images;
+    this.flat.onPick = (p) => this.onPick?.(p);
+    this.btn = h('button', { class: 'board-toggle', onclick: () => this.use(this.deep ? '2d' : '3d') }) as HTMLButtonElement;
+    this.el = h('div', { class: 'board-box' }, this.flat.canvas, this.btn);
+    this.use(store.get('board') === '2d' ? '2d' : '3d');
+  }
+
+  draw() {
+    const b = this.deep ?? this.flat;
+    b.highlights = this.highlights;
+    b.draw();
+  }
+
+  private show(mode: '2d' | '3d') {
+    this.btn.textContent = mode === '3d' ? t('board2d') : t('board3d');
+    this.el.replaceChildren(this.deep?.canvas ?? this.flat.canvas, this.btn);
+    this.draw();
+  }
+
+  private use(mode: '2d' | '3d') {
+    store.set('board', mode);
+    if (mode === '2d') {
+      this.deep = undefined; // its canvas leaves the page and it frees itself
+      return this.show('2d');
+    }
+    this.show('2d');
+    import('./board3d')
+      .then(({ Board3D }) => {
+        const deep = new Board3D(this.getState, this.images);
+        deep.onPick = (p) => this.onPick?.(p);
+        this.deep = deep;
+        this.show('3d');
+      })
+      .catch((e) => console.warn('3D board unavailable', e));
+  }
+}

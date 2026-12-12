@@ -7,7 +7,8 @@ import { Room, type Role } from '../net/room';
 import { compress, expand } from '../net/sdp';
 import { NetSession } from '../net/session';
 import { wsSignaler } from '../net/ws';
-import { Board, type Images } from './board';
+import type { Images } from './board';
+import { BoardView } from './boardview';
 import { h, modal } from './dom';
 import { cardEl, describe, gameScreen } from './game';
 import { qrEl, scanner } from './qr';
@@ -231,10 +232,9 @@ function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
 
 /** Layout B: the shared screen. Public state only. */
 function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLElement {
-  const board = new Board(() => room.rs!.game!);
-  board.images = ctx.images;
+  const board = new BoardView(() => room.rs!.game!, ctx.images);
   const side = h('aside', { class: 'panel display-side' });
-  const root = h('main', { class: 'game display' }, h('div', { class: 'board-wrap' }, board.canvas), side);
+  const root = h('main', { class: 'game display' }, h('div', { class: 'board-wrap' }, board.el), side);
   const render = () => {
     const rs = room.rs;
     if (!rs?.game || !root.isConnected) return;

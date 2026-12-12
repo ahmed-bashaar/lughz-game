@@ -51,6 +51,8 @@ const T = {
   rooms: ['الغرف', 'Rooms'],
   passTo: ['أعطِ الجهاز إلى', 'Pass the device to'],
   ready: ['أنا جاهز', "I'm ready"],
+  board2d: ['لوحة مسطحة', 'Flat board'],
+  board3d: ['لوحة مجسّمة', '3D board'],
   ok: ['حسنًا', 'OK'],
   cancel: ['إلغاء', 'Cancel'],
   yourTurn: ['دورك', 'Your turn'],
