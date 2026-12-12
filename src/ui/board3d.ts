@@ -167,6 +167,8 @@ export class Board3D {
   private textures = new Map<string, THREE.Texture>();
   private fly: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; k: number; dur: number } | null = null;
   private lastTurn = -1;
+  private lastChoices = '';
+  private follow: { piece: Piece; dist: number } | null = null;
   private seenModels = 0;
   private composer?: EffectComposer;
   private overlay = new THREE.Scene();
@@ -212,9 +214,9 @@ export class Board3D {
 
     this.camera.position.copy(OVERVIEW_POS);
     this.controls = new OrbitControls(this.camera, this.canvas);
-    Object.assign(this.controls, { enableDamping: true, minDistance: 10, maxDistance: 46, minPolarAngle: 0.1, maxPolarAngle: 1.2 });
+    // The camera is directed, not steered: it shows what's happening or the whole board.
+    Object.assign(this.controls, { enabled: false, enableDamping: true, minDistance: 10, maxDistance: 46, minPolarAngle: 0.1, maxPolarAngle: 1.2 });
     this.controls.target.copy(OVERVIEW_AT); // frame the whole table, near edge included
-    this.controls.addEventListener('start', () => (this.fly = null)); // the player's own drag wins
     this.controls.addEventListener('change', () => {
       this.controls.target.clamp(new THREE.Vector3(-HALF, 0, -HALF), new THREE.Vector3(HALF, 0, HALF));
       this.dirty = true;
@@ -275,25 +277,44 @@ export class Board3D {
     const active = s.players[s.turn];
     this.ring.visible = !!active && s.phase !== 'over';
 
-    // Cinematic camera: into the room for a suggestion, after a walker, back out on a new turn.
-    const scene = fresh.findLast((e) => e.t === 'suggest' || e.t === 'passage');
-    const mover = [...walked].pop();
+    // Directed camera: into the room for a suggestion, riding along with a walk or a tunnel trip,
+    // over the squares you can reach when it's your move, and back to the whole board on a new turn.
+    const scene = fresh.findLast((e) => e.t === 'suggest');
+    const mover = [...tunnelled].pop() ?? [...walked].pop();
+    const choices = JSON.stringify(this.highlights);
     if (scene) {
       const p = s.tokens[s.players[scene.p].suspect];
       if (inRoom(p)) {
         const q = ROOM_RECTS[p.room];
         this.flyTo(at(q.x + q.w / 2, q.y + q.h / 2 - 0.4, 0.5), 9 + Math.max(q.w, q.h) * 0.6, 1.2);
       }
-    } else if (mover) {
-      const end = this.pieces.get(mover)!;
-      this.flyTo((end.path.at(-1) ?? end.obj.position).clone().setY(0), 20, 1.0);
+    } else if (mover && this.pieces.get(mover)!.path.length) {
+      this.fly = null;
+      this.follow = { piece: this.pieces.get(mover)!, dist: tunnelled.has(mover) ? 10 : 15 };
     } else if (!first && s.turn !== this.lastTurn) this.flyTo(OVERVIEW_AT, 0, 1.2);
+    else if (choices !== this.lastChoices && this.highlights.length) this.frameChoices();
     this.lastTurn = s.turn;
+    this.lastChoices = choices;
     this.dirty = true;
   }
 
   /** Glide the camera to look at `target` from `dist` away (0 = the overview). */
+  /** Frame the squares and rooms on offer, close enough to tap; the whole board when they spread wide. */
+  private frameChoices() {
+    const box = new THREE.Box2();
+    for (const h of this.highlights) {
+      const q = inRoom(h) ? ROOM_RECTS[h.room] : { x: h.x, y: h.y, w: 1, h: 1 };
+      box.expandByPoint(new THREE.Vector2(q.x, q.y)).expandByPoint(new THREE.Vector2(q.x + q.w, q.y + q.h));
+    }
+    const size = box.getSize(new THREE.Vector2());
+    const span = Math.max(size.x, size.y * 1.3);
+    if (span > 16) return this.flyTo(OVERVIEW_AT, 0, 1.0);
+    const c = box.getCenter(new THREE.Vector2());
+    this.flyTo(at(c.x, c.y), Math.min(28, 10 + span * 1.1), 1.0);
+  }
+
   private flyTo(target: THREE.Vector3, dist: number, dur: number) {
+    this.follow = null;
     this.fly = {
       p0: this.camera.position.clone(),
       t0: this.controls.target.clone(),
@@ -345,6 +366,17 @@ export class Board3D {
       this.camera.position.lerpVectors(f.p0, f.p1, e);
       this.controls.target.lerpVectors(f.t0, f.t1, e);
       if (f.k >= 1) this.fly = null;
+      moving = true;
+    }
+    if (this.follow) {
+      // Ride along a little behind the piece, and settle once it stops.
+      const { piece, dist } = this.follow;
+      const t = piece.obj.position.clone().setY(0);
+      const want = t.clone().addScaledVector(VIEW_DIR, dist);
+      const k = Math.min(dt * 3, 1);
+      this.controls.target.lerp(t, k);
+      this.camera.position.lerp(want, k);
+      if (!piece.path.length && this.camera.position.distanceTo(want) < 0.05) this.follow = null;
       moving = true;
     }
     this.controls.update(dt);

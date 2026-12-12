@@ -60,7 +60,7 @@ export type GameOpts = {
 };
 
 export function gameScreen(sess: Session, images: Images, onExit: () => void, opts: GameOpts = {}): HTMLElement {
-  const board = new BoardView(() => sess.state, images);
+  const board = new BoardView(() => sess.state, images, () => !!opts.controller?.());
   const seats = h('div', { class: 'seats' });
   const banner = h('div', { class: 'banner', 'aria-live': 'polite' });
   const dock = h('div', { class: 'dock' });
