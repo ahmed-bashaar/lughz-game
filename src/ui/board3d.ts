@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
-  COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, roomAt, roomCentre, wallEdges,
+  COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, isOpening, roomAt, roomCentre, wallEdges,
   type Room, type Suspect, type XY,
 } from '../game/data';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -98,7 +98,7 @@ function floorTexture(room: Room, w: number, h: number) {
 
 /** Per room: board cells one texture tile spans, and roughness (glazed tile shines, carpet and grass don't). */
 const FLOOR_FINISH: Record<Room, [number, number]> = {
-  diwan: [2, 0.45], sahn: [2, 0.65], qaa: [2, 0.45], matbakh: [2, 0.75], sath: [3, 0.9],
+  diwan: [1.25, 0.45], sahn: [1.25, 0.65], qaa: [1.25, 0.45], matbakh: [2, 0.75], sath: [3, 0.9], // glazed tiles at a tile's real size
   maktaba: [3, 0.45], makhzan: [3, 0.85], majlis: [2.5, 1], bustan: [3, 1],
 };
 
@@ -476,8 +476,9 @@ export class Board3D {
       const lamp = lights.find((v) => roomAt({ x: Math.floor(q.x + v.x), y: Math.floor(q.y + v.z) }) === room);
       if (lamp) lamps.push(lamp.add(at(q.x, q.y)));
 
-      const top = ROOM_CELLS[room].filter((c) => c.y === 0);
-      if (top.length) this.hangPainting(room, (top[0].x + top[top.length - 1].x + 1) / 2, 0);
+      // On the tall back wall; the study's is lined with books instead.
+      const top = room === 'maktaba' ? [] : ROOM_CELLS[room].filter((c) => c.y === q.y && c.y <= 2);
+      if (top.length) this.hangPainting(room, (top[0].x + top[top.length - 1].x + 1) / 2, q.y);
 
       if (PASSAGES[room]) {
         // A trapdoor in the room's cell nearest the room it leads to.
@@ -500,12 +501,20 @@ export class Board3D {
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const outside = !roomAt(a) && !isCorridor(a) && !isFountain(a) ? 'a' : !roomAt(b) && !isCorridor(b) && !isFountain(b) ? 'b' : '';
-      const hgt = !outside ? WALL_IN : vertical ? WALL_SIDE : b.y === 0 && outside === 'a' ? WALL_BACK : 0.3;
+      const hgt = !outside ? WALL_IN : vertical ? WALL_SIDE : b.y <= 2 && outside === 'a' ? WALL_BACK : 0.3; // back wall along the north front
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
       walls.push(new THREE.BoxGeometry(w, hgt, d).translate(c.x, hgt / 2, c.z));
       caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
     }
+    // A stone sill across every doorway.
+    const sills: THREE.BufferGeometry[] = [];
+    for (let y = 0; y < SIZE; y++)
+      for (let x = 0; x < SIZE; x++)
+        for (const q of [{ x: x + 1, y }, { x, y: y + 1 }])
+          if (isOpening({ x, y }, q))
+            sills.push(q.x > x ? new THREE.BoxGeometry(0.22, 0.035, 0.92).translate(...at(q.x, y + 0.5, 0.018).toArray()) : new THREE.BoxGeometry(0.92, 0.035, 0.22).translate(...at(x + 0.5, q.y, 0.018).toArray()));
+    this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
     this.scene.add(
       new THREE.Mesh(mergeGeometries(walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6)),
       new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 })),

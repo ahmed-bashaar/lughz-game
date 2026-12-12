@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply, matching, newGame, reachable, type State } from './engine';
-import { DOORS, ROOMS, ROOM_CELLS, ROOM_LINKS, SIZE, STARTS, SUSPECTS, isCorridor, roomAt } from './data';
+import { DOORS, ROOMS, ROOM_CELLS, SIZE, STARTS, SUSPECTS, isCorridor } from './data';
 
 const game = () =>
   newGame(
@@ -47,12 +47,12 @@ describe('movement', () => {
     s.tokens.zumurrud = { x: 11, y: 9 }; // kahraman starts at (12,10)
     expect(reachable(s, 'qurmuz', 6)).toEqual([]);
   });
-  it('leaves a room through any door, or steps into a neighbouring room', () => {
+  it('leaves a room only through its doors, never straight into the next room', () => {
     const s = game();
     s.tokens.qurmuz = { room: 'qaa' };
     const r = reachable(s, 'qurmuz', 1);
-    expect(r).toEqual(expect.arrayContaining([{ x: 16, y: 7 }, { x: 15, y: 10 }, { room: 'majlis' }, { room: 'sahn' }]));
-    expect(r).not.toContainEqual({ room: 'qaa' });
+    expect(r).toEqual(expect.arrayContaining([{ x: 16, y: 7 }, { x: 15, y: 10 }]));
+    for (const room of ['qaa', 'majlis', 'sahn'] as const) expect(r).not.toContainEqual({ room });
   });
 });
 
@@ -183,16 +183,11 @@ describe('board', () => {
         });
       }
       expect(seen.size, r).toBe(cells.length);
-      expect(DOORS.some((d) => d.room === r) || ROOM_LINKS.some((l) => l.a === r || l.b === r), r).toBe(true);
+      expect(DOORS.some((d) => d.room === r), r).toBe(true);
     }
     for (const { room, cell } of DOORS) {
       expect(isCorridor(cell)).toBe(true);
       expect(ROOM_CELLS[room].some((c) => adj(c, cell)), room).toBe(true);
-    }
-    for (const l of ROOM_LINKS) {
-      expect(roomAt(l.ca)).toBe(l.a);
-      expect(roomAt(l.cb)).toBe(l.b);
-      expect(adj(l.ca, l.cb)).toBe(true);
     }
     const cells: string[] = [];
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (isCorridor({ x, y })) cells.push(`${x},${y}`);

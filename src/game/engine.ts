@@ -1,7 +1,7 @@
 // Pure public rules. Holds no hidden cards: card checks (can a player refute,
 // is an accusation right) come in on the action from the local or crypto layer.
 import {
-  DOORS, PASSAGES, STARTS, SUSPECTS, WEAPONS, isCorridor, linkedRooms,
+  DOORS, PASSAGES, STARTS, SUSPECTS, WEAPONS, isCorridor,
   type Card, type Room, type Suspect, type Weapon, type XY,
 } from './data';
 
@@ -90,7 +90,7 @@ const neighbours = ({ x, y }: XY): XY[] => [
 ];
 
 /** Positions reachable in up to `steps` steps. A room is one big tile: each move to the next tile costs 1, whether that is a
- * corridor square, a room's door square from inside it, the room from its door square, or a neighbouring room through a doorway.
+ * corridor square, a room's door square from inside it, or the room from its door square.
  * Entering a room ends movement; occupied cells block. */
 export function reachable(s: State, who: Suspect, steps: number): Pos[] {
   const from = s.tokens[who];
@@ -105,7 +105,6 @@ export function reachable(s: State, who: Suspect, steps: number): Pos[] {
     }
   };
   if (inRoom(from)) {
-    if (steps >= 1) for (const r of linkedRooms(from.room)) rooms.add(r); // through a door into the next room
     for (const d of DOORS) {
       if (d.room === from.room && !blocked(s, d.cell, who) && !seen.has(key(d.cell))) {
         seen.add(key(d.cell));

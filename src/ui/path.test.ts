@@ -11,7 +11,4 @@ describe('walkPath', () => {
   it('leaves a room by its nearest door', () => {
     expect(walkPath({ room: 'maktaba' }, { x: 8, y: 6 })).toEqual([{ room: 'maktaba' }, { x: 8, y: 5 }, { x: 8, y: 6 }]);
   });
-  it('steps straight into a neighbouring room', () => {
-    expect(walkPath({ room: 'maktaba' }, { room: 'diwan' })).toEqual([{ room: 'maktaba' }, { room: 'diwan' }]);
-  });
 });

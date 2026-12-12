@@ -1,10 +1,9 @@
-import { DOORS, isCorridor, linkedRooms, type Room, type XY } from '../game/data';
+import { DOORS, isCorridor, type Room, type XY } from '../game/data';
 import { inRoom, type Pos } from '../game/engine';
 
 /** Shortest corridor walk for animating a move: the cells stepped on, from start to destination
  * (rooms count as one stop each end). Empty when no walk joins them, e.g. a secret passage. */
 export function walkPath(from: Pos, to: Pos): Pos[] {
-  if (inRoom(from) && inRoom(to) && linkedRooms(from.room).includes(to.room)) return [from, to];
   const key = (c: XY) => `${c.x},${c.y}`;
   const doorsOf = (r: Room) => DOORS.filter((d) => d.room === r).map((d) => d.cell);
   const starts = inRoom(from) ? doorsOf(from.room) : [from];

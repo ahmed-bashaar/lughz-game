@@ -95,6 +95,26 @@ function seats(g: G, len: number, x: number, z: number, rot = 0, size = 1.15) {
     glb(g, 'floorseat', sx, sz, { w: step * 0.98 }, (s) => box(s, side ? 0.6 : step, 0.22, side ? step : 0.6, C.red, sx, 0, sz), rot);
   }
 }
+let flagMat: THREE.Material | undefined;
+const flagstone = () => (flagMat ??= surface(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'plaster', 0.5, 0.5, 1.4, '#b9ae9c'));
+/** A walk of flat, slightly uneven stepping stones from (x0, z0) to (x1, z1). */
+function path(g: G, x0: number, z0: number, x1: number, z1: number) {
+  const n = Math.max(2, Math.round(Math.hypot(x1 - x0, z1 - z0) / 0.5));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, k = Math.sin(i * 2.7 + x0);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.2 + 0.03 * k, 0.21 + 0.03 * k, 0.04, 7), flagstone());
+    m.position.set(x0 + (x1 - x0) * t + 0.05 * k, 0.025, z0 + (z1 - z0) * t - 0.05 * k);
+    m.rotation.y = i * 1.3;
+    m.scale.x = 1.15;
+    g.add(m);
+  }
+}
+/** A paved round of stone under a fountain. */
+function paving(g: G, x: number, z: number, r: number, seg = 24) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.03, seg), flagstone());
+  m.position.set(x, 0.02, z);
+  g.add(m);
+}
 function palm(g: G, x: number, z: number, y = 0, h = 2.4) {
   glb(g, 'palm', x, z, { h }, (s) => cyl(s, 0.07, 0.12, 1.5, C.wood, x, y, z, 8), (x * 7 + z * 3) % 6, y);
 }
@@ -164,16 +184,20 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       lights.push(lantern(g, w / 2, 1.5, 1.9));
       break;
     case 'bustan': // 9x8 garden room: a fountain to sit by, palms in the corners
+      paving(g, 1.9, 3.2, 1.25);
       glb(g, 'tierfountain', 1.9, 3.2, { w: 1.7 }, (s) => fountain(s, 1.9, 3.2, 0.7));
+      // Stepping-stone walks from both doors to the fountain, and on to the benches.
+      path(g, 6.8, 1.5, 3.1, 2.6); path(g, 7.8, 4.5, 3.1, 3.8); path(g, 5.3, 1.9, 5.4, 1.1); path(g, 1.6, 4.5, 1.0, 5.1);
       bench(g, 0.45, 5.2, E);
       bench(g, 5.4, 0.45);
       palm(g, 0.7, 0.7); palm(g, 0.7, h - 0.7); palm(g, 6.4, h - 0.7);
       for (const x of [2.0, 5.0]) tree(g, x, h - 0.5); // a row of pomegranates along the south wall
       tree(g, 7.5, 2.9);
-      lights.push(lantern(g, 2.6, 0, 4.2));
+      lights.push(lantern(g, 4.4, 0, 5.3));
       break;
     case 'sahn': // 9x5 courtyard: an arcade on the north side, the fountain in the open
       for (const x of [1.35, 3.3, 7.0, w - 0.35]) column(g, x, 0.35);
+      paving(g, 3.5, 3.9, 1.15, 8);
       glb(g, 'starfountain', 3.5, 3.9, { w: 1.7 }, (s) => fountain(s, 3.5, 3.9, 0.7, 8, C.blue));
       bench(g, w - 0.45, 2.0, -E);
       palm(g, 7.6, 3.8);

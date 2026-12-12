@@ -138,28 +138,11 @@ export const DOORS: { room: Room; cell: XY }[] = [
   { room: 'sath', cell: { x: 15, y: 18 } },
 ];
 
-// Doors between neighbouring rooms: `ca` in room a, `cb` in room b, side by side. One step through.
-export const ROOM_LINKS: { a: Room; b: Room; ca: XY; cb: XY }[] = [
-  { a: 'maktaba', b: 'bustan', ca: { x: 3, y: 5 }, cb: { x: 3, y: 6 } },
-  { a: 'maktaba', b: 'diwan', ca: { x: 6, y: 2 }, cb: { x: 7, y: 2 } },
-  { a: 'diwan', b: 'majlis', ca: { x: 16, y: 2 }, cb: { x: 17, y: 2 } },
-  { a: 'majlis', b: 'qaa', ca: { x: 20, y: 5 }, cb: { x: 20, y: 6 } },
-  { a: 'bustan', b: 'matbakh', ca: { x: 3, y: 13 }, cb: { x: 3, y: 14 } },
-  { a: 'qaa', b: 'sahn', ca: { x: 20, y: 11 }, cb: { x: 20, y: 12 } },
-  { a: 'sahn', b: 'sath', ca: { x: 20, y: 16 }, cb: { x: 20, y: 17 } },
-  { a: 'matbakh', b: 'makhzan', ca: { x: 5, y: 21 }, cb: { x: 6, y: 21 } },
-  { a: 'makhzan', b: 'sath', ca: { x: 17, y: 21 }, cb: { x: 18, y: 21 } },
-];
-export const linkedRooms = (r: Room) => ROOM_LINKS.flatMap((l) => (l.a === r ? [l.b] : l.b === r ? [l.a] : []));
-
-/** True where two side-by-side cells are joined by a doorway (room to hall, or room to room). */
+/** True where a room cell and the hall cell beside it are joined by a doorway. Rooms open only onto the hall. */
 export function isOpening(p: XY, q: XY) {
   const same = (a: XY, b: XY) => a.x === b.x && a.y === b.y;
   const rp = roomAt(p), rq = roomAt(q);
-  return (
-    DOORS.some((d) => (rp === d.room && same(q, d.cell)) || (rq === d.room && same(p, d.cell))) ||
-    ROOM_LINKS.some((l) => (same(p, l.ca) && same(q, l.cb)) || (same(p, l.cb) && same(q, l.ca)))
-  );
+  return DOORS.some((d) => (rp === d.room && same(q, d.cell)) || (rq === d.room && same(p, d.cell)));
 }
 
 // Corner rooms are linked by secret passages.
