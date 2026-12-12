@@ -32,8 +32,8 @@ const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
-/** Walls facing the camera are see-through to this degree, so the rooms behind them show. */
-const FACING_OPACITY = 0.5;
+/** Walls facing the camera. shortcut: solid for now; lower it to see into the rooms once the house is settled. */
+const FACING_OPACITY = 1;
 const DOOR = 1.25; // top of a doorway
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
@@ -391,7 +391,6 @@ export class Board3D {
     moon.castShadow = true;
     Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 50 });
     moon.shadow.camera.updateProjectionMatrix(); // bounds only take effect after this
-    moon.shadow.camera.layers.enable(1); // the unseen roofs over indoor rooms
     moon.shadow.mapSize.set(2048, 2048);
     moon.shadow.bias = -0.0004;
     moon.shadow.normalBias = 0.02;
@@ -783,11 +782,10 @@ export class Board3D {
       if (top.length) this.hangPainting(room, (top[0].x + top[top.length - 1].x + 1) / 2, q.y);
 
       if (!OPEN_AIR.includes(room)) {
-        // The roof sits on the walls and shades like one, but the camera sees straight through it.
-        const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room], undefined, -0.14), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-        roof.position.y = WALL_BACK;
+        // A flat roof resting on the wall caps, overhanging them a little.
+        const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room], undefined, -0.18), surface(new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), 'plaster', 2, 2, 0.6, '#d8ccb4'));
+        roof.position.y = WALL_BACK + 0.07;
         roof.castShadow = true;
-        roof.layers.set(1); // seen by the moon's shadow camera only
         // Under the roof, a hanging lamp lights the room instead.
         const ceiling = new THREE.PointLight(0xffc27a, 4, Math.max(q.w, q.h) + 2, 1.2);
         const c = roomCentre(room);
