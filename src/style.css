@@ -353,8 +353,8 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .notebook th .name { all: unset; display: flex; align-items: center; gap: .35rem; cursor: pointer; border-radius: 6px; }
 .notebook th .name:focus-visible { outline: 2px solid var(--ink-red); outline-offset: 2px; }
 .notebook th .name:disabled { cursor: default; }
-.notebook tr.struck > * { position: relative; }
-.notebook tr.struck > ::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--ink-red); opacity: .85; pointer-events: none; }
+.notebook tr.struck { position: relative; }
+.notebook tr.struck::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--ink-red); opacity: .85; pointer-events: none; z-index: 1; }
 .notebook tr.struck th { color: #2b1f1499; }
 .notebook tr.struck .thumb { filter: grayscale(1) sepia(.4); opacity: .55; }
 .notebook tr.circled th span { padding: 0 .4em; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink-red); color: var(--ink-red); font-weight: 700; }
