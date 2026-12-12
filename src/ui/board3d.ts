@@ -783,10 +783,9 @@ export class Board3D {
       if (top.length) this.hangPainting(room, (top[0].x + top[top.length - 1].x + 1) / 2, q.y);
 
       if (!OPEN_AIR.includes(room)) {
-        // An unseen roof that only casts shadow, shifted against the moon so its shadow lands on the room's own floor.
-        const H = WALL_BACK;
-        const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-        roof.position.set((H * MOON.x) / MOON.y, H, (H * MOON.z) / MOON.y);
+        // The roof sits on the walls and shades like one, but the camera sees straight through it.
+        const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room], undefined, -0.14), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+        roof.position.y = WALL_BACK;
         roof.castShadow = true;
         roof.layers.set(1); // seen by the moon's shadow camera only
         // Under the roof, a hanging lamp lights the room instead.
