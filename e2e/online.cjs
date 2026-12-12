@@ -30,14 +30,14 @@ const out = (process.argv[2] || '.');
   await C.p.click('.card:has-text("فيروز")');
   await A.p.waitForSelector('button.big:not([disabled])');
   await A.p.click('button.big');
-  for (const X of [A, B, C]) await X.p.waitForFunction(() => document.querySelectorAll('.panel .cards .card').length >= 6, null, { timeout: 20000 });
+  for (const X of [A, B, C]) await X.p.waitForFunction(() => document.querySelectorAll('.hand .card').length >= 6, null, { timeout: 20000 });
   const hands = [];
-  for (const X of [A, B, C]) hands.push(await X.p.$$eval('.panel > .cards .card span', (e) => e.map((x) => x.textContent)));
+  for (const X of [A, B, C]) hands.push(await X.p.$$eval('.hand .card span', (e) => e.map((x) => x.textContent)));
   console.log('hands', JSON.stringify(hands));
   // B (Qurmuz) has first turn
-  await B.p.click('text=ارمِ النرد');
-  await B.p.waitForFunction(() => /🎲/.test(document.querySelector('.status')?.textContent ?? ''), null, { timeout: 10000 });
-  console.log('B status:', await B.p.textContent('.status'));
+  await B.p.click('button:has-text("ارمِ النرد")');
+  await B.p.waitForFunction(() => !!document.querySelector('.die'), null, { timeout: 10000 });
+  console.log('B rolled:', await B.p.getAttribute('.die', 'aria-label'));
   await B.p.screenshot({ path: out + '/net-b.png' });
   // Host drops
   await A.ctx.close();

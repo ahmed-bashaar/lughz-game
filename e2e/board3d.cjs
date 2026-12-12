@@ -15,7 +15,7 @@ const out = process.argv[2] || '.';
   await p.waitForSelector('canvas.board3d', { timeout: 15000 });
   await p.waitForTimeout(1500);
   await p.screenshot({ path: out + '/3d-start.png' });
-  await p.click('text=ارمِ النرد');
+  await p.click('button:has-text("ارمِ النرد")');
   await p.waitForFunction(() => document.querySelector('canvas.board3d').view.highlights.length > 0);
   await p.waitForTimeout(500);
   await p.screenshot({ path: out + '/3d-highlights.png' });

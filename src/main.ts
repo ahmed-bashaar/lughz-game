@@ -1,4 +1,8 @@
 import './style.css';
+import '@fontsource/aref-ruqaa/arabic-700.css';
+import '@fontsource/aref-ruqaa/latin-700.css';
+import '@fontsource/noto-naskh-arabic/arabic-400.css';
+import '@fontsource/noto-naskh-arabic/arabic-700.css';
 import { COLORS, SUSPECTS, type Suspect } from './game/data';
 import { fullName, getLang, setLang, t } from './i18n';
 import { LocalSession } from './local';

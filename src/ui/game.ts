@@ -4,6 +4,7 @@ import { fmt, fullName, nameOf, t } from '../i18n';
 import type { Mark, Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
+import { deduce } from './deduce';
 import { h, modal } from './dom';
 
 const MARKS: Mark[] = ['', 'x', '?', '!'];
@@ -58,12 +59,18 @@ export type GameOpts = {
 
 export function gameScreen(sess: Session, images: Images, onExit: () => void, opts: GameOpts = {}): HTMLElement {
   const board = new BoardView(() => sess.state, images);
-  const panel = h('aside', { class: 'panel' });
-  const root = h('main', { class: 'game' }, h('div', { class: 'board-wrap' }, board.el), panel);
+  const seats = h('div', { class: 'seats' });
+  const banner = h('div', { class: 'banner', 'aria-live': 'polite' });
+  const dock = h('div', { class: 'dock' });
+  const drawer = h('aside', { class: 'drawer' });
+  const feed = h('ol', { class: 'feed', 'aria-hidden': 'true' });
+  const stage = h('div', { class: 'stage' }, board.el, feed);
+  const root = h('main', { class: 'game play' }, stage, h('header', { class: 'hud' }, seats, banner), dock, drawer);
 
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
   let seenCount = new Map<number, number>();
   let busy = false;
+  let sceneFrom = sess.state.log.length; // public events not yet staged
 
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -89,12 +96,14 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     if (sess.shared && curtainFor !== me && s.phase !== 'over') {
       board.highlights = [];
       board.draw();
-      panel.replaceChildren();
+      dock.replaceChildren();
+      drawer.replaceChildren();
       await modal<void>(
         (close) =>
-          h('div', { class: 'curtain' },
+          h('div', { class: 'curtain', style: { '--c': COLORS[mine.suspect] } },
+            portrait(mine.suspect, 'big'),
             h('p', {}, t('passTo')),
-            h('h2', { style: { color: COLORS[mine.suspect] } }, fullName(mine.suspect)),
+            h('h2', {}, fullName(mine.suspect)),
             h('button', { class: 'primary', onclick: () => close() }, t('ready'))),
         false,
       );
@@ -106,7 +115,13 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     board.highlights = myTurn && s.phase === 'move' && !waiting ? reachable(s, mine.suspect, s.roll) : [];
     root.classList.toggle('controller', !!opts.controller?.());
     root.classList.toggle('moving', board.highlights.length > 0);
+    root.style.setProperty('--me', COLORS[mine.suspect]);
     board.draw();
+
+    seats.replaceChildren(...s.players.map((p, i) =>
+      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect) },
+        portrait(p.suspect),
+        h('span', {}, nameOf(p.suspect)))));
 
     const pos = s.tokens[mine.suspect];
     const btn = (label: string, on: () => void, enabled = true, cls = '') =>
@@ -114,44 +129,55 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const canSuggest =
       inRoom(pos) && ((s.phase === 'act' && s.canSuggest) || (s.phase === 'start' && !!s.summoned[mine.suspect]));
 
-    const status =
+    const [title, hint] =
       s.phase === 'over'
-        ? s.winner !== undefined
-          ? `${t('winner')}: ${fullName(s.players[s.winner].suspect)}`
-          : t('noWinner')
+        ? [s.winner !== undefined ? `${t('winner')}: ${fullName(s.players[s.winner].suspect)}` : t('noWinner'), '']
         : myTurn
-          ? `${t('yourTurn')} · ${fullName(mine.suspect)}${s.phase === 'move' ? ` · 🎲 ${s.roll} · ${t('pickMove')}` : ''}`
-          : `${t('turnOf')} ${fullName(s.players[s.turn].suspect)}`;
+          ? [t('yourTurn'), waiting ? t('waiting') : { start: t('rollHint'), move: t('pickMove'), act: t('actHint'), post: t('postHint') }[s.phase as 'start'] ?? '']
+          : [`${t('turnOf')} ${fullName(s.players[s.turn].suspect)}`, waiting ? t('waiting') : ''];
+    banner.replaceChildren(h('strong', {}, title), hint && h('small', {}, hint));
+    banner.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
 
     const actions = myTurn && s.phase !== 'over' && !waiting
       ? h('div', { class: 'actions' },
+          s.phase === 'move' && h('div', { class: 'die', 'aria-label': String(s.roll) }, pips(s.roll)),
           s.phase === 'start' && btn(t('roll'), () => sess.send({ t: 'roll' }), true, 'primary'),
           s.phase === 'start' && inRoom(pos) && PASSAGES[pos.room] && btn(t('passage'), () => sess.send({ t: 'passage' })),
           canSuggest && btn(t('suggest'), suggest, true, 'primary'),
           btn(t('accuse'), accuse, !mine.out, 'danger'),
           s.phase !== 'start' && btn(t('end'), () => sess.send({ t: 'end' }), s.phase !== 'move'))
       : null;
-
-    panel.replaceChildren(...([
-      h('div', { class: 'status' }, status, waiting && h('small', { class: 'muted' }, ` · ${t('waiting')}`)),
-      h('div', { class: 'players' },
-        s.players.map((p, i) =>
-          h('span', { class: `chip ${i === s.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] } }, nameOf(p.suspect)))),
+    const hand = sess.hand();
+    dock.replaceChildren(...([
       actions,
-      s.phase === 'over' && sess.solution
-        ? h('div', { class: 'solution' },
-            h('h3', {}, t('solution')),
-            h('div', { class: 'cards' }, [sess.solution.suspect, sess.solution.weapon, sess.solution.room].map((c) => cardEl(c, images))),
-            h('button', { class: 'primary', onclick: onExit }, t('newGame')))
-        : null,
-      h('h3', {}, t('hand')),
-      h('div', { class: 'cards' }, sess.hand().map((c) => cardEl(c, images))),
+      h('div', { class: 'hand', 'aria-label': t('hand'), style: { '--n': String(hand.length) } },
+        hand.map((c, i) => {
+          const el = cardEl(c, images);
+          el.style.setProperty('--i', String(i - (hand.length - 1) / 2));
+          return el;
+        })),
+    ].filter(Boolean) as Node[]));
+
+    feed.replaceChildren(...s.log.slice(-3).map((e) => h('li', {}, describe(e, s))));
+
+    drawer.replaceChildren(...([
       notesEl(),
-      h('details', { class: 'log', open: true },
+      h('details', { class: 'log' },
         h('summary', {}, t('log')),
-        h('ol', {}, s.log.slice(-40).reverse().map((e) => h('li', {}, describe(e, s))))),
+        h('ol', {}, s.log.slice(-60).reverse().map((e) => h('li', {}, describe(e, s))))),
       opts.extras?.(),
     ].filter(Boolean) as Node[]));
+
+    stageScenes();
+
+    if (s.phase === 'over' && sess.solution && !root.querySelector('.finale')) {
+      root.append(h('div', { class: 'finale' },
+        h('div', { class: 'finale-card' },
+          h('h2', {}, t('solution')),
+          h('div', { class: 'cards' }, [sess.solution.suspect, sess.solution.weapon, sess.solution.room].map((c) => cardEl(c, images))),
+          h('p', {}, title),
+          h('button', { class: 'primary', onclick: onExit }, t('newGame')))));
+    }
 
     // Private reveal to me.
     const shown = sess.shown();
@@ -160,28 +186,78 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       seenCount.set(me, shown.length);
       const last = shown[shown.length - 1];
       await modal<void>((close) =>
-        h('div', {},
+        h('div', { class: 'reveal', style: { '--c': COLORS[s.players[last.by].suspect] } },
           h('p', {}, `${fullName(s.players[last.by].suspect)} ${t('shownYou')}`),
-          h('div', { class: 'cards' }, cardEl(last.card, images)),
+          h('div', { class: 'cards' }, cardEl(last.card, images, undefined, 'flip')),
           h('button', { class: 'primary', onclick: () => close() }, t('ok'))));
     }
 
     if (s.phase === 'refute' && s.suggestion!.refuter === me) await refute();
   }
 
+  /** Stage public moments over the board: suggestions, refutations and accusations. */
+  const scenes: HTMLElement[] = [];
+  function stageScenes() {
+    const s = sess.state;
+    for (const e of s.log.slice(sceneFrom)) {
+      const by = s.players[(e as { p?: number }).p ?? 0]?.suspect;
+      if (e.t === 'suggest' || e.t === 'accuse')
+        scenes.push(h('div', { class: `scene ${e.t} ${e.t === 'accuse' ? (e.correct ? 'right' : 'wrong') : ''}`, style: { '--c': COLORS[by] } },
+          portrait(by, 'big'),
+          h('p', {}, describe(e, s)),
+          h('div', { class: 'cards' }, [e.s.suspect, e.s.weapon, e.s.room].map((c) => cardEl(c, images)))));
+      if (e.t === 'show' || e.t === 'noRefute')
+        scenes.push(h('div', { class: 'scene small', style: { '--c': COLORS[by] } },
+          e.t === 'show' && h('div', { class: 'card back' }),
+          h('p', {}, describe(e, s))));
+    }
+    sceneFrom = s.log.length;
+    if (scenes.length && !stage.querySelector('.scene')) playScene();
+  }
+  function playScene() {
+    const el = scenes.shift();
+    if (!el) return;
+    el.append(h('small', { class: 'skip' }, t('tapToSkip')));
+    const done = () => (el.remove(), playScene());
+    el.addEventListener('click', done, { once: true });
+    stage.append(el);
+    setTimeout(() => el.isConnected && done(), el.classList.contains('small') ? 2200 : 3600);
+  }
+
   function notesEl() {
+    const s = sess.state;
     const n = sess.notes();
-    const section = (title: string, cards: readonly Card[]) =>
-      h('div', { class: 'notes-col' },
-        h('h4', {}, title),
-        cards.map((c) =>
-          h('button', {
-            class: `note m-${{ '': 'none', x: 'x', '?': 'q', '!': 'bang' }[n[c] ?? '']}`,
-            onclick: () => sess.setNote(c, MARKS[(MARKS.indexOf(n[c] ?? '') + 1) % MARKS.length]),
-          }, h('span', {}, nameOf(c)), h('b', {}, n[c] ?? ''))));
-    return h('details', { class: 'notes', open: true },
-      h('summary', {}, t('notes')),
-      h('div', { class: 'notes-grid' }, section(t('suspects'), SUSPECTS), section(t('weapons'), WEAPONS), section(t('rooms'), ROOMS)));
+    const { grid, solved } = deduce(s, sess.me, sess.hand(), sess.shown());
+    const head = h('tr', {}, h('th', {}), s.players.map((p, i) =>
+      h('th', { style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect), class: i === sess.me ? 'me' : '' }, h('i', {}))));
+    const rows = (title: string, cards: readonly Card[]) => [
+      h('tr', { class: 'cat' }, h('th', { colspan: String(s.players.length + 1) }, title)),
+      ...cards.map((c) => {
+        const row = grid.get(c)!;
+        const held = row.indexOf('has');
+        return h('tr', { class: `${held >= 0 ? 'held' : ''} ${solved.has(c) ? 'solved' : ''}` },
+          h('th', { title: solved.has(c) ? t('envelope') : held >= 0 ? `${t('heldBy')} ${nameOf(s.players[held].suspect)}` : '' }, nameOf(c)),
+          row.map((auto, i) => {
+            const k = `${c}@${i}`;
+            const mark = auto ? '' : (n[k] ?? '');
+            return h('td', { style: { '--c': COLORS[s.players[i].suspect] } },
+              h('button', {
+                class: `cell ${auto} m-${{ '': 'none', x: 'x', '?': 'q', '!': 'bang' }[mark]}`,
+                disabled: !!auto || undefined,
+                'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}`,
+                onclick: () => sess.setNote(k, MARKS[(MARKS.indexOf(mark) + 1) % MARKS.length]),
+              }, auto === 'has' ? '✓' : auto === 'not' ? '·' : mark === 'x' ? '✕' : mark));
+          }));
+      }),
+    ];
+    return h('section', { class: 'notebook' },
+      h('h3', {}, t('notebook')),
+      h('table', {}, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS), rows(t('weapons'), WEAPONS), rows(t('rooms'), ROOMS))));
+  }
+
+  function portrait(who: Suspect, cls = '') {
+    const img = images[`suspect-${who}`];
+    return h('span', { class: `portrait ${cls}`, style: { '--c': COLORS[who] } }, img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : null);
   }
 
   function picker<T extends Card>(title: string, options: readonly T[], selected: { v?: T }) {
@@ -255,4 +331,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   sess.onChange(() => void update());
   void update();
   return root;
+}
+
+/** A die face drawn with pips. */
+function pips(n: number) {
+  const spots: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  return Array.from({ length: 9 }, (_, i) => h('i', { class: spots[n]?.includes(i) ? 'pip' : '' }));
 }
