@@ -34,7 +34,6 @@ const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
 /** Walls facing the camera. shortcut: solid for now; lower it to see into the rooms once the house is settled. */
 const FACING_OPACITY = 1;
-const DOOR = 1.25; // top of a doorway
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
 /** A strip of zellige, wrapped round a wall's foot; the pattern repeats every 0.4 along its length. */
@@ -43,6 +42,104 @@ function tileBand(w: number, d: number, c: THREE.Vector3) {
   const uv = g.attributes.uv;
   const len = Math.max(w, d) / 0.4;
   for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len);
+  return g;
+}
+/** The two arcs of a pointed (Islamic) arch of half-width r springing at height s, left foot to right foot. */
+function archPoints(r: number, s: number, e = 0.1, n = 10) {
+  const R = r + e;
+  const top = Math.acos(e / R);
+  const pts: THREE.Vector2[] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = Math.PI - (Math.PI - Math.acos(-e / R)) * (i / n);
+    pts.push(new THREE.Vector2(e + R * Math.cos(a), s + R * Math.sin(a)));
+  }
+  for (let i = 1; i <= n; i++) {
+    const a = top * (1 - i / n);
+    pts.push(new THREE.Vector2(-e + R * Math.cos(a), s + R * Math.sin(a)));
+  }
+  return pts;
+}
+const ARCH_R = 0.4;
+const ARCH_SPRING = 1.0;
+let archCache: { wall: THREE.BufferGeometry; trim: THREE.BufferGeometry } | undefined;
+/** The wall over a doorway with a pointed arch cut out, and the gilt band around the arch; along x, centred on the wall line. */
+function doorArch() {
+  if (archCache) return archCache;
+  const wall = new THREE.Shape([
+    new THREE.Vector2(-0.5, 0), new THREE.Vector2(-ARCH_R, 0), ...archPoints(ARCH_R, ARCH_SPRING),
+    new THREE.Vector2(ARCH_R, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0.5, WALL_BACK), new THREE.Vector2(-0.5, WALL_BACK),
+  ]);
+  const band = new THREE.Shape([...archPoints(ARCH_R + 0.05, ARCH_SPRING), ...archPoints(ARCH_R, ARCH_SPRING).reverse()]);
+  const extrude = (sh: THREE.Shape, d: number) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
+  // Slightly thinner than the wall, so its faces never fight the walls beside it.
+  return (archCache = { wall: extrude(wall, 0.13), trim: extrude(band, 0.17) });
+}
+let lattice: THREE.Texture | undefined;
+/** A mashrabiya window with lamplight behind the lattice; clear outside the arch. */
+function windowTexture() {
+  if (lattice) return lattice;
+  const W = 64, H = 112;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  const arch = () => {
+    g.beginPath();
+    const pts = archPoints(26, 60, 6).map((p) => [W / 2 + p.x, H - p.y] as const);
+    g.moveTo(W / 2 - 26, H - 4);
+    for (const [x, y] of pts) g.lineTo(x, y);
+    g.lineTo(W / 2 + 26, H - 4);
+    g.closePath();
+  };
+  arch();
+  const glow = g.createRadialGradient(W / 2, H * 0.6, 4, W / 2, H * 0.6, 60);
+  glow.addColorStop(0, '#ffe2a0');
+  glow.addColorStop(1, '#d9812a');
+  g.fillStyle = glow;
+  g.fill();
+  g.save();
+  g.clip();
+  g.strokeStyle = '#3a2414';
+  g.lineWidth = 2.5;
+  for (let i = -H; i < W + H; i += 9) {
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + H, H); g.stroke();
+    g.beginPath(); g.moveTo(i, H); g.lineTo(i + H, 0); g.stroke();
+  }
+  g.restore();
+  arch();
+  g.lineWidth = 6;
+  g.strokeStyle = '#4a2c18';
+  g.stroke();
+  g.lineWidth = 1.5;
+  g.strokeStyle = '#d4a63c';
+  g.stroke();
+  lattice = new THREE.CanvasTexture(c);
+  lattice.colorSpace = THREE.SRGBColorSpace;
+  return lattice;
+}
+/** A turquoise dome on a zellige drum, ringed in gold, with a gilt finial; sits on y = 0. */
+function dome(r: number) {
+  const g = new THREE.Group();
+  const gilt = new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 });
+  const drumGeo = new THREE.CylinderGeometry(r, r, 0.34, 40, 1, true);
+  const uv = drumGeo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 10);
+  const drum = new THREE.Mesh(drumGeo, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 }));
+  drum.position.y = 0.17;
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(r, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2b7d8f', roughness: 0.3, metalness: 0.15 }));
+  shell.scale.y = 1.25;
+  shell.position.y = 0.34;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.045, 8, 48), gilt);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.34;
+  const rim = ring.clone();
+  rim.position.y = 0.02;
+  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.05, 0.4, 8), gilt);
+  spire.position.y = 0.34 + r * 1.25 + 0.15;
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), gilt);
+  ball.position.y = 0.34 + r * 1.25 + 0.08;
+  for (const m of [drum, shell, ring, rim, spire, ball]) m.castShadow = true;
+  g.add(drum, shell, ring, rim, spire, ball);
   return g;
 }
 let tiles: THREE.Texture | undefined;
@@ -760,6 +857,7 @@ export class Board3D {
     this.scene.add(grounds(HALF));
 
     const lamps: THREE.Vector3[] = [];
+    const roofTrim: THREE.BufferGeometry[] = []; // parapets and their stepped merlons
     for (const room of ROOMS) {
       const q = ROOM_RECTS[room];
       // The painted pattern shows until the room's photographed surface loads.
@@ -786,6 +884,28 @@ export class Board3D {
         const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room], undefined, -0.18), surface(new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), 'plaster', 2, 2, 0.6, '#d8ccb4'));
         roof.position.y = WALL_BACK + 0.07;
         roof.castShadow = true;
+        // A low parapet round the roof's edge, crowned with stepped merlons.
+        const TOP = WALL_BACK + 0.07;
+        const mine = new Set(ROOM_CELLS[room].map((c) => `${c.x},${c.y}`));
+        for (const c of ROOM_CELLS[room])
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (mine.has(`${c.x + dx},${c.y + dy}`)) continue;
+            const alongZ = dx !== 0; // the edge runs north-south
+            const e = at(c.x + 0.5 + dx / 2, c.y + 0.5 + dy / 2);
+            const box = (len: number, h: number, y: number, off = 0) =>
+              roofTrim.push(new THREE.BoxGeometry(alongZ ? 0.12 : len, h, alongZ ? len : 0.12).translate(e.x + (alongZ ? 0 : off), y + h / 2, e.z + (alongZ ? off : 0)));
+            box(1.12, 0.16, TOP);
+            for (const off of [-0.25, 0.25]) {
+              box(0.26, 0.07, TOP + 0.16, off);
+              box(0.14, 0.08, TOP + 0.23, off);
+            }
+          }
+        if (room === 'diwan') {
+          const m = roomCentre(room);
+          const d = dome(1.0);
+          d.position.copy(at(m.x, m.y + 0.5, TOP));
+          this.scene.add(d);
+        }
         // Under the roof, a hanging lamp lights the room instead.
         const ceiling = new THREE.PointLight(0xffc27a, 4, Math.max(q.w, q.h) + 2, 1.2);
         const c = roomCentre(room);
@@ -797,8 +917,14 @@ export class Board3D {
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
 
+    if (roofTrim.length) {
+      const trim = new THREE.Mesh(mergeGeometries(roofTrim)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
+      trim.castShadow = true;
+      this.scene.add(trim);
+    }
+
     // Dollhouse walls, all full height; the ones facing the camera are see-through so the rooms behind show. Open at doorways.
-    const parts = () => ({ walls: [] as THREE.BufferGeometry[], caps: [] as THREE.BufferGeometry[], bands: [] as THREE.BufferGeometry[] });
+    const parts = () => ({ walls: [] as THREE.BufferGeometry[], caps: [] as THREE.BufferGeometry[], bands: [] as THREE.BufferGeometry[], arches: [] as THREE.BufferGeometry[], trims: [] as THREE.BufferGeometry[], windows: [] as THREE.BufferGeometry[] });
     const solid = parts();
     const facing = parts();
     for (const { a, b } of wallEdges()) {
@@ -810,6 +936,13 @@ export class Board3D {
       set.walls.push(new THREE.BoxGeometry(w, WALL_BACK, d).translate(c.x, WALL_BACK / 2, c.z));
       set.bands.push(tileBand(w + 0.012, d + 0.012, c));
       set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
+      // Lit lattice windows on every other stretch of a roofed room's wall onto the courtyard or the garden.
+      const roofed = (p: XY) => !!roomAt(p) && !OPEN_AIR.includes(roomAt(p)!);
+      const out = roofed(a) && !roomAt(b) ? 1 : roofed(b) && !roomAt(a) ? -1 : 0;
+      if (out && (a.x + a.y) % 2 === 0) {
+        const win = new THREE.PlaneGeometry(0.34, 0.6).rotateY(vertical ? (out * Math.PI) / 2 : out > 0 ? 0 : Math.PI);
+        set.windows.push(win.translate(c.x + (vertical ? out * 0.073 : 0), 0.95, c.z + (vertical ? 0 : out * 0.073)));
+      }
     }
     // A stone sill across every doorway, and the wall carrying on over it.
     const sills: THREE.BufferGeometry[] = [];
@@ -822,7 +955,9 @@ export class Board3D {
             const set = vertical ? solid : facing;
             const c = vertical ? at(q.x, y + 0.5) : at(x + 0.5, q.y);
             const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
-            set.walls.push(new THREE.BoxGeometry(w, WALL_BACK - DOOR, d).translate(c.x, (WALL_BACK + DOOR) / 2, c.z));
+            const place = (geo: THREE.BufferGeometry) => geo.clone().rotateY(vertical ? Math.PI / 2 : 0).translate(c.x, 0, c.z);
+            set.arches.push(place(doorArch().wall));
+            set.trims.push(place(doorArch().trim));
             set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
           }
     this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
@@ -834,6 +969,17 @@ export class Board3D {
         new THREE.Mesh(mergeGeometries(set.bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3, ...see })),
       ];
       meshes[0].castShadow = true; // see-through walls still shade, like the walls they are
+      const more: [THREE.BufferGeometry[], THREE.MeshStandardMaterial][] = [
+        [set.arches, surface(new THREE.MeshStandardMaterial({ roughness: 0.85, ...see }), 'plaster', 1, 1, 0.6)],
+        [set.trims, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35, ...see })],
+        [set.windows, new THREE.MeshStandardMaterial({ map: windowTexture(), emissiveMap: windowTexture(), emissive: '#ffffff', emissiveIntensity: 0.9, alphaTest: 0.5, roughness: 0.6 })],
+      ];
+      for (const [geos, mat] of more)
+        if (geos.length) {
+          const m = new THREE.Mesh(mergeGeometries(geos)!, mat);
+          m.castShadow = mat.alphaTest === 0;
+          meshes.push(m);
+        }
       this.scene.add(...meshes);
     }
 

@@ -141,6 +141,16 @@ function paving(g: G, x: number, z: number, r: number, seg = 24) {
 function palm(g: G, x: number, z: number, y = 0, h = 2.4) {
   glb(g, 'palm', x, z, { h }, (s) => cyl(s, 0.07, 0.12, 1.5, C.wood, x, y, z, 8), (x * 7 + z * 3) % 6, y);
 }
+/** A flat gallery roof along the north wall, resting on the columns, with a gilt fascia along its front. */
+function arcadeRoof(g: G, x0: number, x1: number, d: number, top: number) {
+  const w = x1 - x0;
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, d), surface(new THREE.MeshStandardMaterial({ roughness: 0.9 }), 'plaster', 2, 0.4, 0.6, '#d8ccb4'));
+  slab.position.set(x0 + w / 2, top + 0.06, d / 2);
+  const fascia = new THREE.Mesh(new THREE.BoxGeometry(w, 0.07, 0.04), new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.7, roughness: 0.35 }));
+  fascia.position.set(x0 + w / 2, top + 0.06, d - 0.02);
+  slab.castShadow = fascia.castShadow = true;
+  g.add(slab, fascia);
+}
 const column = (g: G, x: number, z: number) => glb(g, 'column', x, z, { h: 1.65 }, (s) => cyl(s, 0.14, 0.17, 1.5, C.cream, x, 0, z, 12));
 const plant = (g: G, x: number, z: number, h = 0.85) => glb(g, 'pottedplant', x, z, { h }, (s) => ball(s, 0.3, C.leaf, x, 0.25, z, 1.1), x);
 function fountain(g: G, x: number, z: number, r: number, seg = 24, rim = C.stone) {
@@ -221,6 +231,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       break;
     case 'sahn': // 9x5 courtyard: an arcade on the north side, the fountain in the open
       for (const x of [1.35, 3.3, 7.0, w - 0.35]) column(g, x, 0.35);
+      arcadeRoof(g, 1, w, 0.75, 1.65); // the room's north row starts one square in
       paving(g, 3.5, 3.9, 1.15, 8);
       glb(g, 'starfountain', 3.5, 3.9, { w: 1.7 }, (s) => fountain(s, 3.5, 3.9, 0.7, 8, C.blue));
       spray(g, 3.5, 3.9, 0.9, 0.6, 0.4);
