@@ -261,19 +261,18 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .feed li:last-child { opacity: 1; }
 
 /* Scenes: public moments played over the board, Marmalade-style. */
-.scene { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: .7rem; text-align: center; padding: 1rem;
-  background: radial-gradient(closest-side, #0e0b1cee, #0e0b1c99); backdrop-filter: blur(3px); cursor: pointer; z-index: 3; animation: scene-in .35s ease-out; }
-.scene p { font-family: var(--display); font-size: clamp(1.1rem, 2.6vw, 1.7rem); max-width: 30ch; margin: 0; }
+.scene { position: absolute; inset: 0; display: grid; place-content: end center; justify-items: center; gap: .7rem; text-align: center; padding: 1rem 1rem 1.4rem;
+  background: linear-gradient(to top, #0e0b1cf2 0%, #0e0b1cb3 38%, #0e0b1c26 70%, #0e0b1c66), var(--art, none) center / cover, #0e0b1c;
+  box-shadow: inset 0 0 0 3px #8a6224, inset 0 0 0 5px color-mix(in srgb, var(--c) 70%, #000); cursor: pointer; z-index: 3; animation: scene-in .35s ease-out; }
+.scene p { font-family: var(--display); font-size: clamp(1.1rem, 2.6vw, 1.7rem); max-width: 30ch; margin: 0; text-shadow: 0 2px 6px #000; }
 .scene .cards .card { width: clamp(84px, 13cqw, 130px); animation: deal .45s ease-out both; }
 .scene .cards .card:nth-child(2) { animation-delay: .12s; }
 .scene .cards .card:nth-child(3) { animation-delay: .24s; }
-.scene.accuse.right p { color: var(--gold-hi); }
-.scene.accuse.wrong p { color: #ff9b8f; }
-.scene.small { inset: auto 0 auto 0; top: 1rem; margin-inline: auto; width: fit-content; grid-auto-flow: column; align-items: center;
-  border-radius: 12px; border: 1px solid var(--c); background: #0e0b1cee; padding: .6rem 1rem; }
-.scene.small p { font-size: 1.05rem; }
+.scene.verdict.right p { color: var(--gold-hi); }
+.scene.verdict.wrong p { color: #ff9b8f; }
+.scene.verdict.wrong .portrait { filter: grayscale(.8); }
+.scene.brief p, .scene.intro p { font-size: clamp(1.2rem, 3vw, 2rem); }
 .scene .skip { color: var(--muted); font-size: .75rem; }
-.scene.small .skip { display: none; }
 @keyframes scene-in { from { opacity: 0; } }
 @keyframes deal { from { opacity: 0; transform: translateY(30px) rotate(-6deg); } }
 

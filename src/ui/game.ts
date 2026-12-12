@@ -1,5 +1,5 @@
 import { COLORS, PASSAGES, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
-import { inRoom, matching, reachable, type Event, type State } from '../game/engine';
+import { inRoom, matching, reachable, type Event, type State, type Suggestion } from '../game/engine';
 import { fmt, fullName, nameOf, t } from '../i18n';
 import type { Mark, Session } from '../session';
 import type { Images } from './board';
@@ -342,22 +342,32 @@ export function sceneStage(stage: HTMLElement, images: Images) {
     const done = () => (el.remove(), play());
     el.addEventListener('click', done, { once: true });
     stage.append(el);
-    setTimeout(() => el.isConnected && done(), el.classList.contains('small') ? 2200 : 3600);
+    setTimeout(() => el.isConnected && done(), el.classList.contains('brief') ? 2400 : 3600);
   };
+  const art = (k: string) => `url(${import.meta.env.BASE_URL}art/${k}.webp)`;
+  const scene = (cls: string, bg: string, by: Suspect, ...kids: Parameters<typeof h>[2][]) =>
+    queue.push(h('div', { class: `scene ${cls}`, style: { '--c': COLORS[by], '--art': art(bg) } }, ...kids));
   return {
     push(s: State) {
-      if (from < 0) from = s.log.length;
+      if (from < 0) {
+        from = s.log.length;
+        if (!from) scene('intro', 'event-intro', s.players[s.turn].suspect, h('p', {}, t('intro')));
+      }
       for (const e of s.log.slice(from)) {
         const by = s.players[(e as { p?: number }).p ?? 0]?.suspect;
-        if (e.t === 'suggest' || e.t === 'accuse')
-          queue.push(h('div', { class: `scene ${e.t} ${e.t === 'accuse' ? (e.correct ? 'right' : 'wrong') : ''}`, style: { '--c': COLORS[by] } },
-            portraitEl(images, by, 'big'),
-            h('p', {}, describe(e, s)),
-            h('div', { class: 'cards' }, [e.s.suspect, e.s.weapon, e.s.room].map((c) => cardEl(c, images)))));
-        if (e.t === 'show' || e.t === 'noRefute')
-          queue.push(h('div', { class: 'scene small', style: { '--c': COLORS[by] } },
-            e.t === 'show' && h('div', { class: 'card back' }),
-            h('p', {}, describe(e, s))));
+        const p = () => h('p', {}, describe(e, s));
+        const cards = (c: Suggestion) => h('div', { class: 'cards' }, [c.suspect, c.weapon, c.room].map((k) => cardEl(k, images)));
+        if (e.t === 'move' && inRoom(e.to)) scene('brief', `room-${e.to.room}`, by, p());
+        if (e.t === 'passage') scene('brief', 'event-passage', by, p());
+        if (e.t === 'suggest') scene('suggest', `room-${e.s.room}`, by, portraitEl(images, by, 'big'), p(), cards(e.s));
+        if (e.t === 'accuse') {
+          const v = { p: nameOf(by), s: nameOf(e.s.suspect), w: nameOf(e.s.weapon), r: nameOf(e.s.room) };
+          scene('accuse', 'event-accuse', by, portraitEl(images, by, 'big'), h('p', {}, fmt('ev_accusing', v)), cards(e.s));
+          scene(`verdict ${e.correct ? 'right' : 'wrong'}`, e.correct ? 'event-solved' : 'event-wrong', by,
+            portraitEl(images, by, 'big'), h('p', {}, fmt(e.correct ? 'ev_solved' : 'ev_wrongOut', v)));
+        }
+        if (e.t === 'show') scene('brief', 'event-show', by, p());
+        if (e.t === 'noRefute') scene('brief', 'event-norefute', by, p());
       }
       from = s.log.length;
       if (queue.length && !stage.querySelector('.scene')) play();

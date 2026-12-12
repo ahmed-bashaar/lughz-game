@@ -123,6 +123,10 @@ const T = {
   ev_noRefute: ['لم يستطع أحد الرد على {p}', 'Nobody could refute {p}'],
   ev_accuseRight: ['{p} اتهم {s} باستخدام {w} في {r} — وأصاب!', '{p} accused {s} with the {w} in {r}, and was right!'],
   ev_accuseWrong: ['{p} اتهم {s} باستخدام {w} في {r} — وأخطأ', '{p} accused {s} with the {w} in {r}, and was wrong'],
+  ev_accusing: ['{p} يتّهم: {s} باستخدام {w} في {r}', '{p} accuses: {s} with the {w} in {r}'],
+  ev_solved: ['أصاب {p} وحلّ اللغز!', '{p} was right, and solved the mystery!'],
+  ev_wrongOut: ['أخطأ {p} وخرج من اللعبة', '{p} was wrong, and is out of the game'],
+  intro: ['وقعت جريمة في الدار… من الفاعل، وبأي أداة، وفي أي غرفة؟', 'A crime in the house… who did it, with what, and where?'],
   ev_end: ['انتهى دور {p}', "{p}'s turn ended"],
   ev_over: ['انتهت اللعبة', 'Game over'],
 } as const;
