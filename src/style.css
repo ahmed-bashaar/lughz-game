@@ -183,7 +183,7 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 /* Scenes on the TV are read from across the room. */
 .display .scene .cards .card { width: clamp(110px, 15cqw, 190px); font-size: 1rem; }
 .display .scene p { font-size: clamp(1.4rem, 3cqw, 2.4rem); }
-.display .scene .portrait.big { width: 150px; }
+.display .scene.toast p { font-size: clamp(1.1rem, 2cqw, 1.6rem); }
 .display-side header .audio-toggles { position: absolute; top: 0; inset-inline-end: 0; }
 .display-side .turn { display: grid; justify-items: center; gap: .3rem; }
 .display-side .turn strong { margin-top: -1.4rem; position: relative; font-family: var(--display); font-size: 1.5rem; color: #3b2408; text-shadow: 0 1px 0 #fff7;
@@ -261,20 +261,65 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .feed li:last-child { opacity: 1; }
 
 /* Scenes: public moments played over the board, Marmalade-style. */
-.scene { position: absolute; inset: 0; display: grid; place-content: end center; justify-items: center; gap: .7rem; text-align: center; padding: 1rem 1rem 1.4rem;
-  background: linear-gradient(to top, #0e0b1cf2 0%, #0e0b1cb3 38%, #0e0b1c26 70%, #0e0b1c66), var(--art, none) center / cover, #0e0b1c;
+.scene { position: absolute; inset: 0; overflow: hidden; display: grid; place-content: end center; justify-items: center; gap: .6rem; text-align: center; padding: 1rem 1rem 1.2rem;
+  background: linear-gradient(to top, #0e0b1cf2 0%, #0e0b1c99 30%, #0e0b1c1a 62%, #0e0b1c55), var(--art, none) center / cover, #0e0b1c;
   box-shadow: inset 0 0 0 3px #8a6224, inset 0 0 0 5px color-mix(in srgb, var(--c) 70%, #000); cursor: pointer; z-index: 3; animation: scene-in .35s ease-out; }
-.scene p { font-family: var(--display); font-size: clamp(1.1rem, 2.6vw, 1.7rem); max-width: 30ch; margin: 0; text-shadow: 0 2px 6px #000; }
-.scene .cards .card { width: clamp(84px, 13cqw, 130px); animation: deal .45s ease-out both; }
+.scene > :not(.pose, .result) { position: relative; z-index: 2; }
+.scene p { font-family: var(--display); font-size: clamp(1.1rem, 2.6vw, 1.7rem); max-width: 30ch; margin: 0; text-shadow: 0 2px 6px #000, 0 0 2px #000; }
+.scene .skip { color: var(--muted); font-size: .75rem; }
+/* Character stills stand in the room painting, feet on the frame. */
+.scene .pose { position: absolute; bottom: 0; left: 50%; height: 84%; width: auto; transform: translateX(-50%); filter: drop-shadow(0 10px 18px #000c); animation: rise .5s ease-out both; pointer-events: none; }
+.scene .pose.small { height: 64%; }
+.scene .pose.ghost { left: 24%; height: 74%; opacity: .4; filter: sepia(.7) brightness(.75) blur(1px); animation: ghost 4s ease-in-out both; }
+.scene.suggest .pose.lead { left: 64%; }
+.scene .cards { position: absolute; top: .8rem; inset-inline-start: .8rem; display: flex; gap: .4rem; width: max-content; }
+.scene .cards .card { width: clamp(60px, 11cqw, 118px); animation: deal .45s ease-out both; }
 .scene .cards .card:nth-child(2) { animation-delay: .12s; }
 .scene .cards .card:nth-child(3) { animation-delay: .24s; }
+.scene .plaque { display: grid; justify-items: center; gap: .3rem; }
+.scene .plaque b { font-family: var(--display); font-size: clamp(1rem, 2.4vw, 1.5rem); color: #3b2408; text-shadow: 0 1px 0 #fff7; white-space: nowrap;
+  padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 6px #000a); }
+.scene .stamp { position: absolute; top: 26%; left: 72%; translate: -50%; rotate: -12deg; font-family: var(--display); font-size: clamp(2rem, 7cqw, 4.5rem); color: #e2483b;
+  border: .12em solid currentColor; border-radius: .2em; padding: 0 .35em; text-shadow: 0 0 1px #000; background: #0006; animation: slam .35s .4s cubic-bezier(.3, 1.6, .6, 1) both; }
+.scene .stamp.no { top: 24%; left: 62%; font-size: clamp(2.4rem, 9cqw, 5rem); padding: 0 .25em; }
+.scene .alarm { color: #ff9b8f; }
+.scene.intro .lineup { position: absolute; inset: auto 0 0; height: 70%; display: flex; justify-content: center; }
+.scene.intro .lineup { align-items: end; }
+.scene.intro .lineup .pose { position: static; height: auto; width: min(26%, 38cqh); transform: none; margin-inline: -3%; animation-name: scene-in; }
+.scene.intro .lineup .pose:nth-child(2n) { animation-delay: .15s; }
+.scene.intro p { font-size: clamp(1.2rem, 3vw, 2rem); }
+/* The envelope: three cards flip one by one, then the verdict lands in its own painting. */
+.scene.verdict .cards { top: 12%; inset-inline-start: auto; left: 50%; translate: -50%; z-index: 4; }
+.scene.verdict .cards .card { width: clamp(80px, 15cqw, 150px); animation: flip .7s ease-out .5s both; }
+.scene.verdict .cards .card:nth-child(2) { animation-delay: 1.3s; }
+.scene.verdict .cards .card:nth-child(3) { animation-delay: 2.1s; }
+.scene.verdict.landed .cards { top: .8rem; scale: .7; translate: -50% -15%; transition: .5s; }
+.scene .result { position: absolute; inset: 0; display: grid; place-content: end center; padding-bottom: 2.4rem; z-index: 3; opacity: 0;
+  background: linear-gradient(to top, #0e0b1cf2 0%, #0e0b1c88 30%, #0e0b1c00 62%), var(--art2) center / cover; }
+.scene.landed .result { opacity: 1; animation: scene-in .5s ease-out; }
+.scene .result .plaque { position: relative; z-index: 2; }
+.scene .result .pose.crowd { height: 56%; opacity: .7; filter: brightness(.55) drop-shadow(0 8px 12px #000a); }
+.scene .result .pose.crowd:nth-child(1) { left: 14%; } .scene .result .pose.crowd:nth-child(2) { left: 86%; }
+.scene .result .pose.crowd:nth-child(3) { left: 28%; } .scene .result .pose.crowd:nth-child(4) { left: 72%; }
+.scene .result .pose.crowd:nth-child(5) { left: 40%; }
 .scene.verdict.right p { color: var(--gold-hi); }
 .scene.verdict.wrong p { color: #ff9b8f; }
-.scene.verdict.wrong .portrait { filter: grayscale(.8); }
-.scene.brief p, .scene.intro p { font-size: clamp(1.2rem, 3vw, 2rem); }
-.scene .skip { color: var(--muted); font-size: .75rem; }
+.scene.verdict.right.landed::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: radial-gradient(circle at 50% 55%, #ffd36bcc, #ffd36b33 30%, transparent 62%); animation: burst 1.4s ease-out forwards; }
+.scene.verdict.wrong.landed { animation: shake .5s; }
+.scene.verdict.wrong .result .pose { filter: grayscale(.5) drop-shadow(0 10px 18px #000c); }
+/* Room entries and passages: a nameplate over the board, not a painting. */
+.scene.toast { inset: .8rem auto auto 50%; translate: -50%; display: block; padding: .45em 2.4em .4em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat;
+  box-shadow: none; filter: drop-shadow(0 4px 10px #000c); animation: drop .3s ease-out; }
+.scene.toast p { font-size: clamp(.95rem, 2.2vw, 1.2rem); color: #3b2408; text-shadow: 0 1px 0 #fff7; white-space: nowrap; max-width: none; }
 @keyframes scene-in { from { opacity: 0; } }
 @keyframes deal { from { opacity: 0; transform: translateY(30px) rotate(-6deg); } }
+@keyframes rise { from { opacity: 0; transform: translate(-50%, 8%); } }
+@keyframes ghost { 0% { opacity: 0; } 30% { opacity: .45; } 100% { opacity: .3; transform: translate(-56%, -1%); } }
+@keyframes slam { from { scale: 2.4; opacity: 0; } }
+@keyframes burst { from { opacity: 0; scale: .4; } 25% { opacity: 1; } to { opacity: 0; scale: 1.6; } }
+@keyframes shake { 20%, 60% { translate: -8px 0; } 40%, 80% { translate: 8px 0; } }
+@keyframes drop { from { opacity: 0; translate: -50% -60%; } }
 
 /* Notebook: the detective's own book. A leather spine strap carries the title; the page is painted parchment,
    ruled like a ledger, with marks inked by hand (display face) and the game's certain knowledge stamped. */

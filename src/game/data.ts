@@ -5,6 +5,8 @@ export const WEAPONS = ['khanjar', 'dallah', 'shamadan', 'habl', 'sayf', 'samm']
 export const ROOMS = ['maktaba', 'majlis', 'diwan', 'bustan', 'sahn', 'qaa', 'matbakh', 'makhzan', 'sath'] as const;
 
 export type Suspect = (typeof SUSPECTS)[number];
+/** The women, for Arabic verb agreement. */
+export const FEMALE: ReadonlySet<Suspect> = new Set(['lulu', 'zumurrud', 'fayruz']);
 export type Weapon = (typeof WEAPONS)[number];
 export type Room = (typeof ROOMS)[number];
 export type Card = Suspect | Weapon | Room;

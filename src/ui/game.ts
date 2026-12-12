@@ -4,7 +4,7 @@ import { fmt, fullName, nameOf, t } from '../i18n';
 import type { Mark, Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
-import { audioToggles, narrate, sfx } from '../audio';
+import { audioToggles, narrate, say, sfx, tension } from '../audio';
 import { deduce } from './deduce';
 import { h, modal } from './dom';
 
@@ -23,25 +23,26 @@ export function cardEl(c: Card, images: Images, onclick?: () => void, extra = ''
 
 export function describe(e: Event, s: State): string {
   const pn = (i: number) => nameOf(s.players[i].suspect);
+  const by = 'p' in e ? s.players[e.p].suspect : undefined;
   switch (e.t) {
     case 'roll':
-      return fmt('ev_roll', { p: pn(e.p), n: e.value });
+      return fmt('ev_roll', { p: pn(e.p), n: e.value }, by);
     case 'move':
-      return inRoom(e.to) ? fmt('ev_enter', { p: pn(e.p), r: nameOf(e.to.room) }) : fmt('ev_move', { p: pn(e.p) });
+      return inRoom(e.to) ? fmt('ev_enter', { p: pn(e.p), r: nameOf(e.to.room) }, by) : fmt('ev_move', { p: pn(e.p) }, by);
     case 'passage':
-      return fmt('ev_passage', { p: pn(e.p), r: nameOf(e.to) });
+      return fmt('ev_passage', { p: pn(e.p), r: nameOf(e.to) }, by);
     case 'suggest':
-      return fmt('ev_suggest', { p: pn(e.p), s: nameOf(e.s.suspect), w: nameOf(e.s.weapon), r: nameOf(e.s.room) });
+      return fmt('ev_suggest', { p: pn(e.p), s: nameOf(e.s.suspect), w: nameOf(e.s.weapon), r: nameOf(e.s.room) }, by);
     case 'pass':
-      return fmt('ev_pass', { p: pn(e.p) });
+      return fmt('ev_pass', { p: pn(e.p) }, by);
     case 'show':
-      return fmt('ev_show', { p: pn(e.p), q: pn(e.to) });
+      return fmt('ev_show', { p: pn(e.p), q: pn(e.to) }, by);
     case 'noRefute':
       return fmt('ev_noRefute', { p: pn(e.p) });
     case 'accuse':
       return fmt(e.correct ? 'ev_accuseRight' : 'ev_accuseWrong', {
         p: pn(e.p), s: nameOf(e.s.suspect), w: nameOf(e.s.weapon), r: nameOf(e.s.room),
-      });
+      }, by);
     case 'end':
       return fmt('ev_end', { p: pn(e.p) });
     case 'over':
@@ -68,7 +69,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const stage = h('div', { class: 'stage' }, board.el, feed);
   const root = h('main', { class: 'game play' }, stage, h('header', { class: 'hud' }, seats, banner, audioToggles()), dock, drawer);
 
-  const scenes = sceneStage(stage, images);
+  const scenes = sceneStage(stage, images, () => !opts.controller?.());
   const stageScenes = () => scenes.push(sess.state);
   const scenesDone = scenes.done;
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
@@ -330,44 +331,94 @@ export function portraitEl(images: Images, who: Suspect, cls = '') {
   return h('span', { class: `portrait ${cls}`, style: { '--c': COLORS[who] } }, img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : null);
 }
 
-/** Public moments staged over the board, one at a time: suggestions, cards shown, passes and accusations. */
-export function sceneStage(stage: HTMLElement, images: Images) {
-  const queue: HTMLElement[] = [];
+type Pose = 'innocent' | 'sneak' | 'caught' | 'accuse' | 'defeated' | 'secret';
+const artSrc = (k: string) => `${import.meta.env.BASE_URL}art/${k}.webp`;
+const pose = (who: Suspect, p: Pose, cls = '') => h('img', { class: `pose ${cls}`, src: artSrc(`pose-${who}-${p}`), alt: '' });
+// Load the stills while the menus are up, so the opening scene doesn't pop in.
+const POSES: Pose[] = ['sneak', 'innocent', 'secret', 'accuse', 'caught', 'defeated'];
+setTimeout(() => POSES.forEach((p) => SUSPECTS.forEach((who) => (new Image().src = artSrc(`pose-${who}-${p}`)))), 1500);
+
+/**
+ * Public moments staged over the board, one at a time, with their sound: suggestions and the round of answers,
+ * accusations and the envelope opening card by card. `voiced` is false on phones that share a TV, so sound plays once.
+ */
+export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boolean = () => true) {
+  type Beat = { el: HTMLElement; ms: number; cues: [number, () => void][] };
+  const queue: Beat[] = [];
   let from = -1; // log index already staged; -1 until the first push, so a joined game doesn't replay history
   let idle: (() => void)[] = [];
+  let timers: number[] = [];
+  let heart: HTMLAudioElement | undefined;
+  const stopHeart = () => (heart?.pause(), (heart = undefined));
   const play = () => {
-    const el = queue.shift();
-    if (!el) return void (idle.forEach((r) => r()), (idle = []));
-    el.append(h('small', { class: 'skip' }, t('tapToSkip')));
-    const done = () => (el.remove(), play());
-    el.addEventListener('click', done, { once: true });
-    stage.append(el);
-    setTimeout(() => el.isConnected && done(), el.classList.contains('brief') ? 2400 : 3600);
+    timers.forEach(clearTimeout);
+    timers = [];
+    const b = queue.shift();
+    if (!b?.el.classList.contains('verdict')) stopHeart();
+    if (!b) {
+      if (voiced()) tension(false);
+      return void (idle.forEach((r) => r()), (idle = []));
+    }
+    if (!b.el.classList.contains('toast')) b.el.append(h('small', { class: 'skip' }, t('tapToSkip')));
+    const done = () => (b.el.remove(), play());
+    b.el.addEventListener('click', done, { once: true });
+    stage.append(b.el);
+    const sound = voiced();
+    for (const [ms, fn] of b.cues) timers.push(window.setTimeout(() => (ms < 0 || sound) && fn(), Math.abs(ms)));
+    timers.push(window.setTimeout(() => b.el.isConnected && done(), b.ms));
   };
-  const art = (k: string) => `url(${import.meta.env.BASE_URL}art/${k}.webp)`;
-  const scene = (cls: string, bg: string, by: Suspect, ...kids: Parameters<typeof h>[2][]) =>
-    queue.push(h('div', { class: `scene ${cls}`, style: { '--c': COLORS[by], '--art': art(bg) } }, ...kids));
+  // A cue at a negative time is visual and runs on every device; a positive one is sound, on voiced devices only.
+  const scene = (cls: string, bg: string | null, by: Suspect, ms: number, kids: Parameters<typeof h>[2][], cues: Beat['cues'] = []) =>
+    queue.push({ el: h('div', { class: `scene ${cls}`, style: { '--c': COLORS[by], '--art': bg ? `url(${artSrc(bg)})` : 'none' } }, ...kids), ms, cues });
+  const cards = (c: Suggestion, cls = '') => h('div', { class: `cards ${cls}` }, [c.suspect, c.weapon, c.room].map((k) => cardEl(k, images)));
+  const line = (text: string, cls = '') => h('p', { class: cls }, text);
   return {
     push(s: State) {
       if (from < 0) {
         from = s.log.length;
-        if (!from) scene('intro', 'event-intro', s.players[s.turn].suspect, h('p', {}, t('intro')));
+        if (!from) {
+          scene('intro', 'event-intro', s.players[s.turn].suspect, 4200,
+            [h('div', { class: 'lineup' }, s.players.map((p) => pose(p.suspect, 'sneak'))), line(t('intro'))],
+            [[200, () => sfx('sting', 0.7)]]);
+        }
       }
+      const room = s.suggestion?.room;
       for (const e of s.log.slice(from)) {
         const by = s.players[(e as { p?: number }).p ?? 0]?.suspect;
-        const p = () => h('p', {}, describe(e, s));
-        const cards = (c: Suggestion) => h('div', { class: 'cards' }, [c.suspect, c.weapon, c.room].map((k) => cardEl(k, images)));
-        if (e.t === 'move' && inRoom(e.to)) scene('brief', `room-${e.to.room}`, by, p());
-        if (e.t === 'passage') scene('brief', 'event-passage', by, p());
-        if (e.t === 'suggest') scene('suggest', `room-${e.s.room}`, by, portraitEl(images, by, 'big'), p(), cards(e.s));
+        const said = () => describe(e, s);
+        // Not every move gets a painting: room entries and passages are a nameplate over the board.
+        if ((e.t === 'move' && inRoom(e.to)) || e.t === 'passage') scene('toast', null, by, 1800, [line(said())]);
+        if (e.t === 'suggest') {
+          const who = e.s.suspect;
+          scene('suggest', `room-${e.s.room}`, who, 4600,
+            [pose(who, 'sneak', 'ghost'), pose(who, 'innocent', 'lead'), cards(e.s), h('div', { class: 'plaque' }, h('b', {}, t('whoWhatWhere')), line(said()))],
+            [[150, () => (tension(true), sfx('sting'))]]);
+        }
+        if (e.t === 'pass') scene('pass', room ? `room-${room}` : null, by, 1500, [pose(by, 'innocent', 'lead small'), h('b', { class: 'stamp no' }, '✗'), line(said())], [[200, () => sfx('tick', 0.6)]]);
+        if (e.t === 'show') scene('show', room ? `room-${room}` : null, by, 2800, [pose(by, 'secret', 'lead'), line(said())], [[300, () => sfx('flip')]]);
+        if (e.t === 'noRefute' && s.suggestion) {
+          const who = s.suggestion.suspect;
+          scene('norefute', room ? `room-${room}` : null, who, 3000, [pose(who, 'sneak', 'lead'), line(said(), 'alarm')], [[200, () => sfx('gasp')]]);
+        }
         if (e.t === 'accuse') {
           const v = { p: nameOf(by), s: nameOf(e.s.suspect), w: nameOf(e.s.weapon), r: nameOf(e.s.room) };
-          scene('accuse', 'event-accuse', by, portraitEl(images, by, 'big'), h('p', {}, fmt('ev_accusing', v)), cards(e.s));
-          scene(`verdict ${e.correct ? 'right' : 'wrong'}`, e.correct ? 'event-solved' : 'event-wrong', by,
-            portraitEl(images, by, 'big'), h('p', {}, fmt(e.correct ? 'ev_solved' : 'ev_wrongOut', v)));
+          scene('accuse', 'event-accuse', by, 3600,
+            [pose(by, 'accuse', 'lead'), cards(e.s), h('b', { class: 'stamp' }, t('stampAccuse')), line(fmt('ev_accusing', v, by))],
+            [[100, () => tension(true)], [450, () => sfx('stamp')], [900, () => (heart = sfx('heartbeat', 0.9, true))]]);
+          // The envelope opens card by card; the verdict lands after the third.
+          const others = s.players.map((p) => p.suspect).filter((x) => x !== e.s.suspect);
+          const figures = e.correct
+            ? [...others.map((x) => pose(x, 'innocent', 'crowd')), pose(e.s.suspect, 'caught', 'lead')]
+            : [pose(by, 'defeated', 'lead')];
+          const el = h('div', { class: 'result', style: { '--art2': `url(${artSrc(e.correct ? `room-${e.s.room}` : 'event-wrong')})` } }, ...figures, h('div', { class: 'plaque' }, line(fmt(e.correct ? 'ev_solved' : 'ev_wrongOut', v, by))));
+          scene(`verdict ${e.correct ? 'right' : 'wrong'}`, 'event-accuse', by, 7600,
+            [cards(e.s, 'reveal'), el],
+            [
+              [700, () => sfx('reveal')], [1500, () => sfx('reveal')], [2300, () => sfx('reveal')],
+              [-3100, () => el.parentElement?.classList.add('landed')],
+              [3100, () => (stopHeart(), sfx(e.correct ? 'win' : 'lose'), e.correct || sfx('gasp', 0.6), say(by, e.correct ? 'right' : 'wrong'))],
+            ]);
         }
-        if (e.t === 'show') scene('brief', 'event-show', by, p());
-        if (e.t === 'noRefute') scene('brief', 'event-norefute', by, p());
       }
       from = s.log.length;
       if (queue.length && !stage.querySelector('.scene')) play();

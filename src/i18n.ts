@@ -1,4 +1,4 @@
-import type { Card } from './game/data';
+import { FEMALE, type Card, type Suspect } from './game/data';
 
 export type Lang = 'ar' | 'en';
 
@@ -113,19 +113,21 @@ const T = {
   cheat_accuse: ['كذب في نتيجة الاتهام', 'lied about an accusation'],
   cheat_missing: ['لم يكشف مفاتيحه', 'never revealed their keys'],
   openHand: ['أوراقه مكشوفة', 'Open hand'],
-  ev_roll: ['{p} رمى {n}', '{p} rolled {n}'],
-  ev_move: ['{p} تحرّك', '{p} moved'],
-  ev_enter: ['{p} دخل {r}', '{p} entered {r}'],
-  ev_passage: ['{p} عبر الممر السري إلى {r}', '{p} took the passage to {r}'],
-  ev_suggest: ['{p} يقترح: {s} باستخدام {w} في {r}', '{p} suggests: {s} with the {w} in {r}'],
-  ev_pass: ['{p} لا يملك شيئًا', '{p} cannot refute'],
-  ev_show: ['{p} أظهر ورقة إلى {q}', '{p} showed {q} a card'],
+  ev_roll: ['{p} رمى {n}', '{p} rolled {n}', '{p} رمت {n}'],
+  ev_move: ['{p} تحرّك', '{p} moved', '{p} تحرّكت'],
+  ev_enter: ['{p} دخل {r}', '{p} entered {r}', '{p} دخلت {r}'],
+  ev_passage: ['{p} عبر الممر السري إلى {r}', '{p} took the passage to {r}', '{p} عبرت الممر السري إلى {r}'],
+  ev_suggest: ['{p} يقترح: {s} باستخدام {w} في {r}', '{p} suggests: {s} with the {w} in {r}', '{p} تقترح: {s} باستخدام {w} في {r}'],
+  ev_pass: ['{p} لا يملك شيئًا', '{p} cannot refute', '{p} لا تملك شيئًا'],
+  ev_show: ['{p} أظهر ورقة إلى {q}', '{p} showed {q} a card', '{p} أظهرت ورقة إلى {q}'],
   ev_noRefute: ['لم يستطع أحد الرد على {p}', 'Nobody could refute {p}'],
-  ev_accuseRight: ['{p} اتهم {s} باستخدام {w} في {r} — وأصاب!', '{p} accused {s} with the {w} in {r}, and was right!'],
-  ev_accuseWrong: ['{p} اتهم {s} باستخدام {w} في {r} — وأخطأ', '{p} accused {s} with the {w} in {r}, and was wrong'],
-  ev_accusing: ['{p} يتّهم: {s} باستخدام {w} في {r}', '{p} accuses: {s} with the {w} in {r}'],
-  ev_solved: ['أصاب {p} وحلّ اللغز!', '{p} was right, and solved the mystery!'],
-  ev_wrongOut: ['أخطأ {p} وخرج من اللعبة', '{p} was wrong, and is out of the game'],
+  ev_accuseRight: ['{p} اتهم {s} باستخدام {w} في {r} — وأصاب!', '{p} accused {s} with the {w} in {r}, and was right!', '{p} اتهمت {s} باستخدام {w} في {r} — وأصابت!'],
+  ev_accuseWrong: ['{p} اتهم {s} باستخدام {w} في {r} — وأخطأ', '{p} accused {s} with the {w} in {r}, and was wrong', '{p} اتهمت {s} باستخدام {w} في {r} — وأخطأت'],
+  whoWhatWhere: ['من الفاعل؟ بأي أداة؟ وأين؟', 'Who did it? With what? Where?'],
+  stampAccuse: ['اتهام!', 'Accused!'],
+  ev_accusing: ['{p} يتّهم: {s} باستخدام {w} في {r}', '{p} accuses: {s} with the {w} in {r}', '{p} تتّهم: {s} باستخدام {w} في {r}'],
+  ev_solved: ['أصاب {p} وحلّ اللغز!', '{p} was right, and solved the mystery!', 'أصابت {p} وحلّت اللغز!'],
+  ev_wrongOut: ['أخطأ {p} وخرج من اللعبة', '{p} was wrong, and is out of the game', 'أخطأت {p} وخرجت من اللعبة'],
   intro: ['وقعت جريمة في الدار… من الفاعل، وبأي أداة، وفي أي غرفة؟', 'A crime in the house… who did it, with what, and where?'],
   ev_end: ['انتهى دور {p}', "{p}'s turn ended"],
   ev_over: ['انتهت اللعبة', 'Game over'],
@@ -150,5 +152,6 @@ export const nameOf = (c: Card) => NAMES[c][i()];
 /** Both forms, current language first: "بنفسج · Banafsaj". */
 export const fullName = (c: Card) => (lang === 'ar' ? `${NAMES[c][0]} · ${NAMES[c][1]}` : `${NAMES[c][1]} · ${NAMES[c][0]}`);
 
-export const fmt = (k: Key, v: Record<string, string | number>) =>
-  t(k).replace(/\{(\w)\}/g, (_, x) => String(v[x] ?? ''));
+/** `who` is the line's subject: Arabic lines take the feminine form (the third entry) for women. */
+export const fmt = (k: Key, v: Record<string, string | number>, who?: Suspect) =>
+  ((lang === 'ar' && who && FEMALE.has(who) && (T[k] as readonly string[])[2]) || t(k)).replace(/\{(\w)\}/g, (_, x) => String(v[x] ?? ''));

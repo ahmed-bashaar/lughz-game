@@ -4,8 +4,8 @@ import { getLang } from './i18n';
 import { h } from './ui/dom';
 
 // Files live in public/audio: music/<track>.mp3, sfx/<name>.mp3, voice/<suspect>-<line>-<ar|en>.mp3.
-type Track = 'menu' | 'game' | 'finale';
-type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'suggest' | 'accuse' | 'win' | 'lose' | 'tick' | 'turn' | 'note' | 'whoosh';
+type Track = 'menu' | 'game' | 'finale' | 'tension';
+type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'win' | 'lose' | 'tick' | 'turn' | 'note' | 'whoosh' | 'heartbeat' | 'reveal' | 'stamp' | 'gasp' | 'sting';
 type Line = 'turn' | 'suggest' | 'show' | 'none' | 'accuse' | 'right' | 'wrong';
 
 const url = (p: string) => `${import.meta.env.BASE_URL}audio/${p}.mp3`;
@@ -14,6 +14,7 @@ const MUSIC_VOL = 0.35;
 
 let unlocked = false;
 let want: Track | null = null;
+let mood = false; // staged scenes hold the tension track over whatever the game wants
 let playing: { track: Track; el: HTMLAudioElement } | null = null;
 const voices: string[] = [];
 let speaking: HTMLAudioElement | null = null;
@@ -38,7 +39,7 @@ function fade(el: HTMLAudioElement, to: number, then?: () => void) {
 export function music(track: Track | null) {
   want = track;
   if (!unlocked) return;
-  const next = prefs.music ? track : null;
+  const next = prefs.music ? (mood && track ? 'tension' : track) : null;
   if (playing?.track === next) return;
   if (playing) {
     const old = playing.el;
@@ -54,11 +55,19 @@ export function music(track: Track | null) {
   playing = { track: next, el };
 }
 
-export function sfx(name: Sfx, vol = 0.8) {
+/** Suspense music under suggestions and accusations, back to the game track after. */
+export function tension(on: boolean) {
+  mood = on;
+  music(want);
+}
+
+export function sfx(name: Sfx, vol = 0.8, loop = false) {
   if (!prefs.sound || !unlocked) return;
   const el = new Audio(url(`sfx/${name}`));
   el.volume = vol;
+  el.loop = loop;
   void el.play().catch(() => {});
+  return el;
 }
 
 /** Character lines play one after another, with the music ducked under them. */
@@ -94,13 +103,10 @@ export function narrate(voiced: () => boolean) {
         case 'roll': return sfx('dice');
         case 'move': return sfx(inRoom(e.to) ? 'door' : 'step', 0.6);
         case 'passage': return sfx('whoosh');
-        case 'suggest': sfx('suggest'); return v && say(who(e), 'suggest');
+        case 'suggest': return v && say(who(e), 'suggest'); // the staged scene plays the sting
         case 'pass': return v && say(who(e), 'none');
         case 'show': sfx('flip'); return v && say(who(e), 'show');
-        case 'accuse':
-          sfx('accuse');
-          if (v) say(who(e), 'accuse'), say(who(e), e.correct ? 'right' : 'wrong');
-          return setTimeout(() => sfx(e.correct ? 'win' : 'lose'), 2600);
+        case 'accuse': return v && say(who(e), 'accuse'); // the verdict scene plays its own reveal
         case 'end':
           if (i !== fresh.length - 1 || s.phase === 'over') return;
           sfx('turn', 0.5);
