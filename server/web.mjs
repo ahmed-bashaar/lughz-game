@@ -24,25 +24,14 @@ async function file(path) {
 }
 
 // TURN relays phones that can't reach each other directly (different networks, strict routers).
-// Cloudflare hands out short-lived logins; the API token stays here and never reaches browsers.
-const { TURN_KEY_ID, TURN_KEY_API_TOKEN } = process.env;
-let ice = { at: 0, body: '[]' };
-async function iceServers() {
-  if (!TURN_KEY_ID || !TURN_KEY_API_TOKEN || Date.now() - ice.at < 12 * 3600e3) return ice.body; // logins last 24 h: everyone gets at least 12 h
-  const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${TURN_KEY_ID}/credentials/generate-ice-servers`, {
-    method: 'POST', headers: { Authorization: `Bearer ${TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ttl: 86400 }),
-  }).catch((e) => ({ ok: false, status: e.message }));
-  if (!r.ok) return console.error('TURN logins failed:', r.status), ice.body; // keep the last ones, or none: the game falls back to STUN
-  const { iceServers: list } = await r.json();
-  // Browsers refuse port 53 and wait on it before giving up, so drop those addresses.
-  for (const s of list) s.urls = [].concat(s.urls).filter((u) => !/:53(\?|$)/.test(u));
-  ice = { at: Date.now(), body: JSON.stringify(list) };
-  return ice.body;
-}
+// ExpressTURN's free plan gives one fixed login, set on the host as TURN_URLS (comma-separated), TURN_USERNAME and TURN_CREDENTIAL.
+// shortcut: the login is handed to any visitor; move to a provider with short-lived logins if strangers start using up the quota.
+const { TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL } = process.env;
+const ICE = JSON.stringify(TURN_URLS ? [{ urls: TURN_URLS.split(',').map((u) => u.trim()), username: TURN_USERNAME, credential: TURN_CREDENTIAL }] : []);
 
 const server = createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
-  if (req.url === '/ice') return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(await iceServers());
+  if (req.url === '/ice') return res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(ICE);
   let rel;
   try {
     rel = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));

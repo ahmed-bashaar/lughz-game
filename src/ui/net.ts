@@ -20,7 +20,7 @@ const SIGNAL_URL: string =
   import.meta.env.VITE_SIGNAL_URL ||
   (import.meta.env.DEV ? `ws://${location.hostname}:8787` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/signal`);
 const STUN: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.env.VITE_ICE) : [{ urls: 'stun:stun.l.google.com:19302' }];
-/** STUN plus the server's TURN relay (server/web.mjs /ice), fetched fresh because its logins expire. */
+/** STUN plus the server's TURN relay (server/web.mjs /ice), asked for at each room so a changed login reaches open apps. */
 async function iceServers(): Promise<RTCIceServer[]> {
   if (import.meta.env.DEV || import.meta.env.VITE_ICE) return STUN;
   const turn: RTCIceServer[] = await fetch('/ice').then((r) => r.json()).catch(() => []);
