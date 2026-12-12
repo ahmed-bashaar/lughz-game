@@ -16,7 +16,7 @@ export function cardEl(c: Card, images: Images, onclick?: () => void, extra = ''
   return h(
     onclick ? 'button' : 'div',
     { class: `card ${kind} ${extra}`, onclick, style: kind === 'suspect' ? { '--c': COLORS[c as Suspect] } : undefined },
-    img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : h('div', { class: 'card-art' }),
+    h('div', { class: 'art' }, img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : null),
     h('span', {}, nameOf(c)),
   );
 }
@@ -174,6 +174,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     if (s.phase === 'over' && sess.solution && !root.querySelector('.finale')) {
       root.append(h('div', { class: 'finale' },
         h('div', { class: 'finale-card' },
+          h('img', { class: 'envelope', src: `${import.meta.env.BASE_URL}art/ui-envelope.webp`, alt: '' }),
           h('h2', {}, t('solution')),
           h('div', { class: 'cards' }, [sess.solution.suspect, sess.solution.weapon, sess.solution.room].map((c) => cardEl(c, images))),
           h('p', {}, title),
@@ -225,35 +226,47 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     setTimeout(() => el.isConnected && done(), el.classList.contains('small') ? 2200 : 3600);
   }
 
+  let freshNote = '';
   function notesEl() {
     const s = sess.state;
     const n = sess.notes();
     const { grid, solved } = deduce(s, sess.me, sess.hand(), sess.shown());
+    const thumb = (c: Card) => {
+      const kind = SUSPECTS.includes(c as Suspect) ? 'suspect' : WEAPONS.includes(c as Weapon) ? 'weapon' : 'room';
+      const img = images[`${kind}-${c}`];
+      return h('i', { class: `thumb ${kind}`, style: { '--c': COLORS[c as Suspect] ?? 'var(--gold)', ...(img?.naturalWidth ? { '--img': `url("${img.src}")` } : {}) } });
+    };
     const head = h('tr', {}, h('th', {}), s.players.map((p, i) =>
-      h('th', { style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect), class: i === sess.me ? 'me' : '' }, h('i', {}))));
+      h('th', { style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect), class: i === sess.me ? 'me' : '' }, thumb(p.suspect))));
     const rows = (title: string, cards: readonly Card[]) => [
-      h('tr', { class: 'cat' }, h('th', { colspan: String(s.players.length + 1) }, title)),
+      h('tr', { class: 'cat' }, h('th', { colspan: String(s.players.length + 1) }, h('span', {}, title))),
       ...cards.map((c) => {
         const row = grid.get(c)!;
         const held = row.indexOf('has');
         return h('tr', { class: `${held >= 0 ? 'held' : ''} ${solved.has(c) ? 'solved' : ''}` },
-          h('th', { title: solved.has(c) ? t('envelope') : held >= 0 ? `${t('heldBy')} ${nameOf(s.players[held].suspect)}` : '' }, nameOf(c)),
+          h('th', { title: solved.has(c) ? t('envelope') : held >= 0 ? `${t('heldBy')} ${nameOf(s.players[held].suspect)}` : '' },
+            thumb(c), h('span', {}, nameOf(c)), solved.has(c) && h('img', { class: 'seal', src: `${import.meta.env.BASE_URL}art/ui-envelope.webp`, alt: t('envelope') })),
           row.map((auto, i) => {
             const k = `${c}@${i}`;
             const mark = auto ? '' : (n[k] ?? '');
             return h('td', { style: { '--c': COLORS[s.players[i].suspect] } },
               h('button', {
-                class: `cell ${auto} m-${{ '': 'none', x: 'x', '?': 'q', '!': 'bang' }[mark]}`,
+                class: `cell ${auto} m-${{ '': 'none', x: 'x', '?': 'q', '!': 'bang' }[mark]} ${k === freshNote ? 'fresh' : ''}`,
                 disabled: !!auto || undefined,
                 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}`,
-                onclick: () => (sfx('note', 0.5), sess.setNote(k, MARKS[(MARKS.indexOf(mark) + 1) % MARKS.length])),
+                onclick: () => (sfx('note', 0.5), (freshNote = k), sess.setNote(k, MARKS[(MARKS.indexOf(mark) + 1) % MARKS.length])),
               }, auto === 'has' ? '✓' : auto === 'not' ? '·' : mark === 'x' ? '✕' : mark));
           }));
       }),
     ];
+    freshNote = '';
+    const key = (cls: string, m: string, label: string) => h('li', {}, h('b', { class: `cell ${cls}` }, m), label);
     return h('section', { class: 'notebook' },
       h('h3', {}, t('notebook')),
-      h('table', {}, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS), rows(t('weapons'), WEAPONS), rows(t('rooms'), ROOMS))));
+      h('table', {}, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS), rows(t('weapons'), WEAPONS), rows(t('rooms'), ROOMS))),
+      h('footer', {},
+        h('p', {}, t('noteHint')),
+        h('ul', {}, key('has', '✓', t('noteHas')), key('m-x', '✕', t('noteNo')), key('m-q', '?', t('noteMaybe')), key('m-bang', '!', t('noteSure')))));
   }
 
   function portrait(who: Suspect, cls = '') {

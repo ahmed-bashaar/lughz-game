@@ -128,7 +128,8 @@ export class Board {
     c.fill();
     if (img?.complete && img.naturalWidth) {
       c.clip();
-      c.drawImage(img, x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8);
+      const d = r * 2 * 1.613; // normalised cut-out: frame the head (window centred at 34.5% of the image height)
+      c.drawImage(img, x - d / 2, y - d * 0.345, d, d);
     }
     c.restore();
     c.beginPath();
