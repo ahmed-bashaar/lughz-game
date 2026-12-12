@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "signal": "node server/signal.mjs"
+    "signal": "node server/signal.mjs",
+    "host": "npm run build && node server/host.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",
