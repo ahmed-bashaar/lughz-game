@@ -24,7 +24,9 @@ import { walkPath } from './path';
 import { asset } from '../asset';
 
 const HALF = SIZE / 2;
-const HOP_S = 0.2; // seconds per step
+const STEP_S = 0.35; // a walk takes this long per square, eased over the whole path, within WALK_MIN_S..WALK_MAX_S
+const WALK_MIN_S = 0.6;
+const WALK_MAX_S = 2.4;
 const SLIDE_S = 0.7;
 const WALL_BACK = 1.7;
 const MOON = new THREE.Vector3(-10, 12, -9);
@@ -367,7 +369,8 @@ const suspectSpot = (room: Room, i: number) => {
 /** Profile of a piece's plinth, turned on a lathe: foot, cove, gilt-banded step, top. */
 const PLINTH = [[0, 0], [0.4, 0], [0.41, 0.03], [0.39, 0.06], [0.35, 0.08], [0.33, 0.11], [0.34, 0.13], [0.32, 0.14], [0, 0.14]].map(([x, y]) => new THREE.Vector2(x, y));
 
-type Piece = { obj: THREE.Object3D; card: THREE.Object3D; tilt: THREE.Object3D; land: number; phase: number; key: string; path: THREE.Vector3[]; seg: number; hop: boolean; tunnel?: [Room, Room] };
+type Piece = { obj: THREE.Object3D; card: THREE.Object3D; tilt: THREE.Object3D; land: number; phase: number; key: string; path: THREE.Vector3[]; seg: number; hop: boolean; tunnel?: [Room, Room];
+  walk?: { cum: number[]; t: number; dur: number } }; // a walk: distance along the path at each point, time so far, total time
 /** Where each secret passage's trapdoor sits: a free corner of the room, clear of doors and furniture. */
 const TRAPS: Partial<Record<Room, XY>> = { maktaba: { x: 6, y: 4 }, sath: { x: 18, y: 19 }, majlis: { x: 17, y: 3 }, matbakh: { x: 4, y: 21 } };
 const TUNNEL_DEPTH = -2.4; // deep enough to drop out of sight under the floor
@@ -479,7 +482,6 @@ export class Board3D {
   private shells = new Map<Room, { group: THREE.Group; k: number }>();
   private reveal = new Set<Room>();
   private animated: ((t: number) => void)[] = [];
-  private lastLive = 0;
   private die: { mesh: THREE.Mesh; t0: number; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
   private composer?: EffectComposer;
   private tilt: ShaderPass[] = [];
@@ -692,6 +694,13 @@ export class Board3D {
     piece.seg = 0;
     piece.hop = hop;
     piece.tunnel = undefined;
+    piece.walk = undefined;
+    if (hop) {
+      // One smooth glide at an even pace, easing in and out over the whole walk rather than at every square.
+      const cum = [0];
+      for (let i = 1; i < piece.path.length; i++) cum.push(cum[i - 1] + piece.path[i].distanceTo(piece.path[i - 1]));
+      piece.walk = { cum, t: 0, dur: THREE.MathUtils.clamp(STEP_S * (piece.path.length - 1), WALK_MIN_S, WALK_MAX_S) };
+    }
   }
 
   private tick() {
@@ -731,7 +740,7 @@ export class Board3D {
       const { piece, dist } = this.follow;
       const t = piece.obj.position.clone().setY(0);
       const want = t.clone().addScaledVector(VIEW_DIR, dist);
-      const k = Math.min(dt * 3, 1);
+      const k = 1 - Math.exp(-dt * 4); // the same glide whatever the frame rate
       this.controls.target.lerp(t, k);
       this.camera.position.lerp(want, k);
       if (!piece.path.length && this.camera.position.distanceTo(want) < 0.05) this.follow = null;
@@ -755,18 +764,29 @@ export class Board3D {
     for (const p of this.pieces.values()) {
       if (!p.path.length) continue;
       moving = true;
-      const per = p.hop ? HOP_S : SLIDE_S;
-      p.seg += dt / per;
-      const i = Math.min(Math.floor(p.seg), p.path.length - 2);
-      const f = Math.min(p.seg - i, 1);
-      const a = p.path[i];
-      const b = p.path[i + 1];
-      p.obj.position.lerpVectors(a, b, p.hop ? f : f * f * (3 - 2 * f));
-      if (p.hop) p.obj.position.y = Math.sin(Math.PI * f) * 0.45;
+      if (p.walk) {
+        const w = p.walk;
+        w.t += dt;
+        const f = Math.min(w.t / w.dur, 1);
+        const d = f * f * (3 - 2 * f) * w.cum[w.cum.length - 1];
+        let i = 0;
+        while (i < w.cum.length - 2 && w.cum[i + 1] < d) i++;
+        const span = w.cum[i + 1] - w.cum[i];
+        const g = span > 1e-6 ? (d - w.cum[i]) / span : 1;
+        p.obj.position.lerpVectors(p.path[i], p.path[i + 1], g);
+        p.obj.position.y = Math.abs(Math.sin(Math.PI * d)) * 0.06; // a light step, once per square
+        p.seg = f >= 1 ? p.path.length - 1 : i + g;
+      } else {
+        p.seg += dt / SLIDE_S;
+        const i = Math.min(Math.floor(p.seg), p.path.length - 2);
+        const f = Math.min(p.seg - i, 1);
+        p.obj.position.lerpVectors(p.path[i], p.path[i + 1], f * f * (3 - 2 * f));
+      }
       if (p.seg >= p.path.length - 1) {
         p.obj.position.copy(p.path[p.path.length - 1]);
         p.path = [];
         p.tunnel = undefined;
+        p.walk = undefined;
         p.land = now;
       }
     }
@@ -788,11 +808,10 @@ export class Board3D {
       moving = true;
     }
     // The house and its people never quite hold still: lanterns flicker, fountains run, figures breathe.
-    // Drawn at a low frame rate when nothing else moves, to spare phones.
+    // Every frame, so nothing steps: a lower rate here read as jitter.
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const live = !calm && now - this.lastLive >= 50;
+    const live = !calm;
     if (live || moving) {
-      if (live) this.lastLive = now;
       const t = now / 1000;
       if (!calm) {
         for (const { l, s } of this.flames) l.intensity = 3.5 * (0.88 + 0.08 * Math.sin(t * 9 + s) + 0.04 * Math.sin(t * 23 + s * 1.7));
@@ -1174,14 +1193,12 @@ export class Board3D {
       const f = Math.min(p.seg - i, 1);
       const d = p.path[i + 1].clone().sub(p.path[i]).setY(0);
       if (d.lengthSq() > 1e-6) d.normalize();
-      const lean = p.hop ? 0.12 : 0.08;
-      rx = d.z * lean;
-      rz = -d.x * lean;
+      rx = d.z * 0.08;
+      rz = -d.x * 0.08;
       if (p.hop) {
-        const w = (i % 2 ? 1 : -1) * Math.sin(Math.PI * f) * 0.16; // rocks to one side, then the other
+        const w = (i % 2 ? 1 : -1) * Math.sin(Math.PI * f) * 0.05; // a gentle sway from step to step
         rx += d.x * w;
         rz += d.z * w;
-        sq = 0.1 * Math.max(0, 1 - 3 * Math.sin(Math.PI * f));
       }
     } else if (p.land >= 0 && now - p.land < 600) {
       const k = (now - p.land) / 1000;
