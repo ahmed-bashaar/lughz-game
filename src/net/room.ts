@@ -362,6 +362,7 @@ export class Room {
     this.priv.hand = d.u[n]
       .map((h, pos) => (this.owner(pos) === this.seat ? pointCard(unlock(unlock(h, k2), k1)) : undefined))
       .filter((c): c is Card => !!c);
+    for (const c of this.priv.hand) this.priv.notes[c] ??= 'x';
   }
 
   /** Hand of a seat whose keys are public. */
