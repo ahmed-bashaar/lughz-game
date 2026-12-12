@@ -1,7 +1,8 @@
 // Keeps every file the game fetches, so repeat visits start instantly and offline games work.
 // Pages: network first, so a new version is picked up at once; the copy kept is the offline fallback.
 // Built code under assets/ has a hash in its name and never changes: cache first.
-// Art, models, surfaces and audio: served from the copy kept, refreshed in the background for next time.
+// Art, models, surfaces and audio asked for with a content hash (?v=...) never change at that address: cache first,
+// and older versions of the same file are dropped. Without a hash: the copy kept, refreshed in the background.
 const CACHE = 'lugz-v1';
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -13,8 +14,32 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin) return;
   if (req.mode === 'navigate') e.respondWith(networkFirst(req));
   else if (url.pathname.includes('/assets/')) e.respondWith(cacheFirst(req));
-  else if (/\/(art|models|tex|audio)\//.test(url.pathname)) e.respondWith(staleWhileRevalidate(req));
+  else if (/\/(art|models|tex|audio|icons)\//.test(url.pathname)) e.respondWith(url.searchParams.has('v') ? versioned(req) : staleWhileRevalidate(req));
 });
+
+async function versioned(req) {
+  const cache = await caches.open(CACHE);
+  const key = new Request(req.url);
+  const range = req.headers.get('range');
+  const hit = await cache.match(key);
+  if (hit) return range ? slice(hit, range) : hit;
+  if (range) {
+    // Audio asks in pieces: keep the whole file for next time, answer this piece from the network.
+    keep(cache, key);
+    return fetch(req);
+  }
+  return (await keep(cache, key)) ?? Response.error();
+}
+
+/** Fetch and store a versioned file, dropping any other version of it. */
+async function keep(cache, key) {
+  const res = await fetch(key).catch(() => undefined);
+  if (res?.status !== 200) return res;
+  await cache.put(key, res.clone());
+  const path = new URL(key.url).pathname;
+  for (const old of await cache.keys()) if (old.url !== key.url && new URL(old.url).pathname === path) cache.delete(old);
+  return res;
+}
 
 async function networkFirst(req) {
   const cache = await caches.open(CACHE);

@@ -2,13 +2,14 @@ import { inRoom, type Event, type State } from './game/engine';
 import type { Suspect } from './game/data';
 import { getLang } from './i18n';
 import { h } from './ui/dom';
+import { asset } from './asset';
 
 // Files live in public/audio: music/<track>.mp3, sfx/<name>.mp3, voice/<suspect>-<line>-<ar|en>.mp3.
 type Track = 'menu' | 'game' | 'finale' | 'tension';
 type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'win' | 'lose' | 'tick' | 'turn' | 'note' | 'whoosh' | 'heartbeat' | 'reveal' | 'stamp' | 'gasp' | 'sting';
 type Line = 'turn' | 'suggest' | 'show' | 'none' | 'accuse' | 'right' | 'wrong';
 
-const url = (p: string) => `${import.meta.env.BASE_URL}audio/${p}.mp3`;
+const url = (p: string) => asset(`audio/${p}.mp3`);
 const prefs = { sound: localStorage.getItem('lugz:sound') !== 'off', music: localStorage.getItem('lugz:music') !== 'off' };
 const MUSIC_VOL = 0.35;
 

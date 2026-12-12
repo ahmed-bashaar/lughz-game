@@ -8,6 +8,7 @@ import { BoardView } from './boardview';
 import { audioToggles, narrate, say, sfx, tension } from '../audio';
 import { deduce } from './deduce';
 import { h, modal } from './dom';
+import { asset } from '../asset';
 
 const MARKS: Mark[] = ['', 'x', '?', '!'];
 
@@ -181,7 +182,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     if (s.phase === 'over' && sess.solution && !root.querySelector('.finale')) {
       root.append(h('div', { class: 'finale' },
         h('div', { class: 'finale-card' },
-          h('img', { class: 'envelope', src: `${import.meta.env.BASE_URL}art/ui-envelope.webp`, alt: '' }),
+          h('img', { class: 'envelope', src: asset('art/ui-envelope.webp'), alt: '' }),
           h('h2', {}, t('solution')),
           h('div', { class: 'cards' }, [sess.solution.suspect, sess.solution.weapon, sess.solution.room].map((c) => cardEl(c, images))),
           h('p', {}, title),
@@ -223,7 +224,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         const held = row.indexOf('has');
         return h('tr', { class: `${held >= 0 ? 'held' : ''} ${solved.has(c) ? 'solved' : ''}` },
           h('th', { title: solved.has(c) ? t('envelope') : held >= 0 ? `${t('heldBy')} ${nameOf(s.players[held].suspect)}` : '' },
-            thumb(c), h('span', {}, nameOf(c)), solved.has(c) && h('img', { class: 'seal', src: `${import.meta.env.BASE_URL}art/ui-envelope.webp`, alt: t('envelope') })),
+            thumb(c), h('span', {}, nameOf(c)), solved.has(c) && h('img', { class: 'seal', src: asset('art/ui-envelope.webp'), alt: t('envelope') })),
           row.map((auto, i) => {
             const k = `${c}@${i}`;
             const mark = auto ? '' : (n[k] ?? '');
@@ -334,7 +335,7 @@ export function portraitEl(images: Images, who: Suspect, cls = '') {
 }
 
 type Pose = 'innocent' | 'sneak' | 'caught' | 'accuse' | 'defeated' | 'secret';
-const artSrc = (k: string) => `${import.meta.env.BASE_URL}art/${k}.webp`;
+const artSrc = (k: string) => asset(`art/${k}.webp`);
 const pose = (who: Suspect, p: Pose, cls = '') => h('img', { class: `pose ${cls}`, src: artSrc(`pose-${who}-${p}`), alt: '' });
 
 /**

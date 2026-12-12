@@ -1,4 +1,5 @@
 import { ROOMS, SUSPECTS, type Suspect } from './game/data';
+import { asset } from './asset';
 
 // Asset loading, in three tiers:
 //  1. What the menu shows (logo, UI art, fonts) loads normally, right away.
@@ -18,7 +19,6 @@ export const SFX = ['deal', 'dice', 'door', 'flip', 'gasp', 'heartbeat', 'lose',
 export const POSES = ['sneak', 'innocent', 'secret', 'accuse', 'caught', 'defeated'];
 export const LINES = ['turn', 'suggest', 'show', 'none', 'accuse', 'right', 'wrong'];
 
-const BASE = import.meta.env.BASE_URL;
 const queue: string[] = [];
 const seen = new Set<string>();
 let running = 0;
@@ -42,7 +42,7 @@ function pump() {
 /** Queue files (paths under the site root) to fetch in idle time, each once. */
 export function warm(paths: string[]) {
   for (const p of paths) {
-    const url = BASE + p;
+    const url = asset(p);
     if (seen.has(url)) continue;
     seen.add(url);
     queue.push(url);

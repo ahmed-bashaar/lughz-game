@@ -13,6 +13,7 @@ import { h, modal } from './dom';
 import { cardEl, describe, gameScreen, pips, portraitEl, sceneStage } from './game';
 import { qrEl, scanner } from './qr';
 import { audioToggles, narrate } from '../audio';
+import { asset } from '../asset';
 
 const SIGNAL_URL: string = import.meta.env.VITE_SIGNAL_URL || `ws://${location.hostname}:8787`;
 const ICE: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.env.VITE_ICE) : [{ urls: 'stun:stun.l.google.com:19302' }];
@@ -240,7 +241,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
   const side = h('aside', { class: 'display-side' });
   const root = h('main', { class: 'game display' }, stage, side);
   const toggles = audioToggles();
-  const logo = h('img', { class: 'logo', src: `${import.meta.env.BASE_URL}art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`, alt: t('title') });
+  const logo = h('img', { class: 'logo', src: asset(`art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`), alt: t('title') });
   const render = () => {
     const rs = room.rs;
     if (!rs?.game || !root.isConnected) return;

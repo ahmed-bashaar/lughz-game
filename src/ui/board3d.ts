@@ -21,6 +21,7 @@ import type { Images } from './board';
 import { model, modelsLoaded, shade, surface } from './models3d';
 import { furnish, grounds, plazaFountain } from './props3d';
 import { walkPath } from './path';
+import { asset } from '../asset';
 
 const HALF = SIZE / 2;
 const HOP_S = 0.2; // seconds per step
@@ -868,7 +869,7 @@ export class Board3D {
     paint();
     const stone = new Image();
     stone.onload = () => { paint(stone); floorTex.needsUpdate = true; this.dirty = true; };
-    stone.src = `${import.meta.env.BASE_URL}tex/plaster.webp`;
+    stone.src = asset('tex/plaster.webp');
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++) {
         if (isFountain({ x, y })) {
@@ -937,7 +938,7 @@ export class Board3D {
         if (room === 'diwan') {
           const m = roomCentre(room);
           const d = dome(1.0);
-          d.position.copy(at(m.x, m.y + 0.5, TOP));
+          d.position.copy(at(m.x, m.y - 1.1, TOP)); // toward the back, clear of the room's name plaque
           shell.add(d);
         }
         const trim = new THREE.Mesh(mergeGeometries(roofTrim)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
@@ -1130,7 +1131,7 @@ export class Board3D {
           const { t, aspect } = labelTexture(nameOf(room));
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false }));
           sp.scale.set(0.8 * aspect, 0.8, 1);
-          sp.position.copy(at(m.x, m.y - 0.6, 1.9));
+          sp.position.copy(at(m.x, m.y + (room === 'diwan' ? 0.9 : -0.6), 1.9)); // in front of the diwan's dome
           sp.renderOrder = 2;
           this.labels.add(sp);
         }

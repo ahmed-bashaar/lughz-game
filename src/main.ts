@@ -9,6 +9,7 @@ import { loadImages } from './assets';
 import { audioToggles, music } from './audio';
 import { warmBoard } from './preload';
 import { joinOfflineScreen, joinOnlineScreen, openRoom, savedGame } from './ui/net';
+import { asset } from './asset';
 
 const app = document.getElementById('app')!;
 const images = loadImages(() => {});
@@ -27,7 +28,7 @@ function home() {
     h('section', { class: 'home' },
       langToggle(home),
       audioToggles(),
-      h('h1', {}, h('img', { class: 'logo', src: `${import.meta.env.BASE_URL}art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`, alt: t('title') })),
+      h('h1', {}, h('img', { class: 'logo', src: asset(`art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`), alt: t('title') })),
       h('p', { class: 'tagline' }, t('tagline')),
       h('div', { class: 'menu' },
         saved && h('button', { class: 'primary', onclick: () => openRoom(ctx, { ...saved, create: false }) }, `${t('rejoin')} · ${saved.code}`),

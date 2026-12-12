@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { asset } from '../asset';
 
 // Generated models from public/models (meshopt + webp). Each loads once; callers get clones.
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -14,7 +15,7 @@ const texCache = new Map<string, THREE.Texture>();
 function tex(file: string, srgb: boolean, onLoad: (t: THREE.Texture) => void) {
   const cached = texCache.get(file);
   if (cached) return onLoad(cached);
-  texLoader.load(`${import.meta.env.BASE_URL}tex/${file}.webp`, (t) => {
+  texLoader.load(asset(`tex/${file}.webp`), (t) => {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 8;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -50,7 +51,7 @@ function load(key: string) {
   if (!cache.has(key))
     cache.set(
       key,
-      loader.loadAsync(`${import.meta.env.BASE_URL}models/${key}.glb`).then((gltf) => {
+      loader.loadAsync(asset(`models/${key}.glb`)).then((gltf) => {
         const root = gltf.scene;
         // Models made with PBR maps keep their own material; the rest carry base colour only and get a soft matte finish.
         root.traverse((o) => {
