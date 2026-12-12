@@ -16,8 +16,10 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
     "@fontsource/kufam": "^5.3.1",
-    "@fontsource/noto-naskh-arabic": "^5.3.1",
+    "@fontsource/reem-kufi": "^5.3.1",
     "@noble/curves": "^2.5.0",
     "@noble/hashes": "^2.5.0",
     "jsqr": "^1.4.0",

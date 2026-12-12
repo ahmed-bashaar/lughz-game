@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
   COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, isOpening, roomAt, roomCentre, wallEdges,
   type Room, type Suspect, type XY,
@@ -28,6 +29,83 @@ const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look
 const WALL_SIDE = 1.1;
 const WALL_IN = 0.75;
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
+let glow: THREE.Texture | undefined;
+/** A lantern-gold line, bright down the middle and fading out to both sides (v runs across it). */
+function glowLine() {
+  if (glow) return glow;
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 0, 64);
+  grad.addColorStop(0, 'rgba(255,190,90,0)');
+  grad.addColorStop(0.25, 'rgba(255,190,90,0.45)');
+  grad.addColorStop(0.38, 'rgba(255,211,107,1)');
+  grad.addColorStop(0.5, 'rgba(255,236,170,1)');
+  grad.addColorStop(0.62, 'rgba(255,211,107,1)');
+  grad.addColorStop(0.75, 'rgba(255,190,90,0.45)');
+  grad.addColorStop(1, 'rgba(255,190,90,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 64);
+  glow = new THREE.CanvasTexture(c);
+  glow.colorSpace = THREE.SRGBColorSpace;
+  return glow;
+}
+/** Ribbons along the outer edge of `cells`, `inset` inside it, meeting cleanly at outer and inner corners. */
+function outline(cells: XY[], inset: number, width = 0.2) {
+  const has = (x: number, y: number) => cells.some((c) => c.x === x && c.y === y);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (const c of cells)
+    for (const [nx, ny] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      if (has(c.x + nx, c.y + ny)) continue;
+      const [tx, ty] = [-ny, nx];
+      // Each end: shorten at an outer corner, lengthen at an inner one, overrun by half the width at either so ribbons overlap.
+      const end = (s: number) => {
+        const [ax, ay] = [c.x + s * tx, c.y + s * ty];
+        if (!has(ax, ay)) return s * (0.5 - inset + width / 2);
+        if (has(ax + nx, ay + ny)) return s * (0.5 + inset + width / 2);
+        return s * 0.5;
+      };
+      const [cx, cy] = [c.x + 0.5 + nx * (0.5 - inset), c.y + 0.5 + ny * (0.5 - inset)];
+      const [a, b] = [end(-1), end(1)];
+      const w = width / 2;
+      const q = [[a, -w, 0], [b, -w, 0], [b, w, 1], [a, w, 1]];
+      for (const i of [0, 2, 1, 0, 3, 2]) {
+        const [t, n, v] = q[i];
+        pos.push(cx + tx * t + nx * n - HALF, 0, cy + ty * t + ny * n - HALF);
+        uv.push(0.5, v);
+      }
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+const dieFaces = new Map<number, THREE.Texture>();
+/** Ivory die face with `n` pips, matching the 2D die. */
+function dieFace(n: number) {
+  if (dieFaces.has(n)) return dieFaces.get(n)!;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const bg = g.createLinearGradient(0, 0, 128, 128);
+  bg.addColorStop(0, '#fbf3df');
+  bg.addColorStop(1, '#d9c79c');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 128, 128);
+  const spots: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  g.fillStyle = '#3b1f1a';
+  for (const i of spots[n]) {
+    g.beginPath();
+    g.arc(32 + (i % 3) * 32, 32 + Math.floor(i / 3) * 32, 11, 0, Math.PI * 2);
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  dieFaces.set(n, t);
+  return t;
+}
 
 /** Flat tiles over the given cells, as one geometry; UVs span the room's bounding box. */
 function cellsGeometry(cells: XY[], box = ROOM_RECTS[roomAt(cells[0])!] ?? { x: 0, y: 0, w: SIZE, h: SIZE }, inset = 0) {
@@ -110,36 +188,83 @@ const suspectSpot = (room: Room, i: number) => {
 /** Profile of a piece's plinth, turned on a lathe: foot, cove, gilt-banded step, top. */
 const PLINTH = [[0, 0], [0.4, 0], [0.41, 0.03], [0.39, 0.06], [0.35, 0.08], [0.33, 0.11], [0.34, 0.13], [0.32, 0.14], [0, 0.14]].map(([x, y]) => new THREE.Vector2(x, y));
 
-type Piece = { obj: THREE.Object3D; card: THREE.Object3D; key: string; path: THREE.Vector3[]; seg: number; hop: boolean; tunnel?: [Room, Room] };
+type Piece = { obj: THREE.Object3D; card: THREE.Object3D; tilt: THREE.Object3D; land: number; phase: number; key: string; path: THREE.Vector3[]; seg: number; hop: boolean; tunnel?: [Room, Room] };
 /** Where each secret passage's trapdoor sits: a free corner of the room, clear of doors and furniture. */
 const TRAPS: Partial<Record<Room, XY>> = { maktaba: { x: 6, y: 4 }, sath: { x: 18, y: 19 }, majlis: { x: 17, y: 3 }, matbakh: { x: 4, y: 21 } };
 const TUNNEL_DEPTH = -2.4; // deep enough to drop out of sight under the floor
 
-function textTexture(text: string, color: string, px = 64, plate = false) {
+/** The plaque outline: scalloped corners and a rounded tab at each end, like the brass nameplates in the UI. */
+function plaquePath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, b: number) {
+  const m = y + h / 2;
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.lineTo(x + w - r, y);
+  g.arc(x + w, y, r, Math.PI, Math.PI / 2, true);
+  g.lineTo(x + w, m - b);
+  g.arc(x + w, m, b, -Math.PI / 2, Math.PI / 2);
+  g.lineTo(x + w, y + h - r);
+  g.arc(x + w, y + h, r, -Math.PI / 2, -Math.PI, true);
+  g.lineTo(x + r, y + h);
+  g.arc(x, y + h, r, 0, -Math.PI / 2, true);
+  g.lineTo(x, m + b);
+  g.arc(x, m, b, Math.PI / 2, (3 * Math.PI) / 2);
+  g.lineTo(x, y + r);
+  g.arc(x, y, r, Math.PI / 2, 0, true);
+  g.closePath();
+}
+
+/** A room's name on an indigo plaque with a gold rim, in the heading face. */
+function labelTexture(text: string) {
+  const px = 52;
+  const font = `700 ${px}px "Reem Kufi", Cinzel, serif`;
   const c = document.createElement('canvas');
   const g = c.getContext('2d')!;
-  const font = `700 ${px}px "Noto Naskh Arabic", system-ui, sans-serif`;
   g.font = font;
-  c.width = Math.ceil(g.measureText(text).width) + px * (plate ? 1.4 : 1);
-  c.height = Math.ceil(px * 1.6);
-  if (plate) {
-    // A dark nameplate with a gold rim, so the name reads over any floor.
-    const b = px / 10;
-    g.fillStyle = '#d4a63c';
-    g.beginPath(); g.roundRect(0, 0, c.width, c.height, px / 3); g.fill();
-    g.fillStyle = '#1a1230';
-    g.beginPath(); g.roundRect(b, b, c.width - 2 * b, c.height - 2 * b, px / 3 - b); g.fill();
+  const B = 16; // room for the end tabs and the shadow
+  const H = 104;
+  const W = Math.ceil(g.measureText(text).width) + 2 * 58;
+  c.width = W + 2 * B;
+  c.height = H + 2 * B;
+  const [x, y] = [B, B - 3];
+  g.save();
+  g.shadowColor = 'rgba(0,0,0,0.6)';
+  g.shadowBlur = 10;
+  g.shadowOffsetY = 4;
+  const fill = g.createLinearGradient(0, y, 0, y + H);
+  fill.addColorStop(0, '#30265a');
+  fill.addColorStop(1, '#171029');
+  g.fillStyle = fill;
+  plaquePath(g, x, y, W, H, 18, 12);
+  g.fill();
+  g.restore();
+  const gold = g.createLinearGradient(0, y, 0, y + H);
+  gold.addColorStop(0, '#ffe08a');
+  gold.addColorStop(0.5, '#d4a63c');
+  gold.addColorStop(1, '#8f611c');
+  g.strokeStyle = gold;
+  g.lineWidth = 5;
+  g.stroke();
+  plaquePath(g, x + 9, y + 9, W - 18, H - 18, 12, 7);
+  g.lineWidth = 1.5;
+  g.globalAlpha = 0.75;
+  g.stroke();
+  g.globalAlpha = 1;
+  for (const rx of [x + 20, x + W - 20]) {
+    g.fillStyle = gold;
+    g.beginPath();
+    g.arc(rx, y + H / 2, 4.5, 0, Math.PI * 2);
+    g.fill();
   }
   g.font = font;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.lineWidth = px / 6;
-  g.strokeStyle = '#1c1530';
-  g.strokeText(text, c.width / 2, c.height / 2);
-  g.fillStyle = color;
-  g.fillText(text, c.width / 2, c.height / 2);
+  g.fillStyle = 'rgba(0,0,0,0.55)';
+  g.fillText(text, c.width / 2, y + H / 2 + 3);
+  g.fillStyle = '#f6ecd2';
+  g.fillText(text, c.width / 2, y + H / 2 + 1);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return { t, aspect: c.width / c.height };
 }
 
@@ -170,6 +295,10 @@ export class Board3D {
   private lastChoices = '';
   private follow: { piece: Piece; dist: number } | null = null;
   private seenModels = 0;
+  private flames: { l: THREE.PointLight; s: number }[] = [];
+  private animated: ((t: number) => void)[] = [];
+  private lastLive = 0;
+  private die: { mesh: THREE.Mesh; t0: number; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
   private composer?: EffectComposer;
   private overlay = new THREE.Scene();
 
@@ -237,6 +366,8 @@ export class Board3D {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) this.pick(e);
       down = null;
     });
+    // Props that move on their own (fountain spray) carry userData.animate.
+    this.scene.traverse((o) => o.userData.animate && this.animated.push(o.userData.animate));
     this.renderer.setAnimationLoop(() => this.tick());
   }
 
@@ -269,11 +400,16 @@ export class Board3D {
           .filter((c) => !(inRoom(c) && inRoom(from) && c.room === from.room)) // already standing there
           .map((c) => (inRoom(c) ? target : at(c.x + 0.5, c.y + 0.5)));
         this.moveTo(piece, steps.length ? steps : [target], steps.length > 0);
+      } else if (key !== piece.key && from && !first && inRoom(p) && !(inRoom(from) && from.room === p.room)) {
+        // Summoned to a suggestion: sinks through the floor where they stand and rises in the room.
+        this.moveTo(piece, [piece.obj.position.clone().setY(TUNNEL_DEPTH), target.clone().setY(TUNNEL_DEPTH), target], false);
       } else if (!piece.obj.position.equals(target) && !(piece.path.length && piece.path[piece.path.length - 1].equals(target))) {
         this.moveTo(piece, [target], false, first);
       }
       piece.key = key;
     }
+    const roll = fresh.findLast((e): e is Extract<typeof e, { t: 'roll' }> => e.t === 'roll');
+    if (roll && !first) this.throwDie(this.pieces.get(s.players[roll.p].suspect)!.obj.position, roll.value);
     const active = s.players[s.turn];
     this.ring.visible = !!active && s.phase !== 'over';
 
@@ -396,7 +532,38 @@ export class Board3D {
         p.obj.position.copy(p.path[p.path.length - 1]);
         p.path = [];
         p.tunnel = undefined;
+        p.land = now;
       }
+    }
+    if (this.die) {
+      // Thrown in from the camera side, two bounces, settling with the rolled face up; then it shrinks away.
+      const d = this.die;
+      const k = (now - d.t0) / 1000;
+      const f = Math.min(k / 1.1, 1);
+      const e = 1 - (1 - f) ** 3;
+      d.mesh.position.lerpVectors(d.from, d.to, e);
+      d.mesh.position.y = d.to.y + 2.6 * (1 - f) ** 2 * Math.abs(Math.cos(2.5 * Math.PI * f));
+      d.mesh.quaternion.slerpQuaternions(d.q0, d.q1, e).premultiply(new THREE.Quaternion().setFromAxisAngle(d.axis, 9 * (1 - e)));
+      const gone = Math.max(0, (k - 3.2) / 0.3);
+      d.mesh.scale.setScalar(Math.max(0, 1 - gone));
+      if (gone >= 1) {
+        this.scene.remove(d.mesh);
+        this.die = null;
+      }
+      moving = true;
+    }
+    // The house and its people never quite hold still: lanterns flicker, fountains run, figures breathe.
+    // Drawn at a low frame rate when nothing else moves, to spare phones.
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const live = !calm && now - this.lastLive >= 50;
+    if (live || moving) {
+      if (live) this.lastLive = now;
+      const t = now / 1000;
+      if (!calm) {
+        for (const { l, s } of this.flames) l.intensity = 3.5 * (0.88 + 0.08 * Math.sin(t * 9 + s) + 0.04 * Math.sin(t * 23 + s * 1.7));
+        for (const a of this.animated) a(t);
+      }
+      for (const p of this.pieces.values()) this.pose(p, now, calm);
     }
     // Trapdoors swing open while someone goes through them: the near one on the way down, the far one on the way up.
     for (const [room, lid] of this.lids) {
@@ -408,14 +575,14 @@ export class Board3D {
       }
     }
     // Pulse the highlighted squares so the choices read at a glance.
-    const pulse = 0.7 + 0.2 * Math.sin(now / 220);
+    const pulse = 0.85 + 0.15 * Math.sin(now / 500);
     for (const m of this.marks.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = pulse;
 
     const s = this.getState();
     const active = s.players[s.turn];
     if (active) this.ring.position.set(this.pieces.get(active.suspect)!.obj.position.x, 0.06, this.pieces.get(active.suspect)!.obj.position.z);
 
-    if (!moving && !this.marks.children.length && !this.dirty && modelsLoaded() === this.seenModels) return;
+    if (!moving && !live && !this.marks.children.length && !this.dirty && modelsLoaded() === this.seenModels) return;
     this.seenModels = modelsLoaded();
     // Standees and weapon cards turn to face the camera, like cardboard on a swivel base.
     for (const p of this.pieces.values()) {
@@ -567,6 +734,7 @@ export class Board3D {
       const l = new THREE.PointLight(0xffb35c, 3.5, 5.5, 1.6);
       l.position.copy(v);
       this.scene.add(l);
+      this.flames.push({ l, s: this.flames.length * 2.3 });
     }
   }
 
@@ -612,17 +780,73 @@ export class Board3D {
   }
 
   private buildLabels() {
-    this.labelLang = nameOf('maktaba');
-    this.labels.clear();
-    for (const room of ROOMS) {
-      const m = roomCentre(room);
-      const { t, aspect } = textTexture(nameOf(room), '#f6ecd2', 64, true);
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false }));
-      sp.scale.set(0.75 * aspect, 0.75, 1);
-      sp.position.copy(at(m.x, m.y - 0.6, 1.9));
-      sp.renderOrder = 2;
-      this.labels.add(sp);
+    const lang = (this.labelLang = nameOf('maktaba'));
+    // Draw once the heading face is in, or the plaques come out in a fallback font.
+    const names = ROOMS.map(nameOf).join(' ');
+    Promise.all(['"Reem Kufi"', 'Cinzel'].map((f) => document.fonts.load(`700 52px ${f}`, names)))
+      .catch(() => [])
+      .then(() => {
+        if (this.labelLang !== lang) return;
+        this.labels.clear();
+        for (const room of ROOMS) {
+          const m = roomCentre(room);
+          const { t, aspect } = labelTexture(nameOf(room));
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false }));
+          sp.scale.set(0.8 * aspect, 0.8, 1);
+          sp.position.copy(at(m.x, m.y - 0.6, 1.9));
+          sp.renderOrder = 2;
+          this.labels.add(sp);
+        }
+        this.dirty = true;
+      });
+  }
+
+  /** Body language: lean into a move and waddle step to step, squash on each landing, sway gently at rest. */
+  private pose(p: Piece, now: number, calm: boolean) {
+    let rx = 0;
+    let rz = 0;
+    let sq = 0;
+    if (p.path.length) {
+      const i = Math.min(Math.floor(p.seg), p.path.length - 2);
+      const f = Math.min(p.seg - i, 1);
+      const d = p.path[i + 1].clone().sub(p.path[i]).setY(0);
+      if (d.lengthSq() > 1e-6) d.normalize();
+      const lean = p.hop ? 0.12 : 0.08;
+      rx = d.z * lean;
+      rz = -d.x * lean;
+      if (p.hop) {
+        const w = (i % 2 ? 1 : -1) * Math.sin(Math.PI * f) * 0.16; // rocks to one side, then the other
+        rx += d.x * w;
+        rz += d.z * w;
+        sq = 0.1 * Math.max(0, 1 - 3 * Math.sin(Math.PI * f));
+      }
+    } else if (p.land >= 0 && now - p.land < 600) {
+      const k = (now - p.land) / 1000;
+      sq = 0.16 * Math.exp(-k * 9) * Math.cos(k * 28);
+    } else if (!calm) {
+      rz = Math.sin(now / 1100 + p.phase) * 0.03;
+      rx = Math.sin(now / 1500 + p.phase * 2) * 0.015;
+      sq = Math.sin(now / 800 + p.phase) * 0.012;
     }
+    p.tilt.rotation.set(rx, 0, rz);
+    p.tilt.scale.set(1 + sq / 2, 1 - sq, 1 + sq / 2);
+  }
+
+  /** Roll a die onto the table beside the roller, landing with `value` up. */
+  private throwDie(near: THREE.Vector3, value: number) {
+    if (this.die) this.scene.remove(this.die.mesh);
+    const S = 0.42;
+    const up = new THREE.Vector3(0, 1, 0);
+    // Opposite faces sum to seven; material order is +x, -x, +y, -y, +z, -z.
+    const faces = [3, 4, 1, 6, 2, 5];
+    const normals = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), up, new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(S, S, S, 3, 0.06), faces.map((n) => new THREE.MeshStandardMaterial({ map: dieFace(n), roughness: 0.35 })));
+    mesh.castShadow = true;
+    const to = near.clone().add(new THREE.Vector3(0.9, S / 2, 0.5));
+    const q1 = new THREE.Quaternion().setFromUnitVectors(normals[faces.indexOf(value)], up).premultiply(new THREE.Quaternion().setFromAxisAngle(up, Math.random() * Math.PI * 2));
+    const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
+    this.die = { mesh, t0: performance.now(), from: to.clone().add(new THREE.Vector3(-1.5, 2.6, 2.2)), to, q0, q1, axis: new THREE.Vector3(1, 0, 0.4).normalize() };
+    this.scene.add(mesh);
   }
 
   private makeStandee(who: Suspect): Piece {
@@ -655,21 +879,23 @@ export class Board3D {
         card.add(fig);
       })
       .catch(() => {});
-    obj.add(shadow, base, card);
+    const tilt = new THREE.Group(); // pivots on the floor, so the piece rocks on its plinth's edge
+    tilt.add(base, card);
+    obj.add(shadow, tilt);
     this.scene.add(obj);
-    return { obj, card, key: '', path: [], seg: 0, hop: false };
+    return { obj, card, tilt, land: -1, phase: SUSPECTS.indexOf(who) * 1.7, key: '', path: [], seg: 0, hop: false };
   }
 
   private drawMarks() {
     this.marks.clear();
-    for (const h of this.highlights) {
-      const m = new THREE.Mesh(
-        cellsGeometry(inRoom(h) ? ROOM_CELLS[h.room] : [h], undefined, 0.1),
-        new THREE.MeshBasicMaterial({ color: '#5fe3ff', transparent: true, opacity: 0.7, depthWrite: false }),
-      );
-      m.position.y = 0.03;
-      this.marks.add(m);
-    }
+    if (!this.highlights.length) return;
+    // A soft gold outline round each square on offer, and round the whole of each room (a room is one tile).
+    const m = new THREE.Mesh(
+      mergeGeometries(this.highlights.map((h) => (inRoom(h) ? outline(ROOM_CELLS[h.room], 0.22) : outline([h], 0.1))))!,
+      new THREE.MeshBasicMaterial({ map: glowLine(), transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    m.position.y = 0.035;
+    this.marks.add(m);
   }
 
   private dispose() {

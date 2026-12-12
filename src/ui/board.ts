@@ -101,7 +101,7 @@ export class Board {
 
     const m = roomCentre(room);
     c.fillStyle = '#f6ecd2';
-    c.font = `600 ${u * 0.62}px "Noto Naskh Arabic", system-ui, sans-serif`;
+    c.font = `600 ${u * 0.62}px "Reem Kufi", Cinzel, serif`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     c.fillText(nameOf(room), m.x * u, m.y * u - u * 1.2);
@@ -139,7 +139,7 @@ export class Board {
     c.stroke();
     if (!img?.naturalWidth) {
       c.fillStyle = who === 'lulu' || who === 'kahraman' ? '#1c1530' : '#fff';
-      c.font = `700 ${r}px "Noto Naskh Arabic", system-ui, sans-serif`;
+      c.font = `700 ${r}px "Reem Kufi", Cinzel, serif`;
       c.textAlign = 'center';
       c.textBaseline = 'middle';
       c.fillText(nameOf(who).replace(/^ال/, '').slice(0, 1), x, y + r * 0.05);

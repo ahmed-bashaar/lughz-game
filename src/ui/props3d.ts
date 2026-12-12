@@ -70,6 +70,29 @@ function glb(g: G, key: string, x: number, z: number, fit: { h?: number; w?: num
     })
     .catch(() => {}); // offline or missing: the blocks stay
 }
+/** Water arcing out of a fountain's spout at height `top` and falling back `drop` into its basin, `reach` out.
+ * The board calls userData.animate(seconds) each frame. */
+function spray(g: G, x: number, z: number, top: number, reach: number, drop: number) {
+  const N = 60;
+  const pos = new Float32Array(N * 3);
+  const pts = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)),
+    new THREE.PointsMaterial({ color: '#d8f0ff', size: 0.045, transparent: true, opacity: 0.75, depthWrite: false }),
+  );
+  pts.frustumCulled = false; // the drops move, so the geometry's bounds never settle
+  pts.position.set(x, top, z);
+  const seeds = Array.from({ length: N }, (_, i) => [i / N, (i * 2.399) % (Math.PI * 2), 0.75 + ((i * 7) % 10) / 40]);
+  pts.userData.animate = (t: number) => {
+    seeds.forEach(([phase, ang, sp], i) => {
+      const f = (t * 0.8 + phase) % 1; // each drop's life, spout to basin
+      pos[i * 3] = Math.cos(ang) * f * reach * sp;
+      pos[i * 3 + 1] = 0.3 * f - (0.3 + drop) * f * f;
+      pos[i * 3 + 2] = Math.sin(ang) * f * reach * sp;
+    });
+    pts.geometry.attributes.position.needsUpdate = true;
+  };
+  g.add(pts);
+}
 /** A hanging or standing lantern. Returns where its light sits. */
 function lantern(g: G, x: number, y: number, z: number) {
   glb(g, 'lantern', x, z, { h: 0.55 }, (s) => {
@@ -186,6 +209,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
     case 'bustan': // 9x8 garden room: a fountain to sit by, palms in the corners
       paving(g, 1.9, 3.2, 1.25);
       glb(g, 'tierfountain', 1.9, 3.2, { w: 1.7 }, (s) => fountain(s, 1.9, 3.2, 0.7));
+      spray(g, 1.9, 3.2, 1.3, 0.45, 0.45);
       // Stepping-stone walks from both doors to the fountain, and on to the benches.
       path(g, 6.8, 1.5, 3.1, 2.6); path(g, 7.8, 4.5, 3.1, 3.8); path(g, 5.3, 1.9, 5.4, 1.1); path(g, 1.6, 4.5, 1.0, 5.1);
       bench(g, 0.45, 5.2, E);
@@ -199,6 +223,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       for (const x of [1.35, 3.3, 7.0, w - 0.35]) column(g, x, 0.35);
       paving(g, 3.5, 3.9, 1.15, 8);
       glb(g, 'starfountain', 3.5, 3.9, { w: 1.7 }, (s) => fountain(s, 3.5, 3.9, 0.7, 8, C.blue));
+      spray(g, 3.5, 3.9, 0.9, 0.6, 0.4);
       bench(g, w - 0.45, 2.0, -E);
       palm(g, 7.6, 3.8);
       for (const x of [2.3, 5.2]) plant(g, x, 0.9, 0.7); // potted between the arches
@@ -249,6 +274,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
 export function plazaFountain(): G {
   const g = new THREE.Group();
   glb(g, 'starfountain', 0, 0, { w: 2.0 }, (s) => fountain(s, 0, 0, 0.85, 8, C.blue));
+  spray(g, 0, 0, 1.07, 0.7, 0.45);
   for (let i = 0; i < 4; i++) lantern(g, Math.cos(i * Math.PI / 2 + Math.PI / 4) * 0.9, 0.12, Math.sin(i * Math.PI / 2 + Math.PI / 4) * 0.9);
   return g;
 }
