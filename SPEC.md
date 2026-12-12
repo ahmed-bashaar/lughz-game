@@ -6,7 +6,7 @@ An Arabic deduction board game in the Cluedo genre, with original art, board and
 
 Theme: classic murder mystery.
 
-Names are written Arabic first, then in English letters.
+Each name appears in one language only: Arabic in the Arabic version, English in the English one, never both together. In English, suspects keep their Arabic names (transliterated); weapons and rooms are translated.
 
 | Colour | Character | Meaning |
 |---|---|---|
@@ -72,12 +72,20 @@ No device ever holds another player's cards or the answer in plaintext.
 
 ## 5. Stack
 
-- TypeScript, Vite, a canvas-based board, PWA service worker.
+- TypeScript, Vite. The board is a 3D model house (three.js) with a 2D canvas board as fallback where WebGL is missing.
+- Installable PWA: a web manifest with icons, and a service worker (`public/sw.js`).
 - The rules module is pure and has no network code. Tests use Vitest.
 - `@noble/curves` for curve maths. A small QR encode/decode library.
 - Art from fal. One reference portrait fixes the style, and every other asset is generated from it. Each asset set needs user approval.
 
-## 6. Build order
+## 6. Asset loading
+
+- **Tiers.** What the menu shows loads at once. While the menu is up, idle time fetches what the board needs (its code, models, surfaces, standees, sound effects, game music), two files at a time at low priority. When a game starts, only what that game needs follows: poses and voice lines for the suspects in play, in the chosen language, the scene art and the rest of the music (`src/preload.ts`).
+- **Versioning.** Every art, model, surface and audio URL carries a short hash of the file's contents (`?v=…`, added at build by `vite.config.mjs`), so a changed file has a new address and players get it on their next load.
+- **Service worker.** Pages are network first (the cached copy is the offline fallback). Hashed code and versioned files are cache first and kept for good; an older version of the same file is dropped when a new one is stored. Audio range requests are answered from the whole cached file.
+- **Offline.** After one online visit with the menu open for a short while, a full game runs with no network.
+
+## 7. Build order
 
 1. Rules engine and tests.
 2. Local single-device play (pass and play).
