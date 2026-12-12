@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { inRoom, type Pos, type State } from '../game/engine';
 import { nameOf } from '../i18n';
 import type { Images } from './board';
+import { model, modelsLoaded } from './models3d';
 import { furnish, plazaFountain } from './props3d';
 import { walkPath } from './path';
 
@@ -139,6 +140,7 @@ export class Board3D {
   private textures = new Map<string, THREE.Texture>();
   private fly: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; k: number; dur: number } | null = null;
   private lastTurn = -1;
+  private seenModels = 0;
 
   constructor(private getState: () => State, private images: Images) {
     this.canvas.className = 'board board3d';
@@ -304,7 +306,8 @@ export class Board3D {
     const active = s.players[s.turn];
     if (active) this.ring.position.set(this.pieces.get(active.suspect)!.obj.position.x, 0.06, this.pieces.get(active.suspect)!.obj.position.z);
 
-    if (!moving && !this.marks.children.length && !this.dirty) return;
+    if (!moving && !this.marks.children.length && !this.dirty && modelsLoaded() === this.seenModels) return;
+    this.seenModels = modelsLoaded();
     // Standees and weapon cards turn to face the camera, like cardboard on a swivel base.
     for (const p of this.pieces.values()) {
       const d = this.camera.position.clone().sub(p.obj.position);
@@ -482,6 +485,14 @@ export class Board3D {
     const tex = this.texture(`standee-${who}`, (img) => (plane.scale.x = (H * img.naturalWidth) / img.naturalHeight));
     if (tex) Object.assign(plane.material, { map: tex, color: new THREE.Color('#ffffff') });
     card.add(plane);
+    // The 3D figure takes the cardboard's place once it loads; offline, the standee stays.
+    model(who, { h: 1.9 })
+      .then((fig) => {
+        fig.position.y = 0.14;
+        card.remove(plane);
+        card.add(fig);
+      })
+      .catch(() => {});
     obj.add(shadow, base, card);
     this.scene.add(obj);
     return { obj, card, key: '', path: [], seg: 0, hop: false };
