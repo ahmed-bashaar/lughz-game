@@ -803,7 +803,6 @@ export class Board3D {
     const walls: THREE.BufferGeometry[] = [];
     const caps: THREE.BufferGeometry[] = [];
     const bands: THREE.BufferGeometry[] = [];
-    const casters: THREE.BufferGeometry[] = []; // every wall at full height, so cut-away walls still shade like whole ones
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const back = !vertical && b.y <= 2 && !roomAt(a) && !isCorridor(a) && !isFountain(a); // the house's north wall, behind everything
@@ -811,7 +810,6 @@ export class Board3D {
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
       walls.push(new THREE.BoxGeometry(w, hgt, d).translate(c.x, hgt / 2, c.z));
-      casters.push(new THREE.BoxGeometry(w, WALL_BACK, d).translate(c.x, WALL_BACK / 2, c.z));
       if (hgt >= 0.5) bands.push(tileBand(w + 0.012, d + 0.012, c));
       caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
     }
@@ -828,10 +826,6 @@ export class Board3D {
       new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 })),
       new THREE.Mesh(mergeGeometries(bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 })),
     );
-    const shade = new THREE.Mesh(mergeGeometries(casters)!, new THREE.MeshBasicMaterial());
-    shade.castShadow = true;
-    shade.layers.set(1); // seen by the moon's shadow camera only
-    this.scene.add(shade);
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
     for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
