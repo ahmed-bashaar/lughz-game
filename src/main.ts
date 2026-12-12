@@ -7,10 +7,13 @@ import { cardEl, gameScreen } from './ui/game';
 import { h } from './ui/dom';
 import { loadImages } from './assets';
 import { audioToggles, music } from './audio';
+import { warmBoard } from './preload';
 import { joinOfflineScreen, joinOnlineScreen, openRoom, savedGame } from './ui/net';
 
 const app = document.getElementById('app')!;
 const images = loadImages(() => {});
+warmBoard();
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
 const ctx = { app, images, home };
 
 const langToggle = (redraw: () => void) =>

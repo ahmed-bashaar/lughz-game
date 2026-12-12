@@ -1,6 +1,7 @@
 import { COLORS, PASSAGES, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
 import { inRoom, matching, reachable, type Event, type State, type Suggestion } from '../game/engine';
-import { fmt, nameOf, t } from '../i18n';
+import { fmt, getLang, nameOf, t } from '../i18n';
+import { warmGame } from '../preload';
 import type { Mark, Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
@@ -61,6 +62,7 @@ export type GameOpts = {
 
 export function gameScreen(sess: Session, images: Images, onExit: () => void, opts: GameOpts = {}): HTMLElement {
   const board = new BoardView(() => sess.state, images, () => !!opts.controller?.());
+  warmGame(sess.state.players.map((p) => p.suspect), getLang());
   const seats = h('div', { class: 'seats' });
   const banner = h('div', { class: 'banner', 'aria-live': 'polite' });
   const dock = h('div', { class: 'dock' });
@@ -334,9 +336,6 @@ export function portraitEl(images: Images, who: Suspect, cls = '') {
 type Pose = 'innocent' | 'sneak' | 'caught' | 'accuse' | 'defeated' | 'secret';
 const artSrc = (k: string) => `${import.meta.env.BASE_URL}art/${k}.webp`;
 const pose = (who: Suspect, p: Pose, cls = '') => h('img', { class: `pose ${cls}`, src: artSrc(`pose-${who}-${p}`), alt: '' });
-// Load the stills while the menus are up, so the opening scene doesn't pop in.
-const POSES: Pose[] = ['sneak', 'innocent', 'secret', 'accuse', 'caught', 'defeated'];
-setTimeout(() => POSES.forEach((p) => SUSPECTS.forEach((who) => (new Image().src = artSrc(`pose-${who}-${p}`)))), 1500);
 
 /**
  * Public moments staged over the board, one at a time, with their sound: suggestions and the round of answers,
