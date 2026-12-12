@@ -1,0 +1,47 @@
+// Session over a Room, for network games.
+import type { Card } from '../game/data';
+import type { Envelope } from '../game/deal';
+import type { Intent, Mark, Session } from '../session';
+import { auditRoom } from './audit';
+import type { Room } from './room';
+
+export class NetSession implements Session {
+  readonly shared = false;
+  constructor(readonly room: Room) {}
+  get state() {
+    return this.room.rs!.game!;
+  }
+  get me() {
+    return this.room.seat;
+  }
+  hand() {
+    return this.room.priv.hand;
+  }
+  shown() {
+    return this.room.priv.seen;
+  }
+  notes() {
+    return this.room.priv.notes as Record<string, Mark>;
+  }
+  setNote(card: Card, m: Mark) {
+    this.room.note(card, m);
+  }
+  get solution(): Envelope | undefined {
+    const rs = this.room.rs!;
+    if (rs.phase !== 'done') return undefined;
+    const [suspect, weapon, room] = auditRoom(rs).envelope as [any, any, any];
+    return suspect && { suspect, weapon, room };
+  }
+  /** True while a multi-device step (dice, accusation, deal) is in flight. */
+  get waiting() {
+    const rs = this.room.rs!;
+    return !!(rs.dice || rs.accuse || rs.phase === 'deal' || rs.phase === 'audit');
+  }
+  async send(i: Intent) {
+    if (i.t === 'refute') this.room.refute(i.card);
+    else this.room.intent(i);
+  }
+  onChange(cb: () => void) {
+    this.room.onChange(cb);
+  }
+}

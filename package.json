@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "signal": "node server/signal.mjs"
   },
   "devDependencies": {
     "typescript": "^7.0.2",
@@ -15,6 +16,8 @@
   },
   "dependencies": {
     "@noble/curves": "^2.5.0",
-    "@noble/hashes": "^2.5.0"
+    "@noble/hashes": "^2.5.0",
+    "jsqr": "^1.4.0",
+    "qrcode-generator": "^2.0.4"
   }
 }

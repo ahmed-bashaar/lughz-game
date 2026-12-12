@@ -5,23 +5,34 @@ import { LocalSession } from './local';
 import { cardEl, gameScreen } from './ui/game';
 import { h } from './ui/dom';
 import { loadImages } from './assets';
+import { joinOfflineScreen, joinOnlineScreen, openRoom, savedGame } from './ui/net';
 
 const app = document.getElementById('app')!;
 const images = loadImages(() => {});
+const ctx = { app, images, home };
 
 const langToggle = (redraw: () => void) =>
   h('button', { class: 'lang', onclick: () => (setLang(getLang() === 'ar' ? 'en' : 'ar'), redraw()) }, getLang() === 'ar' ? 'English' : 'العربية');
 
 function home() {
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]room=\w+/, ''));
+  const saved = savedGame();
   app.replaceChildren(
     h('section', { class: 'home' },
       langToggle(home),
       h('h1', {}, t('title')),
       h('p', { class: 'tagline' }, t('tagline')),
       h('div', { class: 'menu' },
-        h('button', { class: 'primary', onclick: localSetup }, t('localGame')),
-        h('button', { disabled: true }, t('hostOnline')),
-        h('button', { disabled: true }, t('join')))),
+        saved && h('button', { class: 'primary', onclick: () => openRoom(ctx, { ...saved, create: false }) }, `${t('rejoin')} · ${saved.code}`),
+        h('button', { class: saved ? '' : 'primary', onclick: localSetup }, t('localGame')),
+        h('h3', {}, 'Online · عبر الإنترنت'),
+        h('button', { onclick: () => openRoom(ctx, { online: true, role: 'player', create: true }) }, t('hostOnline')),
+        h('button', { onclick: () => openRoom(ctx, { online: true, role: 'display', create: true }) }, t('hostTv')),
+        h('button', { onclick: () => joinOnlineScreen(ctx) }, t('join')),
+        h('h3', {}, t('offline')),
+        h('button', { onclick: () => openRoom(ctx, { online: false, role: 'player', create: true }) }, t('hostOffline')),
+        h('button', { onclick: () => openRoom(ctx, { online: false, role: 'display', create: true }) }, t('hostTv')),
+        h('button', { onclick: () => joinOfflineScreen(ctx) }, t('joinOffline')))),
   );
 }
 
@@ -47,4 +58,6 @@ function play(sess: LocalSession) {
   app.replaceChildren(gameScreen(sess, images, home));
 }
 
-home();
+const linkCode = new URLSearchParams(location.search).get('room');
+if (linkCode) void openRoom(ctx, { code: linkCode.toUpperCase(), online: true, role: 'player', create: false });
+else home();

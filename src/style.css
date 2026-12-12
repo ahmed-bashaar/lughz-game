@@ -95,3 +95,39 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 .curtain h2 { font-size: 2.2rem; }
 .warn { color: #ff9b8f; }
 .solution { border: 2px solid var(--gold); border-radius: 12px; padding: 0.6rem; margin: 0.6rem 0; text-align: center; }
+
+/* ---- network screens ---- */
+input { font: inherit; padding: 0.6em; border-radius: 10px; border: 1px solid #4c3d7d; background: #120d22; color: var(--ink); width: 100%; margin: 0.5rem 0; }
+.code-input { font-size: 2rem; text-align: center; letter-spacing: 0.3em; text-transform: uppercase; max-width: 280px; }
+.muted { color: var(--muted); }
+.menu h3 { color: var(--muted); font-size: 0.95rem; margin: 0.8rem 0 0; }
+.lobby { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.5rem; max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem; }
+@media (max-width: 860px) { .lobby { grid-template-columns: 1fr; } }
+.lobby-main { display: flex; flex-direction: column; gap: 0.8rem; }
+.lobby-side, .share, .pair { text-align: center; }
+button.big { font-size: 1.2rem; padding: 0.9em; }
+.members { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.3rem; }
+.members li { background: #2b2148; border-radius: 8px; padding: 0.4em 0.7em; }
+.members.small li { font-size: 0.85rem; padding: 0.2em 0.6em; }
+.members .dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; margin-inline-end: 0.5em; background: #6c6; }
+.members .off { opacity: 0.55; }
+.members .off .dot { background: #c66; }
+.code small { display: block; color: var(--muted); }
+.code b { font-size: 2.6rem; letter-spacing: 0.25em; color: var(--gold-hi); font-family: ui-monospace, monospace; }
+.share a { color: var(--muted); word-break: break-all; font-size: 0.8rem; }
+.qr { background: #fff; border-radius: 12px; padding: 0.5rem; width: min(100%, 280px); margin: 0.6rem auto; }
+.qr svg { display: block; width: 100%; height: auto; }
+.pair-row { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; align-items: center; }
+.scanner { width: min(100%, 280px); border-radius: 12px; background: #000; aspect-ratio: 1; object-fit: cover; }
+.net-extras { margin-top: 1rem; display: grid; gap: 0.6rem; }
+.audit { border: 2px solid var(--gold); border-radius: 12px; padding: 0.6rem; }
+
+/* Layout B: phone as controller. The board shows only while picking a move. */
+.game.controller { grid-template-columns: 1fr; }
+.game.controller .board-wrap { display: none; }
+.game.controller.moving .board-wrap { display: flex; }
+.game.controller .panel { max-width: 640px; margin: 0 auto; width: 100%; }
+.display .display-side { font-size: 1.15rem; }
+.display-title { color: var(--gold); font-size: 3rem; margin: 0; text-align: center; }
+.big-log { max-height: none; font-size: 1rem; }
+.small-code b { font-size: 1.6rem; }

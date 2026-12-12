@@ -1,0 +1,7 @@
+{
+  "name": "lugz-signal",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node signal.mjs" },
+  "dependencies": { "ws": "^8.18.0" }
+}

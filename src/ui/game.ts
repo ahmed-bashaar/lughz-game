@@ -47,7 +47,15 @@ export function describe(e: Event, s: State): string {
 }
 
 /** The full player screen (layout A). `onExit` returns to the menu. */
-export function gameScreen(sess: Session, images: Images, onExit: () => void): HTMLElement {
+export type GameOpts = {
+  extras?: () => Node | null;
+  /** A multi-device step is running: hold the buttons. */
+  waiting?: () => boolean;
+  /** A shared screen shows the board: hide it here unless picking a move. */
+  controller?: () => boolean;
+};
+
+export function gameScreen(sess: Session, images: Images, onExit: () => void, opts: GameOpts = {}): HTMLElement {
   const board = new Board(() => sess.state);
   board.images = images;
   const panel = h('aside', { class: 'panel' });
@@ -94,7 +102,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void): H
       return render();
     }
 
-    board.highlights = myTurn && s.phase === 'move' ? reachable(s, mine.suspect, s.roll) : [];
+    const waiting = opts.waiting?.() ?? false;
+    board.highlights = myTurn && s.phase === 'move' && !waiting ? reachable(s, mine.suspect, s.roll) : [];
+    root.classList.toggle('controller', !!opts.controller?.());
+    root.classList.toggle('moving', board.highlights.length > 0);
     board.draw();
 
     const pos = s.tokens[mine.suspect];
@@ -112,7 +123,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void): H
           ? `${t('yourTurn')} · ${fullName(mine.suspect)}${s.phase === 'move' ? ` · 🎲 ${s.roll} · ${t('pickMove')}` : ''}`
           : `${t('turnOf')} ${fullName(s.players[s.turn].suspect)}`;
 
-    const actions = myTurn && s.phase !== 'over'
+    const actions = myTurn && s.phase !== 'over' && !waiting
       ? h('div', { class: 'actions' },
           s.phase === 'start' && btn(t('roll'), () => sess.send({ t: 'roll' }), true, 'primary'),
           s.phase === 'start' && inRoom(pos) && PASSAGES[pos.room] && btn(t('passage'), () => sess.send({ t: 'passage' })),
@@ -122,7 +133,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void): H
       : null;
 
     panel.replaceChildren(...([
-      h('div', { class: 'status' }, status),
+      h('div', { class: 'status' }, status, waiting && h('small', { class: 'muted' }, ` · ${t('waiting')}`)),
       h('div', { class: 'players' },
         s.players.map((p, i) =>
           h('span', { class: `chip ${i === s.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] } }, nameOf(p.suspect)))),
@@ -139,6 +150,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void): H
       h('details', { class: 'log', open: true },
         h('summary', {}, t('log')),
         h('ol', {}, s.log.slice(-40).reverse().map((e) => h('li', {}, describe(e, s))))),
+      opts.extras?.(),
     ].filter(Boolean) as Node[]));
 
     // Private reveal to me.

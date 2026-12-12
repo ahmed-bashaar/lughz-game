@@ -143,6 +143,28 @@ export class Room {
   onChange(cb: () => void) {
     this.subs.push(cb);
   }
+  note(card: Card, mark: string) {
+    this.priv.notes[card] = mark;
+    this.save();
+    this.emit();
+  }
+  /** Members as this device sees them, with link state. */
+  online(id: string) {
+    return this.alive(id);
+  }
+  /** Seats absent long enough to be removed. */
+  removable(): number[] {
+    const rs = this.rs;
+    if (!rs || rs.phase !== 'play' || rs.seats.length < 3 || rs.removal) return [];
+    return rs.seats
+      .map((id, s) => ({ id, s, gone: this.lastSeen.get(id) }))
+      .filter((x) => !rs.revealed[x.s] && !this.alive(x.id) && x.gone !== undefined && this.now() - x.gone >= ABSENT_MS)
+      .map((x) => x.s);
+  }
+  /** Leave on purpose: publish my keys so my hand opens to everyone. */
+  leave() {
+    if (this.priv.k1) this.intent({ t: 'leave', k1: this.priv.k1, k2: this.priv.k2! });
+  }
   private emit() {
     this.subs.forEach((f) => f());
   }

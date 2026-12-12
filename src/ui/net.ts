@@ -1,0 +1,267 @@
+import { COLORS, SUSPECTS, type Suspect } from '../game/data';
+import { identity, saveIdentity, store, type Identity } from '../identity';
+import { fullName, nameOf, t } from '../i18n';
+import { auditRoom } from '../net/audit';
+import { Mesh } from '../net/mesh';
+import { Room, type Role } from '../net/room';
+import { compress, expand } from '../net/sdp';
+import { NetSession } from '../net/session';
+import { wsSignaler } from '../net/ws';
+import { Board, type Images } from './board';
+import { h, modal } from './dom';
+import { cardEl, describe, gameScreen } from './game';
+import { qrEl, scanner } from './qr';
+
+const SIGNAL_URL: string = import.meta.env.VITE_SIGNAL_URL || `ws://${location.hostname}:8787`;
+const ICE: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.env.VITE_ICE) : [{ urls: 'stun:stun.l.google.com:19302' }];
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
+
+export type Saved = { code: string; online: boolean; role: Role };
+export const savedGame = (): Saved | null => JSON.parse(store.get('current') ?? 'null');
+const remember = (g: Saved | null) => store.set('current', JSON.stringify(g));
+
+type Ctx = { app: HTMLElement; images: Images; home: () => void };
+
+async function askName(me: Identity): Promise<Identity> {
+  if (me.name) return me;
+  const input = h('input', { maxlength: 24, autocomplete: 'nickname', 'aria-label': t('yourName') });
+  const name = await modal<string>(
+    (close) =>
+      h('form', { onsubmit: (e: Event) => (e.preventDefault(), input.value.trim() && close(input.value.trim())) },
+        h('h3', {}, t('yourName')), input, h('div', { class: 'actions' }, h('button', { class: 'primary' }, t('ok')))),
+    false,
+  );
+  me.name = name!;
+  saveIdentity(me);
+  return me;
+}
+
+/** Open (or rejoin) a room and show it. */
+export async function openRoom(ctx: Ctx, g: { code?: string; online: boolean; role: Role; create: boolean }) {
+  const me = await askName(identity());
+  const code = g.code ?? newCode();
+  const mesh = new Mesh(me.id, g.online ? ICE : []);
+  const room = new Room(mesh, { id: me.id, name: me.name, role: g.role }, me, store, g.create ? { create: code } : { join: code });
+  if (g.online) {
+    mesh.signaler = wsSignaler(SIGNAL_URL, code, mesh, (ids) => ids.forEach((id) => void mesh.connect(id)));
+  }
+  remember({ code, online: g.online, role: g.role });
+  roomView(ctx, room, mesh, g.online);
+}
+
+export function joinOnlineScreen(ctx: Ctx) {
+  const input = h('input', { maxlength: 5, autocapitalize: 'characters', class: 'code-input', 'aria-label': t('enterCode') });
+  ctx.app.replaceChildren(
+    h('section', { class: 'setup' },
+      h('h2', {}, t('enterCode')),
+      h('form', { onsubmit: (e: Event) => (e.preventDefault(), input.value.length === 5 && openRoom(ctx, { code: input.value.toUpperCase(), online: true, role: 'player', create: false })) },
+        input,
+        h('div', { class: 'actions' }, h('button', { class: 'primary' }, t('join')), h('button', { type: 'button', onclick: ctx.home }, t('cancel'))))),
+  );
+  input.focus();
+}
+
+/** Offline join: scan an offer, show the answer, wait for the link. */
+export async function joinOfflineScreen(ctx: Ctx) {
+  const me = await askName(identity());
+  const mesh = new Mesh(me.id, []);
+  const body = h('div', {});
+  ctx.app.replaceChildren(h('section', { class: 'setup' }, h('h2', {}, t('joinOffline')), body, h('button', { onclick: () => (sc.stop(), ctx.home()) }, t('cancel'))));
+  const parse = (txt: string) => {
+    try {
+      const o = JSON.parse(txt.replace(/^LUGZ1:/, ''));
+      return txt.startsWith('LUGZ1:') && o.c && o.i && o.s ? o : null;
+    } catch {
+      return null;
+    }
+  };
+  const sc = scanner((txt) => !!parse(txt), async (txt) => {
+    const o = parse(txt)!;
+    body.replaceChildren(h('p', {}, t('connecting')));
+    const sdp = await mesh.manualAnswer(o.i, expand(o.s));
+    body.replaceChildren(h('p', {}, t('showReply')), qrEl(`LUGZ1R:${JSON.stringify({ i: me.id, s: compress(sdp) })}`));
+    const room = new Room(mesh, { id: me.id, name: me.name, role: 'player' }, me, store, { join: o.c });
+    remember({ code: o.c, online: false, role: 'player' });
+    room.onChange(() => room.rs && roomView(ctx, room, mesh, false));
+  });
+  body.replaceChildren(h('p', {}, t('scanOffer')), sc.el);
+}
+
+/** In-room panel that pairs a new device by QR, offline. One per room: screens re-render around it. */
+const pairPanels = new WeakMap<Room, HTMLElement>();
+function addDevicePanel(room: Room, mesh: Mesh) {
+  const had = pairPanels.get(room);
+  if (had) return had;
+  const box = h('div', { class: 'pair' });
+  pairPanels.set(room, box);
+  const begin = async () => {
+    const sdp = await mesh.manualOffer();
+    const offer = `LUGZ1:${JSON.stringify({ c: room.rs!.code, i: mesh.id, s: compress(sdp) })}`;
+    const sc = scanner(
+      (txt) => txt.startsWith('LUGZ1R:'),
+      async (txt) => {
+        const o = JSON.parse(txt.slice(7));
+        await mesh.manualAccept(o.i, expand(o.s));
+        box.replaceChildren(btn);
+      },
+    );
+    box.replaceChildren(
+      h('p', {}, t('addHint')),
+      h('div', { class: 'pair-row' }, qrEl(offer), sc.el),
+      h('button', { onclick: () => (sc.stop(), box.replaceChildren(btn)) }, t('cancel')),
+    );
+  };
+  const btn = h('button', { onclick: begin }, t('addDevice'));
+  box.append(btn);
+  return box;
+}
+
+function shareBlock(room: Room, online: boolean, mesh: Mesh) {
+  const code = room.rs!.code;
+  if (!online) return addDevicePanel(room, mesh);
+  const link = `${location.origin}${location.pathname}?room=${code}`;
+  return h('div', { class: 'share' },
+    h('div', { class: 'code' }, h('small', {}, t('roomCode')), h('b', {}, code)),
+    qrEl(link, link),
+    h('p', { class: 'muted' }, t('shareHint')),
+    h('a', { href: link }, link));
+}
+
+let current: { room: Room } | undefined;
+
+function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
+  if (current?.room === room) return;
+  current = { room };
+  let screen: 'wait' | 'lobby' | 'game' | 'display' | '' = '';
+  const draw = () => {
+    if (current?.room !== room) return;
+    const rs = room.rs;
+    const want = !rs ? 'wait' : rs.phase === 'lobby' ? 'lobby' : room.seat >= 0 ? 'game' : 'display';
+    if (want === 'lobby') return lobby(ctx, room, mesh, online);
+    if (want === screen) return;
+    screen = want;
+    if (want === 'wait') ctx.app.replaceChildren(h('section', { class: 'setup' }, h('p', {}, t('connecting')), h('button', { onclick: ctx.home }, t('cancel'))));
+    else if (want === 'game') {
+      const sess = new NetSession(room);
+      ctx.app.replaceChildren(gameScreen(sess, ctx.images, () => (remember(null), ctx.home()), {
+        extras: () => netExtras(room, mesh, online, ctx),
+        waiting: () => sess.waiting,
+        controller: () => !!room.rs?.members.some((m) => m.role === 'display' && room.online(m.id)),
+      }));
+    } else ctx.app.replaceChildren(displayScreen(room, ctx, mesh, online));
+  };
+  room.onChange(draw);
+  draw();
+}
+
+function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
+  const rs = room.rs!;
+  const mine = rs.members.find((m) => m.id === room.me.id);
+  const players = rs.members.filter((m) => m.role === 'player');
+  const ready = players.filter((m) => m.suspect && room.online(m.id)).length;
+  const taken = new Map(rs.members.filter((m) => m.suspect).map((m) => [m.suspect!, m]));
+  ctx.app.replaceChildren(
+    h('section', { class: 'lobby' },
+      h('div', { class: 'lobby-main' },
+        h('h2', {}, t('players')),
+        h('ul', { class: 'members' },
+          rs.members.map((m) =>
+            h('li', { class: room.online(m.id) ? 'on' : 'off' },
+              h('span', { class: 'dot' }),
+              h('b', {}, m.name),
+              m.suspect && h('span', { style: { color: COLORS[m.suspect] } }, ` · ${fullName(m.suspect)}`),
+              m.role === 'display' && h('small', {}, ` · ${t('display')}`),
+              m.id === rs.host && h('small', {}, ` · ${t('host')}`)))),
+        mine?.role === 'player' &&
+          h('div', {},
+            h('h3', {}, t('pickCharacter')),
+            h('div', { class: 'cards pick' },
+              SUSPECTS.map((s: Suspect) => {
+                const who = taken.get(s);
+                const isMine = who?.id === room.me.id;
+                return cardEl(s, ctx.images, who && !isMine ? undefined : () => room.intent({ t: 'pick', suspect: isMine ? null : s }), isMine ? 'sel' : who ? 'dim' : '');
+              }))),
+        room.isHost
+          ? h('button', { class: 'primary big', disabled: ready < 2 || undefined, onclick: () => room.intent({ t: 'start' }) }, `${t('start')} (${ready})`)
+          : h('p', { class: 'muted' }, t('waitingHost')),
+        h('button', { onclick: () => (remember(null), ctx.home()) }, t('cancel'))),
+      h('aside', { class: 'lobby-side' }, shareBlock(room, online, mesh))),
+  );
+}
+
+function auditBlock(room: Room) {
+  const rs = room.rs!;
+  if (rs.phase === 'audit') return h('p', { class: 'muted' }, t('auditWaiting'));
+  if (rs.phase !== 'done') return null;
+  const { issues } = auditRoom(rs);
+  const who = (s: number) => (s < 0 ? '?' : nameOf(rs.game!.players[s].suspect));
+  return h('div', { class: 'audit' },
+    h('h3', {}, t('auditTitle')),
+    issues.length
+      ? h('ul', {}, issues.map((i) => h('li', { class: 'warn' }, `${who(i.seat)}: ${t(`cheat_${i.what}` as 'cheat_pass')}`)))
+      : h('p', {}, t('auditClean')));
+}
+
+function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
+  const rs = room.rs!;
+  const g = rs.game!;
+  const open = Object.keys(rs.revealed).map(Number);
+  return h('div', { class: 'net-extras' },
+    rs.phase === 'deal' && h('p', { class: 'muted' }, t('dealing')),
+    auditBlock(room),
+    h('ul', { class: 'members small' },
+      rs.members.map((m) =>
+        h('li', { class: room.online(m.id) ? 'on' : 'off' },
+          h('span', { class: 'dot' }), m.name, m.suspect && ` · ${nameOf(m.suspect)}`, m.id === rs.host && ` · ${t('host')}`))),
+    room.removable().map((s) =>
+      h('button', { class: 'danger', onclick: () => room.intent({ t: 'remove', seat: s }) }, `${t('remove')} ${nameOf(g.players[s].suspect)} (${t('absentFor')})`)),
+    open.map((s) =>
+      h('div', {}, h('h4', {}, `${nameOf(g.players[s].suspect)} · ${t('openHand')}`), h('div', { class: 'cards' }, room.publicHand(s).map((c) => cardEl(c, ctx.images))))),
+    !online && addDevicePanel(room, mesh),
+    rs.phase === 'play' && !rs.revealed[room.seat] &&
+      h('button', {
+        class: 'danger', onclick: async () => {
+          const ok = await modal<boolean>((close) => h('div', {}, h('p', { class: 'warn' }, t('leaveWarn')),
+            h('div', { class: 'actions' }, h('button', { class: 'danger', onclick: () => close(true) }, t('leave')), h('button', { onclick: () => close(false) }, t('cancel')))));
+          if (ok) room.leave();
+        },
+      }, t('leave')));
+}
+
+/** Layout B: the shared screen. Public state only. */
+function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLElement {
+  const board = new Board(() => room.rs!.game!);
+  board.images = ctx.images;
+  const side = h('aside', { class: 'panel display-side' });
+  const root = h('main', { class: 'game display' }, h('div', { class: 'board-wrap' }, board.canvas), side);
+  const render = () => {
+    const rs = room.rs;
+    if (!rs?.game || !root.isConnected) return;
+    const g = rs.game;
+    board.draw();
+    side.replaceChildren(...([
+      h('h1', { class: 'display-title' }, t('title')),
+      h('div', { class: 'status' },
+        g.phase === 'over'
+          ? g.winner !== undefined ? `${t('winner')}: ${fullName(g.players[g.winner].suspect)}` : t('noWinner')
+          : `${t('turnOf')} ${fullName(g.players[g.turn].suspect)}${g.roll ? ` · 🎲 ${g.roll}` : ''}`),
+      h('div', { class: 'players' },
+        g.players.map((p, i) => h('span', { class: `chip ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] } }, nameOf(p.suspect)))),
+      g.suggestion && g.phase !== 'over'
+        ? h('div', { class: 'cards' }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
+        : null,
+      auditBlock(room),
+      rs.phase === 'done' && (() => {
+        const env = auditRoom(rs).envelope;
+        return env[0] ? h('div', { class: 'solution' }, h('h3', {}, t('solution')), h('div', { class: 'cards' }, env.map((c) => cardEl(c!, ctx.images)))) : null;
+      })(),
+      h('ol', { class: 'log big-log' }, g.log.slice(-12).reverse().map((e) => h('li', {}, describe(e, g)))),
+      !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
+      h('button', { onclick: () => (remember(null), ctx.home()) }, t('newGame')),
+    ].filter(Boolean) as Node[]));
+  };
+  room.onChange(render);
+  queueMicrotask(render);
+  return root;
+}
