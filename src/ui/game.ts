@@ -7,6 +7,7 @@ import type { Images } from './board';
 import { BoardView } from './boardview';
 import { audioToggles, narrate, say, sfx, tension } from '../audio';
 import { crossRest, deduce, handSize } from './deduce';
+import { autoAnswer, autoRefute } from './steps';
 import { h, modal } from './dom';
 import { asset } from '../asset';
 
@@ -92,11 +93,29 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
 
   board.onPick = (to) => act(() => sess.send({ t: 'move', to }));
 
+  /** A short note that needs no answer. */
+  function toast(text: string) {
+    const el = h('div', { class: 'note-toast', role: 'status' }, text);
+    root.append(el);
+    setTimeout(() => el.remove(), 2400);
+  }
+
   async function render() {
     const s = sess.state;
     const me = sess.me;
     const mine = s.players[me];
     const myTurn = s.turn === me && s.phase !== 'refute';
+
+    // Only one possible answer to a suggestion: give it, after the suggestion's scene, with no hand-off on a shared device.
+    if (s.phase === 'refute' && s.suggestion!.refuter === me && autoAnswer(sess.hand(), s.suggestion!).kind !== 'choose') {
+      stageScenes();
+      await scenesDone();
+      const a = autoAnswer(sess.hand(), s.suggestion!);
+      if (sess.state !== s) return; // moved on while the scene played
+      if (await autoRefute(sess).catch((e) => (console.warn(e), false)))
+        if (!sess.shared) toast(fmt(a.kind === 'show' ? 'youShowed' : 'youHaveNone', { c: a.kind === 'show' ? nameOf(a.card) : '' }, mine.suspect));
+      return;
+    }
 
     // Shared device: hide everything private until the right person holds it, after public scenes have played.
     if (sess.shared && curtainFor !== me && s.phase !== 'over') {
@@ -367,7 +386,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('h3', {}, t('refuteAsk')),
           h('div', { class: 'cards' }, [sg.suspect, sg.weapon, sg.room].map((c) =>
             can.includes(c) ? cardEl(c, images, () => close(c), 'can') : cardEl(c, images, undefined, 'dim'))),
-          !can.length && h('button', { class: 'primary', onclick: () => close(null) }, t('noCard'))),
+        ),
       false,
     );
     await act(() => sess.send({ t: 'refute', card: card ?? null }));

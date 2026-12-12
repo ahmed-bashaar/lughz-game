@@ -25,3 +25,22 @@ it('local session rejects false refutes and records shown cards', async () => {
   }
   expect(s.state.log.at(-1)?.t).toBe('noRefute');
 });
+
+it('answers a suggestion automatically when the refuter has no choice', async () => {
+  const { autoRefute } = await import('./ui/steps');
+  const s = new LocalSession(['qurmuz', 'fayruz', 'banafsaj']);
+  s.state.tokens.qurmuz = { room: 'diwan' };
+  s.state.phase = 'act';
+  s.state.canSuggest = true;
+  await s.send({ t: 'suggest', suspect: 'lulu', weapon: 'sayf' });
+  // Every refuter with zero or one matching card is answered for; two or more is left to the player.
+  while ((s.state.phase as string) === 'refute') {
+    const can = matching(s.hand(), s.state.suggestion!);
+    const before = s.state.log.length;
+    const acted = await autoRefute(s);
+    if (can.length > 1) return expect(acted).toBe(false);
+    expect(acted).toBe(true);
+    expect(s.state.log[before]).toMatchObject({ t: can.length ? 'show' : 'pass' });
+  }
+  expect(await autoRefute(s)).toBe(false); // not refuting any more
+});

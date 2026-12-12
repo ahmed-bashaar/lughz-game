@@ -449,3 +449,9 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 
 /* Temporary: connection readout on the connecting screen */
 .diag { font: 12px/1.5 monospace; text-align: start; white-space: pre-wrap; opacity: 0.75; margin: 1rem auto; max-width: 30rem; }
+
+/* A note that needs no answer (an automatic answer to a suggestion). */
+.note-toast { position: fixed; z-index: 20; left: 50%; bottom: calc(5.5rem + env(safe-area-inset-bottom)); translate: -50%; max-width: min(90vw, 28rem);
+  padding: .55em 1.2em; border-radius: 10px; background: #120d22f2; border: 1px solid var(--gold); color: var(--ink); font-weight: 700; text-align: center;
+  box-shadow: 0 8px 24px #000b; animation: toast-in .25s ease-out both, toast-in .3s ease-in 2.1s reverse forwards; pointer-events: none; }
+@keyframes toast-in { from { opacity: 0; translate: -50% 10px; } }
