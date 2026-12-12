@@ -223,7 +223,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       // Stepping-stone walks from both doors to the fountain, and on to the benches.
       path(g, 0.25, 6.5, 2.2, 4.5); // in from the garden gate
       path(g, 6.8, 1.5, 3.1, 2.6); path(g, 7.8, 4.5, 3.1, 3.8); path(g, 5.3, 1.9, 5.4, 1.1); path(g, 1.6, 4.5, 1.0, 5.1);
-      bench(g, 0.45, 5.2, E);
+      bench(g, 0.45, 2.4, E);
       bench(g, 5.4, 0.45);
       palm(g, 0.7, 0.7); palm(g, 6.4, h - 0.7); // the south-west corner is left clear for the gate
       for (const x of [2.0, 5.0]) tree(g, x, h - 0.5); // a row of pomegranates along the south wall
@@ -232,7 +232,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       break;
     case 'sahn': // 9x5 courtyard: an arcade on the north side, the fountain in the open
       for (const x of [1.35, 3.3, 7.0, w - 1.1]) column(g, x, 0.35); // the last one clear of the east gate's swing
-      arcadeRoof(g, 1, w, 0.75, 1.65); // the room's north row starts one square in
+      arcadeRoof(g, 1, w - 1, 0.75, 1.65); // from where the north row starts to just short of the east gate
       paving(g, 3.5, 3.9, 1.15, 8);
       glb(g, 'starfountain', 3.5, 3.9, { w: 1.7 }, (s) => fountain(s, 3.5, 3.9, 0.7, 8, C.blue));
       spray(g, 3.5, 3.9, 0.9, 0.6, 0.4);
@@ -338,7 +338,7 @@ export function grounds(half: number): G {
     walk(2 * ring + 1, 1, 0, s * ring);
     walk(1, 2 * ring + 1, s * ring, 0);
     walk(1.6, R - ring, 0, (s * (R + ring)) / 2);
-    walk(R - ring, 1.6, (s * (R + ring)) / 2, 0);
+    walk(R - ring, 1.6, (s * (R + ring)) / 2, 0.5); // centred on the house's east and west gates
   }
   const plasterWall = surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 2, 0.4, 0.6, '#e9dcc4');
   const gilt = new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.7, roughness: 0.35 });
