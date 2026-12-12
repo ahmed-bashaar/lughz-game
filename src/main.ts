@@ -1,6 +1,6 @@
 import './style.css';
-import '@fontsource/aref-ruqaa/arabic-700.css';
-import '@fontsource/aref-ruqaa/latin-700.css';
+import '@fontsource/kufam/arabic-700.css';
+import '@fontsource/kufam/latin-700.css';
 import '@fontsource/noto-naskh-arabic/arabic-400.css';
 import '@fontsource/noto-naskh-arabic/arabic-700.css';
 import { COLORS, SUSPECTS, type Suspect } from './game/data';
@@ -27,7 +27,7 @@ function home() {
     h('section', { class: 'home' },
       langToggle(home),
       audioToggles(),
-      h('h1', {}, t('title')),
+      h('h1', {}, h('img', { class: 'logo', src: `${import.meta.env.BASE_URL}art/ui-logo.webp`, alt: t('title') })),
       h('p', { class: 'tagline' }, t('tagline')),
       h('div', { class: 'menu' },
         saved && h('button', { class: 'primary', onclick: () => openRoom(ctx, { ...saved, create: false }) }, `${t('rejoin')} · ${saved.code}`),

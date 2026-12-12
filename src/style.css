@@ -6,7 +6,7 @@
   --gold: #d4a63c;
   --gold-hi: #ffd36b;
   --danger: #c0392b;
-  --display: 'Aref Ruqaa', 'Noto Naskh Arabic', serif;
+  --display: 'Kufam', 'Noto Naskh Arabic', sans-serif;
   --night: #0e0b1c;
   --teal: #3f9c8f;
   --parchment: #efe2c2;
@@ -38,10 +38,21 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 /* Painted courtyard behind the home and setup screens; darkened toward the centre column for legibility. */
 .home::before, .setup::before { content: ''; position: fixed; inset: 0; z-index: -1;
   background: linear-gradient(90deg, #0e0b1c22, #0e0b1ccc 32%, #0e0b1ce0 50%, #0e0b1ccc 68%, #0e0b1c22), url(/art/ui-home.webp) center / cover; }
-.home h1 { font-family: var(--display); font-size: clamp(4rem, 18vw, 8rem); color: var(--gold); margin: 0.5rem 0 0; line-height: 1.1; }
+.home h1 { margin: 1.5rem 0 0; line-height: 0; }
+.home h1 .logo { width: min(62vw, 300px); height: auto; filter: drop-shadow(0 6px 14px #000c); }
 .tagline { color: var(--muted); font-size: 1.2rem; }
-.menu { display: grid; gap: 0.8rem; max-width: 320px; margin: 2rem auto; }
-.menu button { padding: 0.9em; font-size: 1.1rem; }
+/* The menu stands inside a carved arch (painted frame, sliced so only the opening stretches). */
+.menu { --s: .5; display: grid; gap: .55rem; align-content: start; max-width: 480px; margin: 1rem auto;
+  border-style: solid; border-width: calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s));
+  border-image: url(/art/ui-menu-frame.webp) 400 212 117 176 / calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s)) stretch;
+  padding: .4rem .3rem 1rem; }
+@media (max-width: 480px) { .home { padding-inline: .5rem; } .menu { --s: .28; } .menu button { font-size: .95rem; } }
+.menu h3 { font-family: var(--display); color: var(--gold); margin: .5rem 0 0; font-size: 1rem; text-shadow: 0 1px 3px #000, 0 0 10px #000c; }
+/* Painted plaques: enamel field in a brass rim; the rosette ends never stretch. */
+.menu button { font-size: 1.05rem; padding: .25em .4em; color: #f3e6c4; background: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
+  border-style: solid; border-width: 10px 26px; border-image: url(/art/ui-btn.webp) 30 80 fill / 10px 26px stretch; }
+.menu button.primary { color: #2a1a08; text-shadow: 0 1px 0 #fff6; border-image-source: url(/art/ui-btn-primary.webp); }
+.menu button:hover { filter: brightness(1.12); }
 .lang { position: absolute; inset-inline-end: 1rem; top: 1rem; }
 .audio-toggles { display: inline-flex; gap: .3rem; }
 .audio-toggles .icon { min-width: 2.4rem; padding: .3rem .5rem; line-height: 1; }
@@ -240,18 +251,12 @@ button.big { font-size: 1.2rem; padding: 0.9em; }
 /* Notebook: the detective's own book. A leather spine strap carries the title; the page is painted parchment,
    ruled like a ledger, with marks inked by hand (display face) and the game's certain knowledge stamped. */
 .notebook { --ink-red: #9b2a1f; --ink-green: #2f6b3a; --rule: #8a6f2e40; position: relative; color: var(--ink-dark);
-  background: url(/art/ui-parchment.webp) center / 100% 100%, var(--parchment);
-  border-radius: 6px 12px 12px 6px; padding: 0 .55rem .7rem; padding-inline-start: 1.1rem;
-  box-shadow: inset 10px 0 14px -10px #5a3d1a99, 0 1px 0 #fff6 inset, 0 10px 24px #000a, 0 0 0 1px #3b2a12; }
-/* Stitched spine down the inline-start edge. */
-.notebook::before { content: ''; position: absolute; inset-block: 0; inset-inline-start: 0; width: .55rem; border-radius: 6px 0 0 6px;
-  background: linear-gradient(90deg, #4a2414, #6b3620 60%, #3a1c10); box-shadow: inset -1px 0 0 #0006; }
-:dir(rtl) .notebook::before, [dir=rtl] .notebook::before { border-radius: 0 6px 6px 0; }
-.notebook::after { content: ''; position: absolute; inset-block: .5rem; inset-inline-start: .27rem; border-inline-start: 1px dashed #e8c98a99; }
-.notebook h3 { font-family: var(--display); text-align: center; margin: 0 -.55rem .35rem; margin-inline-start: -1.1rem; padding: .35rem .5rem .3rem;
-  font-size: 1.25rem; color: #f3d99a; background: linear-gradient(#6b3620, #4a2414); border-radius: 0 12px 0 0;
-  box-shadow: inset 0 -1px 0 #0006, 0 2px 0 #c9a24a; text-shadow: 0 1px 0 #0008; }
-[dir=rtl] .notebook h3 { border-radius: 12px 0 0 0; }
+  border-style: solid; border-width: 34px 36px 36px;
+  border-image: url(/art/ui-notebook.webp) 185 190 190 fill / 34px 36px 36px stretch;
+  padding: 0 .1rem .2rem; filter: drop-shadow(0 10px 18px #000a); }
+/* Title on a brass plate riveted across the top of the cover. */
+.notebook h3 { font-family: var(--display); text-align: center; width: fit-content; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
+  font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; }
 .notebook table { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .notebook thead th { padding: 2px 1px 5px; }
 .notebook .thumb { display: block; flex: none; }
