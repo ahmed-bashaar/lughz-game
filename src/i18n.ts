@@ -79,6 +79,7 @@ const T = {
   accuseWarn: ['إن أخطأت تخرج من اللعبة', 'If wrong, you are out'],
   newGame: ['لعبة جديدة', 'New game'],
   hostTv: ['عرض اللوحة على هذه الشاشة', 'Show the board on this screen'],
+  online: ['عبر الإنترنت', 'Online'],
   offline: ['في نفس الغرفة بلا إنترنت', 'Same room, no internet'],
   hostOffline: ['ابدأ غرفة', 'Start a room'],
   joinOffline: ['انضم بمسح الرمز', 'Join by scanning'],

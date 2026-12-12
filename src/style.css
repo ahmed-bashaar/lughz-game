@@ -40,9 +40,10 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
   background: linear-gradient(90deg, #0e0b1c22, #0e0b1ccc 32%, #0e0b1ce0 50%, #0e0b1ccc 68%, #0e0b1c22), url(/art/ui-home.webp) center / cover; }
 .home h1 { margin: 1.5rem 0 0; line-height: 0; }
 .home h1 .logo { width: min(62vw, 300px); height: auto; filter: drop-shadow(0 6px 14px #000c); }
+:lang(en) .home h1 .logo { width: min(84vw, 460px); } /* the Latin wordmark is wide and short */
 .tagline { color: var(--muted); font-size: 1.2rem; }
 /* The menu stands inside a carved arch (painted frame, sliced so only the opening stretches). */
-.menu { --s: .5; display: grid; gap: .55rem; align-content: start; max-width: 480px; margin: 1rem auto;
+.menu { --s: .5; display: grid; gap: .55rem; align-content: start; max-width: 540px; margin: 1rem auto;
   border-style: solid; border-width: calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s));
   border-image: url(/art/ui-menu-frame.webp) 400 212 117 176 / calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s)) stretch;
   padding: .4rem .3rem 1rem; }
@@ -255,7 +256,7 @@ button.big { font-size: 1.2rem; padding: 0.9em; }
   border-image: url(/art/ui-notebook.webp) 185 190 190 fill / 34px 36px 36px stretch;
   padding: 0 .1rem .2rem; filter: drop-shadow(0 10px 18px #000a); }
 /* Title on a brass plate riveted across the top of the cover. */
-.notebook h3 { font-family: var(--display); text-align: center; width: fit-content; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
+.notebook h3 { font-family: var(--display); text-align: center; width: fit-content; white-space: nowrap; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
   font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; }
 .notebook table { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .notebook thead th { padding: 2px 1px 5px; }
