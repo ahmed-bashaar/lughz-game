@@ -34,6 +34,7 @@ const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
 /** Walls facing the camera are cut down to this, dollhouse-style, so the rooms behind them show. */
 const WALL_CUT = WALL_BACK / 2;
+const DOOR = 1.25; // top of a doorway
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
 /** A strip of zellige, wrapped round a wall's foot; the pattern repeats every 0.4 along its length. */
@@ -825,8 +826,15 @@ export class Board3D {
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++)
         for (const q of [{ x: x + 1, y }, { x, y: y + 1 }])
-          if (isOpening({ x, y }, q))
-            sills.push(q.x > x ? new THREE.BoxGeometry(0.22, 0.035, 0.92).translate(...at(q.x, y + 0.5, 0.018).toArray()) : new THREE.BoxGeometry(0.92, 0.035, 0.22).translate(...at(x + 0.5, q.y, 0.018).toArray()));
+          if (isOpening({ x, y }, q)) {
+            const vertical = q.x > x;
+            sills.push(vertical ? new THREE.BoxGeometry(0.22, 0.035, 0.92).translate(...at(q.x, y + 0.5, 0.018).toArray()) : new THREE.BoxGeometry(0.92, 0.035, 0.22).translate(...at(x + 0.5, q.y, 0.018).toArray()));
+            // The wall carries on over the door, so a doorway lets through only a door-sized patch of moonlight.
+            const c = vertical ? at(q.x, y + 0.5) : at(x + 0.5, q.y);
+            const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.08];
+            (vertical ? walls : ghosts).push(new THREE.BoxGeometry(w, WALL_BACK - DOOR, d).translate(c.x, (WALL_BACK + DOOR) / 2, c.z));
+            caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, (vertical ? d : 0.14) + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
+          }
     this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
     const wallMesh = new THREE.Mesh(mergeGeometries(walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
     const ghostMesh = new THREE.Mesh(mergeGeometries(ghosts)!, new THREE.MeshStandardMaterial({ color: '#efe4cc', roughness: 0.2, transparent: true, opacity: 0.14, depthWrite: false }));
