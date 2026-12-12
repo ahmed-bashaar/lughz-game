@@ -357,6 +357,9 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .notebook tr.struck::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 2px; margin-top: -1px; background: var(--ink-red); opacity: .85; pointer-events: none; z-index: 1; }
 .notebook tr.struck th { color: #2b1f1499; }
 .notebook tr.struck .thumb { filter: grayscale(1) sepia(.4); opacity: .55; }
+.notebook th .name { position: relative; }
+.notebook tr.half .name::after { content: ''; position: absolute; inset-inline: -2px; top: 50%; height: 2px; margin-top: -1px; background: var(--ink-red); opacity: .85; pointer-events: none; }
+.notebook tr.half th { color: #2b1f1499; }
 .notebook tr.circled th span { padding: 0 .4em; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink-red); color: var(--ink-red); font-weight: 700; }
 /* Cards in a player's hand: coloured for ones I know, grey for the rest. */
 .notebook .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 30px; margin: 4px auto 0; }
@@ -372,12 +375,17 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 /* Marks the game made: filled and fixed. */
 .notebook .cell.auto.m-v { background: radial-gradient(circle, color-mix(in srgb, var(--c) 75%, white) 55%, color-mix(in srgb, var(--c) 40%, white)); border-color: var(--c); color: #1c1530; box-shadow: inset 0 0 0 1px #fff6; }
 .notebook .cell.auto.m-x { background: #8a6f2e1f; border-color: transparent; box-shadow: none; }
-.notebook .cell sub { position: absolute; inset-inline-end: 2px; bottom: 1px; font-size: .62rem; color: #3b2a8a; font-family: var(--body, inherit); }
+/* Under the mark: five fixed places, one per number 1-5. */
+.notebook td > .cell { grid-template-rows: 1fr auto; }
+.notebook td > .cell .glyph { font: inherit; align-self: center; }
+.notebook .cell .slots { display: grid; grid-template-columns: repeat(5, 1fr); width: 100%; padding: 0 1px 1px; box-sizing: border-box; direction: ltr;
+  font-family: var(--body, inherit); font-size: .5rem; font-weight: 700; line-height: 1; color: #3b2a8a; }
+.notebook .cell .slots i { font-style: normal; text-align: center; }
 .note-pick { position: fixed; z-index: 30; display: grid; gap: 2px; padding: 6px 8px; border-radius: 6px; --c: var(--gold);
   background: #f6ecd2; border: 1px solid #8a6f2e; box-shadow: 0 10px 24px #0008, inset 0 1px 0 #fff8; color: var(--ink-dark); }
 .note-pick .marks, .note-pick .nums { display: flex; gap: 4px; justify-content: space-between; }
 .note-pick .marks { padding-bottom: 4px; border-bottom: 1px solid #a8892e66; }
-.notebook .note-pick .cell, .note-pick .num { all: unset; display: grid; place-items: center; width: 40px; height: 36px; border-radius: 6px; cursor: pointer;
+.notebook .note-pick .cell, .note-pick .num { all: unset; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; cursor: pointer;
   font-family: var(--display); font-weight: 700; font-size: 1.35rem; line-height: 1; }
 .notebook .note-pick .cell:hover, .note-pick .num:hover { background: #fff7; }
 .note-pick .cell.on, .note-pick .num.on { background: #fff9; box-shadow: inset 0 0 0 2px var(--ink-red); }

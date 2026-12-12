@@ -246,18 +246,26 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('button', { class: 'cell erase', 'aria-label': t('noteErase'), title: t('noteErase'),
             onclick: pick(() => (auto || sess.setNote(k, ''), sess.setNote(`${k}#`, ''))) }, '⌫')),
         h('span', { class: 'nums' }, ['1', '2', '3', '4', '5'].map((d) =>
-          h('button', { class: `num ${num === d ? 'on' : ''}`, 'aria-pressed': String(num === d), onclick: pick(() => sess.setNote(`${k}#`, num === d ? '' : d)) }, d))));
+          // Numbers toggle one by one, so a box can hold several.
+          h('button', { class: `num ${num.includes(d) ? 'on' : ''}`, 'aria-pressed': String(num.includes(d)),
+            onclick: pick(() => sess.setNote(`${k}#`, num.includes(d) ? num.replace(d, '') : [...num, d].sort().join(''))) }, d))));
     };
     const rows = (title: string, cards: readonly Card[]) => [
       h('tr', { class: 'cat' }, h('th', { colspan: String(others.length + 1) }, h('span', {}, title))),
       ...cards.map((c) => {
         const row = grid.get(c)!;
+        // Hard info locks the row: my card is a full line, a card shown to me a half-line (through the name).
+        // My own check half-lines it too, and my own line or circle can still go on top.
         const mine = hand.includes(c);
-        const look = mine ? 's' : n[c] === 's' || n[c] === 'o' ? n[c] : '';
-        // Tap a card's name: struck out, then circled, then plain. My own cards stay struck.
+        const shownMe = others.some((i) => row[i] === 'has');
+        const myCheck = others.some((i) => !row[i] && n[`${c}@${i}`] === 'v');
+        const locked = mine || shownMe;
+        const look = mine ? 's' : shownMe ? '' : n[c] === 's' || n[c] === 'o' ? n[c] : '';
+        const half = !mine && (shownMe || myCheck);
+        // Tap a card's name: line, then circle, then nothing.
         const next = () => (sfx('note', 0.5), sess.setNote(c, look === '' ? 's' : look === 's' ? 'o' : ''));
-        return h('tr', { class: look === 's' ? 'struck' : look === 'o' ? 'circled' : '' },
-          h('th', {}, h('button', { class: 'name', disabled: mine, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : t('noteName'), onclick: next },
+        return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${half ? 'half' : ''}` },
+          h('th', {}, h('button', { class: 'name', disabled: locked, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : shownMe ? t('noteAuto') : t('noteName'), onclick: next },
             thumb(c), h('span', {}, nameOf(c)))),
           others.map((i) => {
             const auto = row[i], k = `${c}@${i}`;
@@ -269,7 +277,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
                 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}${auto ? ` (${t('noteAuto')})` : ''}`,
                 'aria-expanded': String(openNote === k),
                 onclick: () => ((openNote = openNote === k ? '' : k), redraw()),
-              }, GLYPH[mark], num && h('sub', {}, num)),
+              }, h('b', { class: 'glyph' }, GLYPH[mark]), num && h('span', { class: 'slots' }, ['1', '2', '3', '4', '5'].map((d) => h('i', {}, num.includes(d) ? d : '')))),
               openNote === k && palette(c, i, auto, mark, num));
           }));
       }),
