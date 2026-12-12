@@ -26,6 +26,9 @@ const HALF = SIZE / 2;
 const HOP_S = 0.2; // seconds per step
 const SLIDE_S = 0.7;
 const WALL_BACK = 1.7;
+const MOON = new THREE.Vector3(-10, 12, -9);
+/** Rooms under the sky; the rest are roofed, so the moon doesn't reach inside. */
+const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
@@ -383,10 +386,11 @@ export class Board3D {
     this.scene.fog = new THREE.Fog('#141033', 48, 85);
     this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x1a1430, 0.2));
     const moon = new THREE.DirectionalLight(0xc8d4ff, 2.6);
-    moon.position.set(-10, 12, -9); // from behind the house and to the side, so shadows fall toward the viewer where they can be seen
+    moon.position.copy(MOON); // from behind the house and to the side, so shadows fall toward the viewer where they can be seen
     moon.castShadow = true;
     Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 50 });
     moon.shadow.camera.updateProjectionMatrix(); // bounds only take effect after this
+    moon.shadow.camera.layers.enable(1); // the unseen roofs over indoor rooms
     moon.shadow.mapSize.set(2048, 2048);
     moon.shadow.bias = -0.0004;
     moon.shadow.normalBias = 0.02;
@@ -776,6 +780,16 @@ export class Board3D {
       // On the tall back wall; the study's is lined with books instead.
       const top = room === 'maktaba' ? [] : ROOM_CELLS[room].filter((c) => c.y === q.y && c.y <= 2);
       if (top.length) this.hangPainting(room, (top[0].x + top[top.length - 1].x + 1) / 2, q.y);
+
+      if (!OPEN_AIR.includes(room)) {
+        // An unseen roof that only casts shadow, shifted against the moon so its shadow lands on the room's own floor.
+        const H = 2.5;
+        const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+        roof.position.set((H * MOON.x) / MOON.y, H, (H * MOON.z) / MOON.y);
+        roof.castShadow = true;
+        roof.layers.set(1); // seen by the moon's shadow camera only
+        this.scene.add(roof);
+      }
 
       const trap = TRAPS[room];
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
