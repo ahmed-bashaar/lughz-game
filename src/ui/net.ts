@@ -265,10 +265,13 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
   const root = h('main', { class: 'game display' }, stage, side);
   const toggles = audioToggles();
   const logo = h('img', { class: 'logo', src: asset(`art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`), alt: t('title') });
+  let seen = -1; // log length last drawn: only something new animates in
   const render = () => {
     const rs = room.rs;
     if (!rs?.game || !root.isConnected) return;
     const g = rs.game;
+    const fresh = g.log.length !== seen ? 'fresh' : '';
+    seen = g.log.length;
     board.draw();
     scenes.push(g);
     const lead = g.players[g.winner ?? g.turn];
@@ -283,15 +286,16 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
       h('div', { class: 'seats' },
         g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
           portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect))))),
-      g.suggestion && g.phase !== 'over'
-        ? h('div', { class: 'cards now' }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
-        : null,
-      auditBlock(room),
-      rs.phase === 'done' && (() => {
-        const env = auditRoom(rs).envelope;
-        return env[0] ? h('div', { class: 'solution' }, h('h3', {}, t('solution')), h('div', { class: 'cards' }, env.map((c) => cardEl(c!, ctx.images)))) : null;
-      })(),
-      h('ol', { class: 'log big-log' }, g.log.slice(-10).reverse().map((e) => h('li', {}, describe(e, g)))),
+      // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
+      h('div', { class: 'now' },
+        rs.phase === 'done' || rs.phase === 'audit'
+          ? [auditBlock(room), (() => {
+              const env = auditRoom(rs).envelope;
+              return env[0] ? h('div', { class: 'solution' }, h('h3', {}, t('solution')), h('div', { class: 'cards' }, env.map((c) => cardEl(c!, ctx.images)))) : null;
+            })()]
+          : g.suggestion && g.phase !== 'over'
+            ? h('div', { class: `cards now-cards ${fresh}` }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
+            : h('ol', { class: `big-log ${fresh}` }, g.log.filter((e) => e.t !== 'end').slice(-2).map((e) => h('li', {}, describe(e, g))))),
       h('footer', {},
         !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
         h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('newGame'))),
