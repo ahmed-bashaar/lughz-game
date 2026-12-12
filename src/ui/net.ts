@@ -1,6 +1,6 @@
 import { COLORS, SUSPECTS, type Suspect } from '../game/data';
 import { identity, saveIdentity, store, type Identity } from '../identity';
-import { fullName, nameOf, t } from '../i18n';
+import { fullName, getLang, nameOf, t } from '../i18n';
 import { auditRoom } from '../net/audit';
 import { Mesh } from '../net/mesh';
 import { Room, type Role } from '../net/room';
@@ -10,7 +10,7 @@ import { wsSignaler } from '../net/ws';
 import type { Images } from './board';
 import { BoardView } from './boardview';
 import { h, modal } from './dom';
-import { cardEl, describe, gameScreen } from './game';
+import { cardEl, describe, gameScreen, pips, portraitEl, sceneStage } from './game';
 import { qrEl, scanner } from './qr';
 import { audioToggles, narrate } from '../audio';
 
@@ -171,8 +171,9 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
           rs.members.map((m) =>
             h('li', { class: room.online(m.id) ? 'on' : 'off' },
               h('span', { class: 'dot' }),
+              m.suspect && portraitEl(ctx.images, m.suspect, 'sm'),
               h('b', {}, m.name),
-              m.suspect && h('span', { style: { color: COLORS[m.suspect] } }, ` · ${fullName(m.suspect)}`),
+              m.suspect && h('span', {}, ` · ${fullName(m.suspect)}`),
               m.role === 'display' && h('small', {}, ` · ${t('display')}`),
               m.id === rs.host && h('small', {}, ` · ${t('host')}`)))),
         mine?.role === 'player' &&
@@ -231,37 +232,45 @@ function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
       }, t('leave')));
 }
 
-/** Layout B: the shared screen. Public state only. */
+/** Layout B: the shared screen. Public state only: the board, staged scenes, whose turn, the log. */
 function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLElement {
   const board = new BoardView(() => room.rs!.game!, ctx.images);
-  const side = h('aside', { class: 'panel display-side' });
-  const root = h('main', { class: 'game display' }, h('div', { class: 'board-wrap' }, board.el), side);
+  const stage = h('div', { class: 'board-wrap' }, board.el);
+  const scenes = sceneStage(stage, ctx.images);
+  const side = h('aside', { class: 'display-side' });
+  const root = h('main', { class: 'game display' }, stage, side);
   const toggles = audioToggles();
+  const logo = h('img', { class: 'logo', src: `${import.meta.env.BASE_URL}art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`, alt: t('title') });
   const render = () => {
     const rs = room.rs;
     if (!rs?.game || !root.isConnected) return;
     const g = rs.game;
     board.draw();
+    scenes.push(g);
+    const lead = g.players[g.winner ?? g.turn];
     side.replaceChildren(...([
-      h('h1', { class: 'display-title' }, t('title')),
-      toggles,
-      h('div', { class: 'status' },
-        g.phase === 'over'
-          ? g.winner !== undefined ? `${t('winner')}: ${fullName(g.players[g.winner].suspect)}` : t('noWinner')
-          : `${t('turnOf')} ${fullName(g.players[g.turn].suspect)}${g.roll ? ` · 🎲 ${g.roll}` : ''}`),
-      h('div', { class: 'players' },
-        g.players.map((p, i) => h('span', { class: `chip ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] } }, nameOf(p.suspect)))),
+      h('header', {}, logo, toggles),
+      h('div', { class: 'turn', style: { '--c': COLORS[lead.suspect] } },
+        portraitEl(ctx.images, lead.suspect, 'big'),
+        h('strong', {}, g.phase === 'over'
+          ? g.winner !== undefined ? `${t('winner')}: ${nameOf(lead.suspect)}` : t('noWinner')
+          : `${t('turnOf')} ${nameOf(lead.suspect)}`),
+        g.phase === 'move' && g.roll ? h('div', { class: 'die', 'aria-label': String(g.roll) }, pips(g.roll)) : null),
+      h('div', { class: 'seats' },
+        g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect) },
+          portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect))))),
       g.suggestion && g.phase !== 'over'
-        ? h('div', { class: 'cards' }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
+        ? h('div', { class: 'cards now' }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
         : null,
       auditBlock(room),
       rs.phase === 'done' && (() => {
         const env = auditRoom(rs).envelope;
         return env[0] ? h('div', { class: 'solution' }, h('h3', {}, t('solution')), h('div', { class: 'cards' }, env.map((c) => cardEl(c!, ctx.images)))) : null;
       })(),
-      h('ol', { class: 'log big-log' }, g.log.slice(-12).reverse().map((e) => h('li', {}, describe(e, g)))),
-      !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
-      h('button', { onclick: () => (remember(null), ctx.home()) }, t('newGame')),
+      h('ol', { class: 'log big-log' }, g.log.slice(-10).reverse().map((e) => h('li', {}, describe(e, g)))),
+      h('footer', {},
+        !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
+        h('button', { onclick: () => (remember(null), ctx.home()) }, t('newGame'))),
     ].filter(Boolean) as Node[]));
   };
   const hear = narrate(() => true);

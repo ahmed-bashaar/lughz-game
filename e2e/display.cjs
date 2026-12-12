@@ -25,7 +25,7 @@ const out = process.argv[2] || '.';
   }
   await TV.p.waitForSelector('button.big:not([disabled])', { timeout: 15000 });
   await TV.p.click('button.big');
-  await TV.p.waitForSelector('.display-title', { timeout: 20000 });
+  await TV.p.waitForSelector('.display-side .turn', { timeout: 20000 });
   for (const X of [P1, P2]) await X.p.waitForFunction(() => document.querySelectorAll('.hand .card').length >= 9, null, { timeout: 20000 });
   const hidden = await P1.p.evaluate(() => getComputedStyle(document.querySelector('.play .stage')).display);
   console.log('phone board hidden while not moving:', hidden === 'none');

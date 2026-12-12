@@ -68,10 +68,12 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const stage = h('div', { class: 'stage' }, board.el, feed);
   const root = h('main', { class: 'game play' }, stage, h('header', { class: 'hud' }, seats, banner, audioToggles()), dock, drawer);
 
+  const scenes = sceneStage(stage, images);
+  const stageScenes = () => scenes.push(sess.state);
+  const scenesDone = scenes.done;
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
   let seenCount = new Map<number, number>();
   let busy = false;
-  let sceneFrom = sess.state.log.length; // public events not yet staged
 
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -104,7 +106,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       await modal<void>(
         (close) =>
           h('div', { class: 'curtain', style: { '--c': COLORS[mine.suspect] } },
-            portrait(mine.suspect, 'big'),
+            portraitEl(images, mine.suspect, 'big'),
             h('p', {}, t('passTo')),
             h('h2', {}, fullName(mine.suspect)),
             h('button', { class: 'primary', onclick: () => close() }, t('ready'))),
@@ -123,7 +125,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
 
     seats.replaceChildren(...s.players.map((p, i) =>
       h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect) },
-        portrait(p.suspect),
+        portraitEl(images, p.suspect),
         h('span', {}, nameOf(p.suspect)))));
 
     const pos = s.tokens[mine.suspect];
@@ -199,37 +201,6 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     if (s.phase === 'refute' && s.suggestion!.refuter === me) await refute();
   }
 
-  /** Stage public moments over the board: suggestions, refutations and accusations. */
-  const scenes: HTMLElement[] = [];
-  let idle: (() => void)[] = [];
-  const scenesDone = () => (stage.querySelector('.scene') ? new Promise<void>((r) => idle.push(r)) : Promise.resolve());
-  function stageScenes() {
-    const s = sess.state;
-    for (const e of s.log.slice(sceneFrom)) {
-      const by = s.players[(e as { p?: number }).p ?? 0]?.suspect;
-      if (e.t === 'suggest' || e.t === 'accuse')
-        scenes.push(h('div', { class: `scene ${e.t} ${e.t === 'accuse' ? (e.correct ? 'right' : 'wrong') : ''}`, style: { '--c': COLORS[by] } },
-          portrait(by, 'big'),
-          h('p', {}, describe(e, s)),
-          h('div', { class: 'cards' }, [e.s.suspect, e.s.weapon, e.s.room].map((c) => cardEl(c, images)))));
-      if (e.t === 'show' || e.t === 'noRefute')
-        scenes.push(h('div', { class: 'scene small', style: { '--c': COLORS[by] } },
-          e.t === 'show' && h('div', { class: 'card back' }),
-          h('p', {}, describe(e, s))));
-    }
-    sceneFrom = s.log.length;
-    if (scenes.length && !stage.querySelector('.scene')) playScene();
-  }
-  function playScene() {
-    const el = scenes.shift();
-    if (!el) return void (idle.forEach((r) => r()), (idle = []));
-    el.append(h('small', { class: 'skip' }, t('tapToSkip')));
-    const done = () => (el.remove(), playScene());
-    el.addEventListener('click', done, { once: true });
-    stage.append(el);
-    setTimeout(() => el.isConnected && done(), el.classList.contains('small') ? 2200 : 3600);
-  }
-
   let freshNote = '';
   function notesEl() {
     const s = sess.state;
@@ -271,11 +242,6 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       h('footer', {},
         h('p', {}, t('noteHint')),
         h('ul', {}, key('has', '✓', t('noteHas')), key('m-x', '✕', t('noteNo')), key('m-q', '?', t('noteMaybe')), key('m-bang', '!', t('noteSure')))));
-  }
-
-  function portrait(who: Suspect, cls = '') {
-    const img = images[`suspect-${who}`];
-    return h('span', { class: `portrait ${cls}`, style: { '--c': COLORS[who] } }, img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : null);
   }
 
   function picker<T extends Card>(title: string, options: readonly T[], selected: { v?: T }) {
@@ -354,7 +320,48 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
 }
 
 /** A die face drawn with pips. */
-function pips(n: number) {
+export function pips(n: number) {
   const spots: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
   return Array.from({ length: 9 }, (_, i) => h('i', { class: spots[n]?.includes(i) ? 'pip' : '' }));
+}
+
+export function portraitEl(images: Images, who: Suspect, cls = '') {
+  const img = images[`suspect-${who}`];
+  return h('span', { class: `portrait ${cls}`, style: { '--c': COLORS[who] } }, img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : null);
+}
+
+/** Public moments staged over the board, one at a time: suggestions, cards shown, passes and accusations. */
+export function sceneStage(stage: HTMLElement, images: Images) {
+  const queue: HTMLElement[] = [];
+  let from = -1; // log index already staged; -1 until the first push, so a joined game doesn't replay history
+  let idle: (() => void)[] = [];
+  const play = () => {
+    const el = queue.shift();
+    if (!el) return void (idle.forEach((r) => r()), (idle = []));
+    el.append(h('small', { class: 'skip' }, t('tapToSkip')));
+    const done = () => (el.remove(), play());
+    el.addEventListener('click', done, { once: true });
+    stage.append(el);
+    setTimeout(() => el.isConnected && done(), el.classList.contains('small') ? 2200 : 3600);
+  };
+  return {
+    push(s: State) {
+      if (from < 0) from = s.log.length;
+      for (const e of s.log.slice(from)) {
+        const by = s.players[(e as { p?: number }).p ?? 0]?.suspect;
+        if (e.t === 'suggest' || e.t === 'accuse')
+          queue.push(h('div', { class: `scene ${e.t} ${e.t === 'accuse' ? (e.correct ? 'right' : 'wrong') : ''}`, style: { '--c': COLORS[by] } },
+            portraitEl(images, by, 'big'),
+            h('p', {}, describe(e, s)),
+            h('div', { class: 'cards' }, [e.s.suspect, e.s.weapon, e.s.room].map((c) => cardEl(c, images)))));
+        if (e.t === 'show' || e.t === 'noRefute')
+          queue.push(h('div', { class: 'scene small', style: { '--c': COLORS[by] } },
+            e.t === 'show' && h('div', { class: 'card back' }),
+            h('p', {}, describe(e, s))));
+      }
+      from = s.log.length;
+      if (queue.length && !stage.querySelector('.scene')) play();
+    },
+    done: () => (stage.querySelector('.scene') ? new Promise<void>((r) => idle.push(r)) : Promise.resolve()),
+  };
 }
