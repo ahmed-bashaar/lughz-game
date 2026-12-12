@@ -128,8 +128,8 @@ export class Board {
     c.fill();
     if (img?.complete && img.naturalWidth) {
       c.clip();
-      const d = r * 2 * 1.613; // normalised cut-out: frame the head (window centred at 34.5% of the image height)
-      c.drawImage(img, x - d / 2, y - d * 0.345, d, d);
+      const d = r * 2 * 1.4286; // normalised cut-out: face centred on the nose (43% of the image height)
+      c.drawImage(img, x - d / 2, y - d * 0.43, d, d);
     }
     c.restore();
     c.beginPath();

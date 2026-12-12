@@ -189,8 +189,8 @@ button.big { font-size: 1.2rem; padding: 0.9em; }
 .portrait { display: inline-grid; place-items: center; width: 48px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; flex: none;
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 75%, #140f24) 75%);
   box-shadow: 0 0 0 2px var(--c), 0 0 0 4px #0008; }
-/* Cut-outs are normalised: head spans 13-56% of the image height, centred. The medallion shows 3.5-65.5%, so the whole head fits. */
-.portrait img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.613); transform-origin: 50% 9.2%; }
+/* Cut-outs are normalised: faces share one scale (eyes to mouth = 15% of the image height) and the nose sits at 50% x 43%. The medallion shows 8-78%, centred on the nose. */
+.portrait img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.4286); transform-origin: 50% 26.7%; }
 .portrait.big { width: 112px; box-shadow: 0 0 0 3px var(--c), 0 0 0 6px #0009, 0 0 40px color-mix(in srgb, var(--c) 50%, transparent); }
 .seats { display: flex; gap: .5rem; }
 .seat { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .72rem; color: var(--muted); transition: transform .25s ease; }
@@ -255,7 +255,7 @@ button.big { font-size: 1.2rem; padding: 0.9em; }
 .notebook table { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .notebook thead th { padding: 2px 1px 5px; }
 .notebook .thumb { display: block; flex: none; }
-.notebook .thumb.suspect { background: var(--img, none) 50% 9.2% / 161.3% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
+.notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
 .notebook .thumb.weapon { background: var(--img, none) center / 86% no-repeat, radial-gradient(circle, #3a2e5e, #17112b); }
 .notebook .thumb.room { background: var(--img, none) center / cover, #241b40; }
 .notebook thead .thumb { margin: 0 auto; width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 2px var(--c), 0 0 0 3px #2b1f1488; }
