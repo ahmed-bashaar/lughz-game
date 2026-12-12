@@ -30,6 +30,11 @@ const WALL_BACK = 1.7;
 const MOON = new THREE.Vector3(-10, 12, -9);
 /** Rooms under the sky; the rest are roofed, so the moon doesn't reach inside. */
 const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
+/** Grand rooms stand taller than the house's middle height, service rooms lower. */
+const ROOM_H: Partial<Record<Room, number>> = { diwan: 2.1, majlis: 2.1, qaa: 2.1, matbakh: 1.45, makhzan: 1.45 };
+const roomH = (r: Room) => ROOM_H[r] ?? WALL_BACK;
+/** A wall stands as tall as the taller roofed room it bounds. */
+const wallH = (a: XY, b: XY) => Math.max(...[roomAt(a), roomAt(b)].map((r) => (r && !OPEN_AIR.includes(r) ? roomH(r) : 0))) || WALL_BACK;
 /** Gateways in from the grounds, at the west and east walks: the line x of the vertical edge, its row, and which way is in. */
 const GATES = [{ x: 0, y: 12, inward: 1 }, { x: SIZE, y: 12, inward: -1 }];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
@@ -62,18 +67,22 @@ function archPoints(r: number, s: number, e = 0.1, n = 10) {
 }
 const ARCH_R = 0.4;
 const ARCH_SPRING = 1.0;
-let archCache: { wall: THREE.BufferGeometry; trim: THREE.BufferGeometry } | undefined;
+const archCache = new Map<number, { wall: THREE.BufferGeometry; trim: THREE.BufferGeometry }>();
 /** The wall over a doorway with a pointed arch cut out, and the gilt band around the arch; along x, centred on the wall line. */
-function doorArch() {
-  if (archCache) return archCache;
+function doorArch(h: number) {
+  const hit = archCache.get(h);
+  if (hit) return hit;
+  const spring = Math.min(ARCH_SPRING, h - 0.62); // a low wall springs its arch lower, so the point stays inside the wall
   const wall = new THREE.Shape([
-    new THREE.Vector2(-0.5, 0), new THREE.Vector2(-ARCH_R, 0), ...archPoints(ARCH_R, ARCH_SPRING),
-    new THREE.Vector2(ARCH_R, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0.5, WALL_BACK), new THREE.Vector2(-0.5, WALL_BACK),
+    new THREE.Vector2(-0.5, 0), new THREE.Vector2(-ARCH_R, 0), ...archPoints(ARCH_R, spring),
+    new THREE.Vector2(ARCH_R, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0.5, h), new THREE.Vector2(-0.5, h),
   ]);
-  const band = new THREE.Shape([...archPoints(ARCH_R + 0.05, ARCH_SPRING), ...archPoints(ARCH_R, ARCH_SPRING).reverse()]);
+  const band = new THREE.Shape([...archPoints(ARCH_R + 0.05, spring), ...archPoints(ARCH_R, spring).reverse()]);
   const extrude = (sh: THREE.Shape, d: number) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
   // Slightly thinner than the wall, so its faces never fight the walls beside it.
-  return (archCache = { wall: extrude(wall, 0.13), trim: extrude(band, 0.17) });
+  const arch = { wall: extrude(wall, 0.13), trim: extrude(band, 0.17) };
+  archCache.set(h, arch);
+  return arch;
 }
 let lattice: THREE.Texture | undefined;
 /** A mashrabiya window with lamplight behind the lattice; clear outside the arch. */
@@ -915,12 +924,12 @@ export class Board3D {
       if (!OPEN_AIR.includes(room)) {
         // A flat roof resting on the wall caps, overhanging them a little.
         const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room], undefined, -0.18), surface(new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), 'plaster', 2, 2, 0.6, '#d8ccb4'));
-        roof.position.y = WALL_BACK + 0.07;
+        roof.position.y = roomH(room) + 0.07;
         roof.castShadow = true;
         const shell = new THREE.Group();
         // A low parapet round the roof's edge, crowned with stepped merlons.
         const roofTrim: THREE.BufferGeometry[] = [];
-        const TOP = WALL_BACK + 0.07;
+        const TOP = roomH(room) + 0.07;
         const mine = new Set(ROOM_CELLS[room].map((c) => `${c.x},${c.y}`));
         for (const c of ROOM_CELLS[room])
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -948,7 +957,7 @@ export class Board3D {
         // Under the roof, a hanging lamp lights the room instead.
         const ceiling = new THREE.PointLight(0xffc27a, 4, Math.max(q.w, q.h) + 2, 1.2);
         const c = roomCentre(room);
-        ceiling.position.copy(at(c.x, c.y, 1.5));
+        ceiling.position.copy(at(c.x, c.y, roomH(room) - 0.2));
         this.scene.add(shell, ceiling);
       }
 
@@ -1004,9 +1013,10 @@ export class Board3D {
         else fence(vertical, c);
         continue;
       }
-      set.walls.push(new THREE.BoxGeometry(w, WALL_BACK, d).translate(c.x, WALL_BACK / 2, c.z));
+      const h = wallH(a, b);
+      set.walls.push(new THREE.BoxGeometry(w, h, d).translate(c.x, h / 2, c.z));
       set.bands.push(tileBand(w + 0.012, d + 0.012, c));
-      set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
+      set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, h + 0.03, c.z));
       // Lit lattice windows on every other stretch of a roofed room's wall onto the courtyard or the garden.
       const roofed = (p: XY) => !!roomAt(p) && !OPEN_AIR.includes(roomAt(p)!);
       const out = roofed(a) && !roomAt(b) ? 1 : roofed(b) && !roomAt(a) ? -1 : 0;
@@ -1035,9 +1045,10 @@ export class Board3D {
             }
             const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
             const place = (geo: THREE.BufferGeometry) => geo.clone().rotateY(vertical ? Math.PI / 2 : 0).translate(c.x, 0, c.z);
-            set.arches.push(place(doorArch().wall));
-            set.trims.push(place(doorArch().trim));
-            set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
+            const h = wallH({ x, y }, q);
+            set.arches.push(place(doorArch(h).wall));
+            set.trims.push(place(doorArch(h).trim));
+            set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, h + 0.03, c.z));
           }
     this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
     if (railStone.length) {
@@ -1112,8 +1123,8 @@ export class Board3D {
     const tex = this.texture(`room-${room}`);
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshStandardMaterial(tex ? { map: tex } : { color: '#3b2a5c' }));
     const fr = new THREE.Mesh(new THREE.BoxGeometry(S + 0.16, S + 0.16, 0.05), new THREE.MeshStandardMaterial({ color: '#b08a3a' }));
-    fr.position.copy(at(cx, y + 0.1, WALL_BACK - 0.12 - S / 2));
-    pic.position.copy(at(cx, y + 0.13, WALL_BACK - 0.12 - S / 2));
+    fr.position.copy(at(cx, y + 0.1, roomH(room) - 0.12 - S / 2));
+    pic.position.copy(at(cx, y + 0.13, roomH(room) - 0.12 - S / 2));
     this.scene.add(fr, pic);
   }
 
@@ -1131,7 +1142,7 @@ export class Board3D {
           const { t, aspect } = labelTexture(nameOf(room));
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false }));
           sp.scale.set(0.8 * aspect, 0.8, 1);
-          sp.position.copy(at(m.x, m.y + (room === 'diwan' ? 0.9 : -0.6), 1.9)); // in front of the diwan's dome
+          sp.position.copy(at(m.x, m.y + (room === 'diwan' ? 0.9 : -0.6), OPEN_AIR.includes(room) ? 1.9 : roomH(room) + 0.2)); // in front of the diwan's dome
           sp.renderOrder = 2;
           this.labels.add(sp);
         }
