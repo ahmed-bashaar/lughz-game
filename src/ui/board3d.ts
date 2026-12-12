@@ -906,7 +906,7 @@ export class Board3D {
       for (const m of [...group.children]) if (roomAt({ x: Math.floor(q.x + m.position.x), y: Math.floor(q.y + m.position.z) }) !== room) group.remove(m);
       this.scene.add(group);
       const lamp = lights.find((v) => roomAt({ x: Math.floor(q.x + v.x), y: Math.floor(q.y + v.z) }) === room);
-      if (lamp) lamps.push(lamp.add(at(q.x, q.y)));
+      if (lamp && OPEN_AIR.includes(room)) lamps.push(lamp.add(at(q.x, q.y))); // a roofed room is lit by its ceiling lamp alone: every light costs every pixel
 
       // On the tall back wall; the study's is lined with books instead.
       const top = room === 'maktaba' ? [] : ROOM_CELLS[room].filter((c) => c.y === q.y && c.y <= 2);
