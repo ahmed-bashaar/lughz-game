@@ -23,35 +23,36 @@ export const COLORS: Record<Suspect, string> = {
   banafsaj: '#7b3fa0',
 };
 
-// Board: 24x24 courtyard house. Letters are rooms, '.' is corridor, ' ' is a garden bed (not walkable).
+// Board: 24x24 house with rooms around the edge and a plaza in the middle where everyone starts.
+// Letters are rooms, '.' is corridor, ' ' is a garden bed and F the plaza fountain (neither walkable).
 export const SIZE = 24;
 export type XY = { x: number; y: number };
 
 const MAP = [
-  'KKKKKKK ..DDDDDD ..MMMMM',
-  'KKKKKKK ..DDDDDD ..MMMMM',
-  'KKKKKKK ..DDDDDD ..MMMMM',
-  'KKKKKKK ..DDDDDD ..MMMMM',
-  'KKKKKKK...DDDDDD...MMMMM',
-  '...................MMMMM',
-  '...................MMMMM',
-  '     ..............MMMMM',
-  'BBBBB ..SSSSSSSSS..     ',
-  'BBBBB ..SSSSSSSSS.......',
-  'BBBBB ..SSSSSSSSS.......',
-  'BBBBB...SSSSSSSSS..QQQQQ',
-  'BBBBB ..SSSSSSSSS..QQQQQ',
-  'BBBBB ..SSSSSSSSS..QQQQQ',
-  'BBBBB ..SSSSSSSSS..QQQQQ',
-  'BBBBB .............QQQQQ',
-  '...................QQQQQ',
-  '  ......................',
-  '.........ZZZZZ..........',
-  'TTTTTT.. ZZZZZ.. RRRRRRR',
-  'TTTTTT.. ZZZZZ.. RRRRRRR',
-  'TTTTTT.. ZZZZZ...RRRRRRR',
-  'TTTTTT.. ZZZZZ.. RRRRRRR',
-  'TTTTTT.. ZZZZZ.. RRRRRRR',
+  'KKKKKK...DDDDDD...MMMMMM',
+  'KKKKKK. .DDDDDD. .MMMMMM',
+  'KKKKKK. .DDDDDD. .MMMMMM',
+  'KKKKKK. .DDDDDD. .MMMMMM',
+  'KKKKKK. .DDDDDD. .MMMMMM',
+  '....... .DDDDDD. .MMMMMM',
+  '........................',
+  'BBBBBB..................',
+  'BBBBBB... .... ...QQQQQQ',
+  'BBBBBB............QQQQQQ',
+  'BBBBBB............QQQQQQ',
+  'BBBBBB.....FF.....QQQQQQ',
+  '...........FF.....QQQQQQ',
+  '..................QQQQQQ',
+  'SSSSSS............QQQQQQ',
+  'SSSSSS... .... .........',
+  'SSSSSS..................',
+  'SSSSSS............RRRRRR',
+  '.........ZZZZZZ...RRRRRR',
+  'TTTTTT. .ZZZZZZ. .RRRRRR',
+  'TTTTTT. .ZZZZZZ. .RRRRRR',
+  'TTTTTT. .ZZZZZZ. .RRRRRR',
+  'TTTTTT. .ZZZZZZ. .RRRRRR',
+  'TTTTTT...ZZZZZZ...RRRRRR',
 ];
 const LETTER: Record<Room, string> = {
   maktaba: 'K', majlis: 'M', diwan: 'D', bustan: 'B', sahn: 'S', qaa: 'Q', matbakh: 'T', makhzan: 'Z', sath: 'R',
@@ -68,30 +69,31 @@ export const ROOM_RECTS = Object.fromEntries(
 ) as Record<Room, { x: number; y: number; w: number; h: number }>;
 
 export const isCorridor = ({ x, y }: XY) => MAP[y]?.[x] === '.';
+export const isFountain = ({ x, y }: XY) => MAP[y]?.[x] === 'F';
 
 // Each door joins a room to the corridor cell just outside it.
 export const DOORS: { room: Room; cell: XY }[] = [
-  { room: 'maktaba', cell: { x: 7, y: 4 } },
+  { room: 'maktaba', cell: { x: 6, y: 2 } },
   { room: 'maktaba', cell: { x: 3, y: 5 } },
-  { room: 'diwan', cell: { x: 9, y: 3 } },
-  { room: 'diwan', cell: { x: 12, y: 5 } },
-  { room: 'diwan', cell: { x: 16, y: 4 } },
-  { room: 'majlis', cell: { x: 18, y: 2 } },
-  { room: 'majlis', cell: { x: 18, y: 6 } },
-  { room: 'bustan', cell: { x: 5, y: 11 } },
-  { room: 'bustan', cell: { x: 2, y: 16 } },
-  { room: 'sahn', cell: { x: 12, y: 7 } },
-  { room: 'sahn', cell: { x: 7, y: 11 } },
-  { room: 'sahn', cell: { x: 17, y: 12 } },
-  { room: 'sahn', cell: { x: 12, y: 15 } },
-  { room: 'qaa', cell: { x: 21, y: 10 } },
-  { room: 'qaa', cell: { x: 18, y: 14 } },
+  { room: 'diwan', cell: { x: 8, y: 3 } },
+  { room: 'diwan', cell: { x: 15, y: 2 } },
+  { room: 'diwan', cell: { x: 11, y: 6 } },
+  { room: 'majlis', cell: { x: 17, y: 3 } },
+  { room: 'majlis', cell: { x: 20, y: 6 } },
+  { room: 'bustan', cell: { x: 2, y: 6 } },
+  { room: 'bustan', cell: { x: 6, y: 10 } },
+  { room: 'sahn', cell: { x: 3, y: 13 } },
+  { room: 'sahn', cell: { x: 6, y: 15 } },
+  { room: 'qaa', cell: { x: 20, y: 7 } },
+  { room: 'qaa', cell: { x: 17, y: 11 } },
+  { room: 'qaa', cell: { x: 20, y: 15 } },
   { room: 'matbakh', cell: { x: 3, y: 18 } },
   { room: 'matbakh', cell: { x: 6, y: 21 } },
   { room: 'makhzan', cell: { x: 11, y: 17 } },
-  { room: 'makhzan', cell: { x: 14, y: 21 } },
-  { room: 'sath', cell: { x: 20, y: 18 } },
-  { room: 'sath', cell: { x: 16, y: 21 } },
+  { room: 'makhzan', cell: { x: 8, y: 21 } },
+  { room: 'makhzan', cell: { x: 15, y: 21 } },
+  { room: 'sath', cell: { x: 20, y: 16 } },
+  { room: 'sath', cell: { x: 17, y: 20 } },
 ];
 
 // Corner rooms are linked by secret passages.
@@ -102,11 +104,12 @@ export const PASSAGES: Partial<Record<Room, Room>> = {
   matbakh: 'majlis',
 };
 
+// Everyone starts around the plaza fountain.
 export const STARTS: Record<Suspect, XY> = {
-  qurmuz: { x: 8, y: 0 },
-  kahraman: { x: 23, y: 9 },
-  lulu: { x: 15, y: 23 },
-  zumurrud: { x: 7, y: 23 },
-  fayruz: { x: 0, y: 16 },
-  banafsaj: { x: 0, y: 5 },
+  qurmuz: { x: 11, y: 10 },
+  kahraman: { x: 13, y: 11 },
+  lulu: { x: 13, y: 12 },
+  zumurrud: { x: 12, y: 13 },
+  fayruz: { x: 10, y: 12 },
+  banafsaj: { x: 10, y: 11 },
 };

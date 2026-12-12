@@ -1,4 +1,4 @@
-import { COLORS, DOORS, PASSAGES, ROOMS, ROOM_RECTS, SIZE, SUSPECTS, WEAPONS, isCorridor, type Room, type Suspect } from '../game/data';
+import { COLORS, DOORS, PASSAGES, ROOMS, ROOM_RECTS, SIZE, SUSPECTS, isCorridor, type Room, type Suspect } from '../game/data';
 import { inRoom, type Pos, type State } from '../game/engine';
 import { nameOf } from '../i18n';
 
@@ -119,19 +119,6 @@ export class Board {
     c.textBaseline = 'top';
     c.fillText(nameOf(room), (q.x + q.w / 2) * u, q.y * u + u * 0.3);
 
-    // Weapons resting here.
-    const ws = WEAPONS.filter((w) => s.weapons[w] === room);
-    c.font = `${u * 0.45}px system-ui, sans-serif`;
-    ws.forEach((w, i) => {
-      const wi = this.images[`weapon-${w}`];
-      const x = (q.x + q.w - 1.2) * u;
-      const y = (q.y + 1.3 + i * 1.1) * u;
-      if (wi?.complete && wi.naturalWidth) c.drawImage(wi, x - u * 0.5, y - u * 0.1, u, u);
-      else {
-        c.fillStyle = '#f6ecd2';
-        c.fillText(nameOf(w), x, y);
-      }
-    });
 
     if (PASSAGES[room]) {
       const corner = { maktaba: [q.w - 1, q.h - 1], sath: [0, 0], majlis: [0, q.h - 1], matbakh: [q.w - 1, 0] }[room as 'maktaba'];

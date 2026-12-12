@@ -160,3 +160,12 @@ export function gardenBed(seed: number): G {
   return g;
 }
 
+
+/** The plaza's fountain, filling the 2x2 block in the middle where everyone starts; origin at its centre. */
+export function plazaFountain(): G {
+  const g = new THREE.Group();
+  cyl(g, 1.0, 1.0, 0.12, C.stone, 0, 0, 0, 8);
+  fountain(g, 0, 0, 0.85, 8, C.blue);
+  for (let i = 0; i < 4; i++) lantern(g, Math.cos(i * Math.PI / 2 + Math.PI / 4) * 0.9, 0.12, Math.sin(i * Math.PI / 2 + Math.PI / 4) * 0.9);
+  return g;
+}

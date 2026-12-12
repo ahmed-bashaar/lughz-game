@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { COLORS, DOORS, PASSAGES, ROOMS, ROOM_RECTS, SIZE, SUSPECTS, WEAPONS, isCorridor, type Room, type Suspect, type Weapon } from '../game/data';
+import { COLORS, DOORS, PASSAGES, ROOMS, ROOM_RECTS, SIZE, SUSPECTS, isCorridor, isFountain, type Room, type Suspect } from '../game/data';
 import { inRoom, type Pos, type State } from '../game/engine';
 import { nameOf } from '../i18n';
 import type { Images } from './board';
-import { furnish, gardenBed } from './props3d';
+import { furnish, gardenBed, plazaFountain } from './props3d';
 import { walkPath } from './path';
 
 const HALF = SIZE / 2;
@@ -80,10 +80,6 @@ const suspectSpot = (room: Room, i: number) => {
   const q = ROOM_RECTS[room];
   return at(q.x + 1.1 + (i % 3) * 1.45, q.y + q.h - 1.2 - Math.floor(i / 3) * 1.6);
 };
-const weaponSpot = (room: Room, i: number) => {
-  const q = ROOM_RECTS[room];
-  return at(q.x + q.w - 0.9 - Math.floor(i / 3) * 1.0, q.y + 1.5 + (i % 3) * 1.1);
-};
 
 type Piece = { obj: THREE.Object3D; card: THREE.Object3D; key: string; path: THREE.Vector3[]; seg: number; hop: boolean };
 
@@ -154,7 +150,6 @@ export class Board3D {
 
     this.buildTable();
     for (const s of SUSPECTS) this.pieces.set(s, this.makeStandee(s));
-    for (const w of WEAPONS) this.pieces.set(w, this.makeWeapon(w));
     this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.06, 8, 32), new THREE.MeshBasicMaterial({ color: '#ffd36b' }));
     this.ring.rotation.x = Math.PI / 2;
     this.ring.position.y = 0.06;
@@ -197,12 +192,6 @@ export class Board3D {
         this.moveTo(piece, [target], false, first);
       }
       piece.key = key;
-    }
-    const held = new Map<Room, Weapon[]>();
-    for (const w of WEAPONS) {
-      const target = weaponSpot(s.weapons[w], push(held, s.weapons[w], w));
-      const piece = this.pieces.get(w)!;
-      if (!piece.obj.position.equals(target)) this.moveTo(piece, [target], false, first);
     }
     const active = s.players[s.turn];
     this.ring.visible = !!active && s.phase !== 'over';
@@ -358,6 +347,12 @@ export class Board3D {
         if (isCorridor({ x, y })) {
           g.fillStyle = (x + y) % 2 ? '#e9d9b4' : '#ddc999';
           g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30);
+        } else if (isFountain({ x, y })) {
+          if (!isFountain({ x: x - 1, y }) && !isFountain({ x, y: y - 1 })) {
+            const f = plazaFountain();
+            f.position.copy(at(x + 1, y + 1));
+            this.scene.add(f);
+          }
         } else if (!ROOMS.some((r) => inside(r, x, y))) {
           const bed = gardenBed(seed++ * 7 + x);
           bed.position.copy(at(x, y));
@@ -446,7 +441,7 @@ export class Board3D {
     }
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
-    for (const v of [...lamps, at(7, 7, 1.2), at(17, 7, 1.2), at(7, 16, 1.2), at(17, 17, 1.2)]) {
+    for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
       const l = new THREE.PointLight(0xffb35c, 5, 7, 1.3);
       l.position.copy(v);
       this.scene.add(l);
@@ -497,20 +492,6 @@ export class Board3D {
     if (tex) Object.assign(plane.material, { map: tex, color: new THREE.Color('#ffffff') });
     card.add(plane);
     obj.add(shadow, base, card);
-    this.scene.add(obj);
-    return { obj, card, key: '', path: [], seg: 0, hop: false };
-  }
-
-  private makeWeapon(w: Weapon): Piece {
-    const obj = new THREE.Group();
-    const card = new THREE.Group();
-    const tex = this.texture(`weapon-${w}`);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial(tex ? { map: tex, side: THREE.DoubleSide } : { color: '#d4a63c', side: THREE.DoubleSide }));
-    face.position.y = 0.62;
-    const stand = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.3), new THREE.MeshLambertMaterial({ color: '#d4a63c' }));
-    stand.position.y = 0.04;
-    card.add(face);
-    obj.add(stand, card);
     this.scene.add(obj);
     return { obj, card, key: '', path: [], seg: 0, hop: false };
   }

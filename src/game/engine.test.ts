@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { apply, matching, newGame, reachable, type State } from './engine';
 import { DOORS, ROOMS, ROOM_RECTS, SIZE, STARTS, SUSPECTS, isCorridor } from './data';
 
-const rooms = ROOMS.slice(0, 6) as unknown as (typeof ROOMS)[number][];
 const game = () =>
   newGame(
     [
@@ -10,7 +9,6 @@ const game = () =>
       { id: 'b', suspect: 'qurmuz' },
       { id: 'c', suspect: 'fayruz' },
     ],
-    rooms,
   );
 
 describe('setup', () => {
@@ -18,37 +16,38 @@ describe('setup', () => {
     expect(game().players.map((p) => p.suspect)).toEqual(['qurmuz', 'fayruz', 'banafsaj']);
   });
   it('rejects bad player counts and duplicates', () => {
-    expect(() => newGame([{ id: 'a', suspect: 'lulu' }], rooms)).toThrow();
-    expect(() => newGame([{ id: 'a', suspect: 'lulu' }, { id: 'b', suspect: 'lulu' }], rooms)).toThrow();
+    expect(() => newGame([{ id: 'a', suspect: 'lulu' }])).toThrow();
+    expect(() => newGame([{ id: 'a', suspect: 'lulu' }, { id: 'b', suspect: 'lulu' }])).toThrow();
   });
 });
 
 describe('movement', () => {
   it('reaches corridor cells up to the roll, not past it', () => {
-    const s = game(); // qurmuz at (8,0)
+    const s = game(); // qurmuz at (11,10)
     const r = reachable(s, 'qurmuz', 2);
-    expect(r).toContainEqual({ x: 8, y: 2 });
-    expect(r).toContainEqual({ x: 9, y: 1 });
-    expect(r).not.toContainEqual({ x: 8, y: 3 });
-    expect(r).not.toContainEqual({ x: 8, y: 0 });
+    expect(r).toContainEqual({ x: 11, y: 8 });
+    expect(r).toContainEqual({ x: 13, y: 10 });
+    expect(r).not.toContainEqual({ x: 11, y: 7 });
+    expect(r).not.toContainEqual({ x: 11, y: 10 });
   });
   it('enters a room through a door, costing one step', () => {
-    const s = game(); // diwan door at (9,3): 4 steps from (8,0) to the door, 5 to enter
+    const s = game(); // diwan door at (11,6): 4 steps from (11,10) to the door, 5 to enter
     expect(reachable(s, 'qurmuz', 4)).not.toContainEqual({ room: 'diwan' });
     expect(reachable(s, 'qurmuz', 5)).toContainEqual({ room: 'diwan' });
   });
   it('is blocked by other tokens', () => {
     const s = game();
-    s.tokens.lulu = { x: 8, y: 1 };
-    s.tokens.kahraman = { x: 9, y: 0 };
+    s.tokens.lulu = { x: 10, y: 10 };
+    s.tokens.kahraman = { x: 12, y: 10 };
+    s.tokens.zumurrud = { x: 11, y: 9 };
     expect(reachable(s, 'qurmuz', 6)).toEqual([]);
   });
   it('leaves a room through any door', () => {
     const s = game();
-    s.tokens.qurmuz = { room: 'sahn' };
+    s.tokens.qurmuz = { room: 'qaa' };
     const r = reachable(s, 'qurmuz', 1);
-    expect(r).toEqual(expect.arrayContaining([{ x: 12, y: 7 }, { x: 7, y: 11 }, { x: 17, y: 12 }, { x: 12, y: 15 }]));
-    expect(r).not.toContainEqual({ room: 'sahn' });
+    expect(r).toEqual(expect.arrayContaining([{ x: 20, y: 7 }, { x: 17, y: 11 }, { x: 20, y: 15 }]));
+    expect(r).not.toContainEqual({ room: 'qaa' });
   });
 });
 
@@ -63,7 +62,7 @@ describe('turns', () => {
     const s = game();
     expect(() => apply(s, 1, { t: 'roll', value: 3 })).toThrow('not your turn');
     const r = apply(s, 0, { t: 'roll', value: 2 });
-    expect(() => apply(r, 0, { t: 'move', to: { x: 8, y: 5 } })).toThrow('unreachable');
+    expect(() => apply(r, 0, { t: 'move', to: { x: 11, y: 6 } })).toThrow('unreachable');
     expect(() => apply(r, 0, { t: 'end' })).toThrow('must move first');
     expect(() => apply(s, 0, { t: 'roll', value: 7 })).toThrow('bad roll');
   });
@@ -71,7 +70,6 @@ describe('turns', () => {
   it('suggest pulls the suspect and weapon, then refuters go in seat order', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'banafsaj', weapon: 'samm' });
     expect(s.tokens.banafsaj).toEqual({ room: 'diwan' });
-    expect(s.weapons.samm).toBe('diwan');
     expect(s.summoned.banafsaj).toBe(true);
     expect(s.phase).toBe('refute');
     expect(s.suggestion!.refuter).toBe(1);
@@ -103,7 +101,7 @@ describe('turns', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'banafsaj', weapon: 'samm' });
     s = apply(s, 1, { t: 'refute', shown: true });
     s = apply(s, 0, { t: 'end' }); // fayruz
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 1, y: 16 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 9, y: 12 } });
     s = apply(s, 1, { t: 'end' }); // banafsaj, summoned into diwan
     s = apply(s, 2, { t: 'suggest', suspect: 'qurmuz', weapon: 'sayf' });
     expect(s.suggestion!.room).toBe('diwan');
@@ -112,9 +110,9 @@ describe('turns', () => {
   it('secret passage moves to the opposite corner room', () => {
     let s = toDiwan();
     s = apply(s, 0, { t: 'end' });
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 1, y: 16 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 9, y: 12 } });
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 1 });
-    s = apply(apply(s, 2, { t: 'move', to: { x: 1, y: 5 } }), 2, { t: 'end' });
+    s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
     s.tokens.qurmuz = { room: 'majlis' };
     s = apply(s, 0, { t: 'passage' });
     expect(s.tokens.qurmuz).toEqual({ room: 'matbakh' });
@@ -127,9 +125,9 @@ describe('accusation', () => {
     let s = apply(game(), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false });
     expect(s.players[0].out).toBe(true);
     expect(s.turn).toBe(1);
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 1, y: 16 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 9, y: 12 } });
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 1 });
-    s = apply(apply(s, 2, { t: 'move', to: { x: 1, y: 5 } }), 2, { t: 'end' });
+    s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
     expect(s.turn).toBe(1);
     s.tokens.fayruz = { room: 'bustan' };
     s.phase = 'act';

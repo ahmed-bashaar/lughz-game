@@ -1,7 +1,7 @@
 // Pass-and-play on one device: this module knows every hand and checks card claims.
 import type { Card, Suspect } from './game/data';
 import { dealLocal, type Envelope } from './game/deal';
-import { apply, matching, newGame, weaponRoomsFrom, type State } from './game/engine';
+import { apply, matching, newGame, type State } from './game/engine';
 import type { Intent, Mark, Session } from './session';
 
 const die = () => 1 + Math.floor(Math.random() * 6);
@@ -17,7 +17,7 @@ export class LocalSession implements Session {
   solution?: Envelope;
 
   constructor(suspects: Suspect[], rand: () => number = Math.random) {
-    this.state = newGame(suspects.map((s, i) => ({ id: `p${i}`, suspect: s })), weaponRoomsFrom(rand));
+    this.state = newGame(suspects.map((s, i) => ({ id: `p${i}`, suspect: s })));
     const d = dealLocal(suspects.length, rand);
     this.hands = d.hands;
     this.envelope = d.envelope;
@@ -38,8 +38,8 @@ export class LocalSession implements Session {
   notes() {
     return this.marks[this.me];
   }
-  setNote(card: Card, m: Mark) {
-    this.marks[this.me][card] = m;
+  setNote(key: string, m: Mark) {
+    this.marks[this.me][key] = m;
     this.emit();
   }
   onChange(cb: () => void) {

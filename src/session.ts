@@ -24,7 +24,8 @@ export interface Session {
   /** Cards shown privately to `me`, in order. */
   shown(): { by: number; card: Card }[];
   notes(): Record<string, Mark>;
-  setNote(card: Card, m: Mark): void;
+  /** Manual notebook marks, keyed `card@seat` (or a bare card). */
+  setNote(key: string, m: Mark): void;
   solution?: Envelope;
   send(i: Intent): Promise<void>;
   onChange(cb: () => void): void;

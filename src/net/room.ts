@@ -3,7 +3,7 @@
 // dice, accusations, audit) is a "job" that every device derives from RoomState
 // itself, so a new host simply carries on from the last signed state.
 import { ROOMS, SUSPECTS, WEAPONS, isRoom, isSuspect, isWeapon, type Card, type Room as RoomId, type Suspect, type Weapon } from '../game/data';
-import { apply, forfeit, matching, newGame, shuffle, weaponRoomsFrom, type State } from '../game/engine';
+import { apply, forfeit, matching, newGame, shuffle, type State } from '../game/engine';
 import {
   cardPoint, combine, commit, hexScalar, lock, nonce, pointCard, randInt, randScalar, scalarHex, sign, split, unlock, verify,
 } from './crypto';
@@ -143,7 +143,7 @@ export class Room {
   onChange(cb: () => void) {
     this.subs.push(cb);
   }
-  note(card: Card, mark: string) {
+  note(card: string, mark: string) {
     this.priv.notes[card] = mark;
     this.save();
     this.emit();
@@ -458,8 +458,7 @@ export class Room {
           if (rs.phase !== 'lobby' || from !== rs.host) return;
           const players = next.members.filter((m) => m.role === 'player' && m.suspect && this.alive(m.id));
           if (players.length < 2) return;
-          const rand = () => randInt(1e9) / 1e9;
-          next.game = newGame(players.map((m) => ({ id: m.id, suspect: m.suspect! })), weaponRoomsFrom(rand));
+          next.game = newGame(players.map((m) => ({ id: m.id, suspect: m.suspect! })));
           next.seats = next.game.players.map((p) => p.id);
           const pts = (cs: readonly Card[]) => cs.map(cardPoint);
           next.deck = { r1: [{ s: pts(SUSPECTS), w: pts(WEAPONS), r: pts(ROOMS) }], r2: [], u: [] };

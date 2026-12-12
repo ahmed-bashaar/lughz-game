@@ -1,7 +1,7 @@
 // Pure public rules. Holds no hidden cards: card checks (can a player refute,
 // is an accusation right) come in on the action from the local or crypto layer.
 import {
-  DOORS, PASSAGES, STARTS, SUSPECTS, WEAPONS, ROOMS, isCorridor,
+  DOORS, PASSAGES, STARTS, SUSPECTS, WEAPONS, isCorridor,
   type Card, type Room, type Suspect, type Weapon, type XY,
 } from './data';
 
@@ -29,7 +29,6 @@ export type State = {
   roll: number;
   canSuggest: boolean;
   tokens: Record<Suspect, Pos>;
-  weapons: Record<Weapon, Room>;
   summoned: Partial<Record<Suspect, boolean>>; // moved into a room by another's suggestion
   suggestion?: Suggestion & { by: number; refuter: number; shownBy?: number };
   winner?: number;
@@ -57,7 +56,7 @@ export type Action =
   | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: Room; correct: boolean }
   | { t: 'end' };
 
-export function newGame(players: { id: string; suspect: Suspect }[], weaponRooms: Room[]): State {
+export function newGame(players: { id: string; suspect: Suspect }[]): State {
   if (players.length < 2 || players.length > 6) throw new Error('2-6 players');
   if (new Set(players.map((p) => p.suspect)).size !== players.length) throw new Error('duplicate suspect');
   // Classic order: seats follow the suspect order.
@@ -70,17 +69,9 @@ export function newGame(players: { id: string; suspect: Suspect }[], weaponRooms
     roll: 0,
     canSuggest: false,
     tokens: Object.fromEntries(SUSPECTS.map((s) => [s, { ...STARTS[s] }])) as Record<Suspect, Pos>,
-    weapons: Object.fromEntries(WEAPONS.map((w, i) => [w, weaponRooms[i]])) as Record<Weapon, Room>,
     summoned: {},
     log: [],
   };
-}
-
-/** Random distinct rooms for the weapons' starting places. */
-export function weaponRoomsFrom(rand: () => number): Room[] {
-  const r = [...ROOMS];
-  shuffle(r, rand);
-  return r.slice(0, WEAPONS.length);
 }
 
 export function shuffle<T>(a: T[], rand: () => number): T[] {
@@ -229,7 +220,6 @@ export function apply(prev: State, p: number, a: Action): State {
         s.tokens[a.suspect] = { room };
         s.summoned[a.suspect] = true;
       }
-      s.weapons[a.weapon] = room;
       s.canSuggest = false;
       const sg = { suspect: a.suspect, weapon: a.weapon, room };
       log({ t: 'suggest', p, s: sg });
