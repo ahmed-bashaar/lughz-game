@@ -150,7 +150,7 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
       ctx.app.replaceChildren(gameScreen(sess, ctx.images, () => (remember(null), ctx.home()), {
         extras: () => netExtras(room, mesh, online, ctx),
         waiting: () => sess.waiting,
-        controller: () => !!room.rs?.members.some((m) => m.role === 'display' && room.online(m.id)),
+        controller: () => !!room.rs?.members.some((m) => m.role === 'display' && room.present(m.id)),
       }));
     } else ctx.app.replaceChildren(displayScreen(room, ctx, mesh, online));
   };

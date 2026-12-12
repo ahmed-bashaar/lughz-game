@@ -152,6 +152,11 @@ export class Room {
   online(id: string) {
     return this.alive(id);
   }
+  /** Online, or dropped only moments ago: a device that stutters (say, while it builds its board) has not left. */
+  present(id: string, graceMs = 15_000) {
+    const gone = this.lastSeen.get(id);
+    return this.alive(id) || (gone !== undefined && this.now() - gone < graceMs);
+  }
   /** Seats absent long enough to be removed. */
   removable(): number[] {
     const rs = this.rs;
