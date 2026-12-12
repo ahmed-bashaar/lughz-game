@@ -19,7 +19,13 @@ import { asset } from '../asset';
 const SIGNAL_URL: string =
   import.meta.env.VITE_SIGNAL_URL ||
   (import.meta.env.DEV ? `ws://${location.hostname}:8787` : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/signal`);
-const ICE: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.env.VITE_ICE) : [{ urls: 'stun:stun.l.google.com:19302' }];
+const STUN: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.env.VITE_ICE) : [{ urls: 'stun:stun.l.google.com:19302' }];
+/** STUN plus the server's TURN relay (server/web.mjs /ice), fetched fresh because its logins expire. */
+async function iceServers(): Promise<RTCIceServer[]> {
+  if (import.meta.env.DEV || import.meta.env.VITE_ICE) return STUN;
+  const turn: RTCIceServer[] = await fetch('/ice').then((r) => r.json()).catch(() => []);
+  return [...STUN, ...turn];
+}
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');
 
@@ -50,7 +56,7 @@ export async function openRoom(ctx: Ctx, g: { code?: string; online: boolean; ro
   const me = await askName(identity());
   const code = g.code ?? newCode();
   live?.close(); // two links under one id would keep knocking each other off the signalling server
-  const mesh = (live = new Mesh(me.id, g.online ? ICE : []));
+  const mesh = (live = new Mesh(me.id, g.online ? await iceServers() : []));
   const room = new Room(mesh, { id: me.id, name: me.name, role: g.role }, me, store, g.create ? { create: code } : { join: code });
   if (g.online) {
     mesh.signaler = wsSignaler(SIGNAL_URL, code, mesh, (ids) => ids.forEach((id) => void mesh.connect(id)));
