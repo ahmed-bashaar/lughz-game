@@ -376,12 +376,12 @@ export class Board3D {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.18;
+    this.scene.environmentIntensity = 0.1;
     pmrem.dispose();
     // Night indigo: the far garden melts into it.
     this.scene.background = new THREE.Color('#141033');
     this.scene.fog = new THREE.Fog('#141033', 48, 85);
-    this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x1a1430, 0.35));
+    this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x1a1430, 0.2));
     const moon = new THREE.DirectionalLight(0xc8d4ff, 2.6);
     moon.position.set(-10, 12, -9); // from behind the house and to the side, so shadows fall toward the viewer where they can be seen
     moon.castShadow = true;
