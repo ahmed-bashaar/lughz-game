@@ -391,7 +391,7 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .modal h3 { font-family: var(--display); font-size: 1.3rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; width: fit-content; margin: 0 auto .6rem;
   padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; white-space: nowrap; }
 /* Long pickers scroll; their confirm/cancel stay in reach. */
-.modal .actions { position: sticky; bottom: -1.2rem; margin: .8rem -1.2rem -1.2rem; padding: .6rem 0 .8rem; background: linear-gradient(#1a143000, #1a1430f2 30%); }
+.modal .actions { position: sticky; z-index: 2; bottom: -1.2rem; margin: .8rem -1.2rem -1.2rem; padding: .6rem 0 .8rem; background: linear-gradient(#1a143000, #1a1430f2 30%); }
 .modal h4 { font-family: var(--display); color: var(--gold); margin: .6rem 0 .3rem; }
 
 /* Phones: stack; the notebook goes below. */
