@@ -15,7 +15,7 @@ export function wsSignaler(url: string, room: string, mesh: Mesh, onPeers: (ids:
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.t === 'peers') onPeers(m.ids), (peers = m.ids.length);
-      else if (m.t === 'sig') void mesh.handleSignal(m.from, m.data);
+      else if (m.t === 'sig') mesh.handleSignal(m.from, m.data).catch((err) => (mesh.error = String(err)));
     };
     ws.onclose = (e) => !closed && e.code !== 4000 && setTimeout(open, 2000); // 4000: this id opened elsewhere (another tab)
   };

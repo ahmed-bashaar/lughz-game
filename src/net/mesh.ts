@@ -47,7 +47,8 @@ export class Mesh implements Net {
       `links: ${[...this.links.values()].map((l) => `${l.pc.connectionState}/${l.pc.iceConnectionState}`).join(', ') || 'none'}`,
       `this device: ${[...this.found.mine].join(' ') || '-'}`,
       `other device: ${[...this.found.theirs].join(' ') || '-'}`,
-    ].join('\n');
+      this.error && `error: ${this.error}`,
+    ].filter(Boolean).join('\n');
   }
   private kinds(sdp: string, into: Set<string>) {
     for (const m of sdp.matchAll(/ typ (\w+)/g)) into.add(m[1]);
@@ -67,7 +68,15 @@ export class Mesh implements Net {
     this.peerSubs.push(cb);
   }
 
+  error = '';
   async connect(id: string) {
+    try {
+      await this.dial(id);
+    } catch (e) {
+      this.error = String(e); // shown on the connecting screen
+    }
+  }
+  private async dial(id: string) {
     const cur = this.links.get(id);
     if (cur && cur.pc.connectionState !== 'failed' && cur.pc.connectionState !== 'closed') return;
     const l = this.newLink(id, true);

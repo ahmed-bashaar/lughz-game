@@ -24,7 +24,14 @@ const STUN: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.e
 async function iceServers(): Promise<RTCIceServer[]> {
   if (import.meta.env.DEV || import.meta.env.VITE_ICE) return STUN;
   const turn: RTCIceServer[] = await fetch('/ice').then((r) => r.json()).catch(() => []);
-  return [...STUN, ...turn];
+  // A malformed entry makes the browser refuse every connection, so leave out any it won't accept.
+  return [...STUN, ...turn.filter((s) => {
+    try {
+      return new RTCPeerConnection({ iceServers: [s] }).close(), true;
+    } catch (e) {
+      return console.warn('TURN entry refused', e), false;
+    }
+  })];
 }
 const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join('');

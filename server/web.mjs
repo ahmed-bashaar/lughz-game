@@ -27,7 +27,7 @@ async function file(path) {
 // ExpressTURN's free plan gives one fixed login, set on the host as TURN_URLS (comma-separated), TURN_USERNAME and TURN_CREDENTIAL.
 // shortcut: the login is handed to any visitor; move to a provider with short-lived logins if strangers start using up the quota.
 const { TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL } = process.env;
-const ICE = JSON.stringify(TURN_URLS ? [{ urls: TURN_URLS.split(',').map((u) => u.trim()), username: TURN_USERNAME, credential: TURN_CREDENTIAL }] : []);
+const ICE = JSON.stringify(TURN_URLS ? [{ urls: TURN_URLS.split(',').map((u) => u.trim()).filter(Boolean).map((u) => (/^(turns?|stun):/.test(u) ? u : `turn:${u}`)), username: TURN_USERNAME, credential: TURN_CREDENTIAL }] : []);
 
 const server = createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
