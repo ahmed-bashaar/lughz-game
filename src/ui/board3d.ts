@@ -12,6 +12,9 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { HorizontalTiltShiftShader } from 'three/examples/jsm/shaders/HorizontalTiltShiftShader.js';
+import { VerticalTiltShiftShader } from 'three/examples/jsm/shaders/VerticalTiltShiftShader.js';
 import { inRoom, type Pos, type State } from '../game/engine';
 import { nameOf } from '../i18n';
 import type { Images } from './board';
@@ -29,6 +32,64 @@ const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look
 const WALL_SIDE = 1.1;
 const WALL_IN = 0.75;
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
+const BAND = 0.26; // height of the tiled dado along the foot of the walls
+/** A strip of zellige, wrapped round a wall's foot; the pattern repeats every 0.4 along its length. */
+function tileBand(w: number, d: number, c: THREE.Vector3) {
+  const g = new THREE.BoxGeometry(w, BAND, d).translate(c.x, BAND / 2, c.z);
+  const uv = g.attributes.uv;
+  const len = Math.max(w, d) / 0.4;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len);
+  return g;
+}
+let tiles: THREE.Texture | undefined;
+/** Zellige: eight-point stars in indigo and teal on cream, between dark borders. */
+function zellige() {
+  if (tiles) return tiles;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 84;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#efe6d2';
+  g.fillRect(0, 0, 128, 84);
+  g.fillStyle = '#1f2a5c';
+  g.fillRect(0, 0, 128, 9);
+  g.fillRect(0, 75, 128, 9);
+  g.fillStyle = '#d4a63c';
+  g.fillRect(0, 9, 128, 2);
+  g.fillRect(0, 73, 128, 2);
+  const star = (x: number, y: number, r: number, fill: string) => {
+    g.fillStyle = fill;
+    for (const rot of [0, Math.PI / 4]) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(rot);
+      g.fillRect(-r, -r, 2 * r, 2 * r);
+      g.restore();
+    }
+  };
+  for (const x of [0, 64, 128]) {
+    star(x, 42, 22, '#1f2a5c');
+    star(x, 42, 15, '#2a8f8f');
+    star(x, 42, 6, '#efe6d2');
+  }
+  // Small diamonds between the stars.
+  g.fillStyle = '#b5653a';
+  g.save();
+  g.translate(32, 42);
+  g.rotate(Math.PI / 4);
+  g.fillRect(-7, -7, 14, 14);
+  g.restore();
+  g.save();
+  g.translate(96, 42);
+  g.rotate(Math.PI / 4);
+  g.fillRect(-7, -7, 14, 14);
+  g.restore();
+  tiles = new THREE.CanvasTexture(c);
+  tiles.colorSpace = THREE.SRGBColorSpace;
+  tiles.wrapS = THREE.RepeatWrapping;
+  tiles.anisotropy = 8;
+  return tiles;
+}
 let glow: THREE.Texture | undefined;
 /** A lantern-gold line, bright down the middle and fading out to both sides (v runs across it). */
 function glowLine() {
@@ -300,6 +361,7 @@ export class Board3D {
   private lastLive = 0;
   private die: { mesh: THREE.Mesh; t0: number; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
   private composer?: EffectComposer;
+  private tilt: ShaderPass[] = [];
   private overlay = new THREE.Scene();
 
   constructor(private getState: () => State, private images: Images) {
@@ -316,7 +378,9 @@ export class Board3D {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.18;
     pmrem.dispose();
-    this.scene.background = new THREE.Color('#0e0b1e');
+    // Night indigo: the far garden melts into it.
+    this.scene.background = new THREE.Color('#141033');
+    this.scene.fog = new THREE.Fog('#141033', 48, 85);
     this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x1a1430, 0.35));
     const moon = new THREE.DirectionalLight(0xc8d4ff, 2.6);
     moon.position.set(-10, 12, -9); // from behind the house and to the side, so shadows fall toward the viewer where they can be seen
@@ -336,6 +400,12 @@ export class Board3D {
       ao.blendIntensity = 0.45;
       this.composer.addPass(ao);
       this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.4, 1.0));
+      // Tilt-shift: soft at the top and bottom of the frame, so the house reads as a tabletop model.
+      this.tilt = [new ShaderPass(HorizontalTiltShiftShader), new ShaderPass(VerticalTiltShiftShader)];
+      for (const t of this.tilt) {
+        t.uniforms.r.value = 0.5;
+        this.composer.addPass(t);
+      }
       this.composer.addPass(new OutputPass());
     }
     this.scene.add(moon, this.marks);
@@ -490,6 +560,10 @@ export class Board3D {
       this.renderer.setSize(w, h, false);
       this.composer?.setPixelRatio(this.renderer.getPixelRatio());
       this.composer?.setSize(w, h);
+      if (this.tilt.length) {
+        this.tilt[0].uniforms.h.value = 2.5 / w;
+        this.tilt[1].uniforms.v.value = 2.5 / h;
+      }
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.dirty = true;
@@ -707,6 +781,7 @@ export class Board3D {
     // Dollhouse walls: tall along the back of the house, waist-high inside, a kerb at the front; open at doorways.
     const walls: THREE.BufferGeometry[] = [];
     const caps: THREE.BufferGeometry[] = [];
+    const bands: THREE.BufferGeometry[] = [];
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const outside = !roomAt(a) && !isCorridor(a) && !isFountain(a) ? 'a' : !roomAt(b) && !isCorridor(b) && !isFountain(b) ? 'b' : '';
@@ -714,6 +789,7 @@ export class Board3D {
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
       walls.push(new THREE.BoxGeometry(w, hgt, d).translate(c.x, hgt / 2, c.z));
+      if (hgt >= 0.5) bands.push(tileBand(w + 0.012, d + 0.012, c));
       caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
     }
     // A stone sill across every doorway.
@@ -727,6 +803,7 @@ export class Board3D {
     this.scene.add(
       new THREE.Mesh(mergeGeometries(walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6)),
       new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 })),
+      new THREE.Mesh(mergeGeometries(bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 })),
     );
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.

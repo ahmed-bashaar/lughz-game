@@ -150,7 +150,6 @@ const i = () => (lang === 'ar' ? 0 : 1);
 export const t = (k: Key) => T[k][i()];
 export const nameOf = (c: Card) => NAMES[c][i()];
 /** Both forms, current language first: "بنفسج · Banafsaj". */
-export const fullName = (c: Card) => (lang === 'ar' ? `${NAMES[c][0]} · ${NAMES[c][1]}` : `${NAMES[c][1]} · ${NAMES[c][0]}`);
 
 /** `who` is the line's subject: Arabic lines take the feminine form (the third entry) for women. */
 export const fmt = (k: Key, v: Record<string, string | number>, who?: Suspect) =>

@@ -1,6 +1,6 @@
 import { COLORS, PASSAGES, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
 import { inRoom, matching, reachable, type Event, type State, type Suggestion } from '../game/engine';
-import { fmt, fullName, nameOf, t } from '../i18n';
+import { fmt, nameOf, t } from '../i18n';
 import type { Mark, Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
@@ -109,7 +109,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('div', { class: 'curtain', style: { '--c': COLORS[mine.suspect] } },
             portraitEl(images, mine.suspect, 'big'),
             h('p', {}, t('passTo')),
-            h('h2', {}, fullName(mine.suspect)),
+            h('h2', {}, nameOf(mine.suspect)),
             h('button', { class: 'primary', onclick: () => close() }, t('ready'))),
         false,
       );
@@ -125,7 +125,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     board.draw();
 
     seats.replaceChildren(...s.players.map((p, i) =>
-      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect) },
+      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
         portraitEl(images, p.suspect),
         h('span', {}, nameOf(p.suspect)))));
 
@@ -137,10 +137,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
 
     const [title, hint] =
       s.phase === 'over'
-        ? [s.winner !== undefined ? `${t('winner')}: ${fullName(s.players[s.winner].suspect)}` : t('noWinner'), '']
+        ? [s.winner !== undefined ? `${t('winner')}: ${nameOf(s.players[s.winner].suspect)}` : t('noWinner'), '']
         : myTurn
           ? [t('yourTurn'), waiting ? t('waiting') : { start: t('rollHint'), move: t('pickMove'), act: t('actHint'), post: t('postHint') }[s.phase as 'start'] ?? '']
-          : [`${t('turnOf')} ${fullName(s.players[s.turn].suspect)}`, waiting ? t('waiting') : ''];
+          : [`${t('turnOf')} ${nameOf(s.players[s.turn].suspect)}`, waiting ? t('waiting') : ''];
     banner.replaceChildren(h('strong', {}, title), hint && h('small', {}, hint));
     banner.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
 
@@ -194,7 +194,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       const last = shown[shown.length - 1];
       await modal<void>((close) =>
         h('div', { class: 'reveal', style: { '--c': COLORS[s.players[last.by].suspect] } },
-          h('p', {}, `${fullName(s.players[last.by].suspect)} ${t('shownYou')}`),
+          h('p', {}, `${nameOf(s.players[last.by].suspect)} ${t('shownYou')}`),
           h('div', { class: 'cards' }, cardEl(last.card, images, undefined, 'flip')),
           h('button', { class: 'primary', onclick: () => close() }, t('ok'))));
     }
@@ -213,7 +213,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       return h('i', { class: `thumb ${kind}`, style: { '--c': COLORS[c as Suspect] ?? 'var(--gold)', ...(img?.naturalWidth ? { '--img': `url("${img.src}")` } : {}) } });
     };
     const head = h('tr', {}, h('th', {}), s.players.map((p, i) =>
-      h('th', { style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect), class: i === sess.me ? 'me' : '' }, thumb(p.suspect))));
+      h('th', { style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect), class: i === sess.me ? 'me' : '' }, thumb(p.suspect))));
     const rows = (title: string, cards: readonly Card[]) => [
       h('tr', { class: 'cat' }, h('th', { colspan: String(s.players.length + 1) }, h('span', {}, title))),
       ...cards.map((c) => {

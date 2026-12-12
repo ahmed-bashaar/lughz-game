@@ -1,7 +1,7 @@
 import './style.css';
 import './fonts';
 import { COLORS, SUSPECTS, type Suspect } from './game/data';
-import { fullName, getLang, setLang, t } from './i18n';
+import { getLang, nameOf, setLang, t } from './i18n';
 import { LocalSession } from './local';
 import { cardEl, gameScreen } from './ui/game';
 import { h } from './ui/dom';
@@ -50,7 +50,7 @@ function localSetup() {
         h('div', { class: 'cards pick' },
           SUSPECTS.map((s) =>
             cardEl(s, images, () => (picked.has(s) ? picked.delete(s) : picked.add(s), draw()), picked.has(s) ? 'sel' : ''))),
-        h('ul', { class: 'roster' }, [...picked].map((s) => h('li', { style: { color: COLORS[s] } }, fullName(s)))),
+        h('ul', { class: 'roster' }, [...picked].map((s) => h('li', { style: { color: COLORS[s] } }, nameOf(s)))),
         h('div', { class: 'actions' },
           h('button', { class: 'primary', disabled: picked.size < 2 || undefined, onclick: () => play(new LocalSession([...picked])) }, t('start')),
           h('button', { onclick: home }, t('cancel')))),

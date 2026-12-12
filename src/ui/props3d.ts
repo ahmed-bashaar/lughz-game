@@ -312,5 +312,91 @@ export function grounds(half: number): G {
     if (i % 3) glb(g, 'pomegranate', x, z, { h: 1.6 + rnd(), w: 2.4 }, (s) => ball(s, 0.6, C.green, x, -0.12, z, 0.9), 0, -0.12);
     else palm(g, x, z, -0.12, 2.6 + rnd());
   }
+
+  // A gravel walk round the house, and four walks out through the hedge gaps to gates in an outer garden wall.
+  const R = half + 6.5;
+  const walk = (w: number, d: number, x: number, z: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.03, d), flagstone());
+    m.position.set(x, -0.005, z);
+    m.receiveShadow = true;
+    g.add(m);
+  };
+  const ring = half + 0.85;
+  for (const s of [-1, 1]) {
+    walk(2 * ring + 1, 1, 0, s * ring);
+    walk(1, 2 * ring + 1, s * ring, 0);
+    walk(1.6, R - ring, 0, (s * (R + ring)) / 2);
+    walk(R - ring, 1.6, (s * (R + ring)) / 2, 0);
+  }
+  const plasterWall = surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 2, 0.4, 0.6, '#e9dcc4');
+  const gilt = new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.7, roughness: 0.35 });
+  const GATE = 1.4; // half the gate's width
+  for (const s of [-1, 1])
+    for (const e of [-1, 1]) {
+      const len = R - GATE;
+      const mid = e * (GATE + len / 2);
+      for (const [w, d, x, z] of [[len, 0.35, mid, s * R], [0.35, len, s * R, mid]]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 1.3, d), plasterWall);
+        wall.position.set(x, 0.65, z);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.08, d + 0.06), gilt);
+        cap.position.set(x, 1.34, z);
+        g.add(wall, cap);
+      }
+      // Gate pillars topped with lanterns, and a cypress standing guard on each side.
+      for (const [x, z] of [[e * GATE, s * R], [s * R, e * GATE]]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.7, 0.55), plasterWall);
+        pillar.position.set(x, 0.85, z);
+        g.add(pillar);
+        lantern(g, x, 1.7, z);
+        const [cx, cz] = x === e * GATE ? [e * (GATE + 0.9), s * (R - 1)] : [s * (R - 1), e * (GATE + 0.9)];
+        const cypress = new THREE.Mesh(new THREE.CylinderGeometry(0, 0.42, 2.8, 10), hedge);
+        cypress.position.set(cx, 1.4, cz);
+        g.add(cypress);
+      }
+    }
+  // Beds of flowers along the outer walks: pomegranate red, jasmine white, violet.
+  const blooms: [number, number][] = [];
+  for (const s of [-1, 1])
+    for (const e of [-1, 1])
+      for (let t = half + 2.6; t < R - 1.6; t += 0.55) {
+        blooms.push([e * 1.25, s * t], [s * t, e * 1.25]);
+      }
+  const petals = ['#c8323a', '#f4efe4', '#8a5bb8', '#e0a030'];
+  const flower = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshStandardMaterial({ roughness: 0.7 }), blooms.length * 4);
+  const leaf = new THREE.InstancedMesh(new THREE.SphereGeometry(0.16, 6, 4), new THREE.MeshStandardMaterial({ color: '#2e5a2a', roughness: 0.9 }), blooms.length);
+  const m4 = new THREE.Matrix4();
+  blooms.forEach(([x, z], i) => {
+    leaf.setMatrixAt(i, m4.makeScale(1, 0.6, 1).setPosition(x, 0.06, z));
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.7 + i;
+      flower.setMatrixAt(i * 4 + k, m4.makeTranslation(x + Math.cos(a) * 0.12, 0.16 + (k % 2) * 0.04, z + Math.sin(a) * 0.12));
+      flower.setColorAt(i * 4 + k, new THREE.Color(petals[(i + k) % petals.length]));
+    }
+  });
+  g.add(leaf, flower);
+  // Fireflies drifting over the garden.
+  const N = 70;
+  const home = Array.from({ length: N }, () => {
+    const a = rnd() * Math.PI * 2;
+    const d = half + 1.5 + rnd() * 6;
+    return [Math.cos(a) * d, 0.4 + rnd() * 1.4, Math.sin(a) * d, rnd() * 10];
+  });
+  const fpos = new Float32Array(N * 3);
+  const flies = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(fpos, 3)),
+    new THREE.PointsMaterial({ color: '#e9ff9c', size: 0.11, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
+  );
+  flies.frustumCulled = false;
+  flies.userData.animate = (t: number) => {
+    home.forEach(([x, y, z, p], i) => {
+      fpos[i * 3] = x + Math.sin(t * 0.3 + p) * 0.8;
+      fpos[i * 3 + 1] = y + Math.sin(t * 0.7 + p * 2) * 0.25;
+      fpos[i * 3 + 2] = z + Math.cos(t * 0.25 + p) * 0.8;
+    });
+    flies.geometry.attributes.position.needsUpdate = true;
+    (flies.material as THREE.PointsMaterial).opacity = 0.6 + 0.3 * Math.sin(t * 2.1);
+  };
+  flies.userData.animate(0);
+  g.add(flies);
   return g;
 }

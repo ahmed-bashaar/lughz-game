@@ -1,6 +1,6 @@
 import { COLORS, SUSPECTS, type Suspect } from '../game/data';
 import { identity, saveIdentity, store, type Identity } from '../identity';
-import { fullName, getLang, nameOf, t } from '../i18n';
+import { getLang, nameOf, t } from '../i18n';
 import { auditRoom } from '../net/audit';
 import { Mesh } from '../net/mesh';
 import { Room, type Role } from '../net/room';
@@ -173,7 +173,7 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
               h('span', { class: 'dot' }),
               m.suspect && portraitEl(ctx.images, m.suspect, 'sm'),
               h('b', {}, m.name),
-              m.suspect && h('span', {}, ` · ${fullName(m.suspect)}`),
+              m.suspect && h('span', {}, ` · ${nameOf(m.suspect)}`),
               m.role === 'display' && h('small', {}, ` · ${t('display')}`),
               m.id === rs.host && h('small', {}, ` · ${t('host')}`)))),
         mine?.role === 'player' &&
@@ -257,7 +257,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
           : `${t('turnOf')} ${nameOf(lead.suspect)}`),
         g.phase === 'move' && g.roll ? h('div', { class: 'die', 'aria-label': String(g.roll) }, pips(g.roll)) : null),
       h('div', { class: 'seats' },
-        g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: fullName(p.suspect) },
+        g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
           portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect))))),
       g.suggestion && g.phase !== 'over'
         ? h('div', { class: 'cards now' }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
