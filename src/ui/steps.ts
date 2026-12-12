@@ -3,13 +3,13 @@ import { PASSAGES, type Card } from '../game/data';
 import { inRoom, matching, type State, type Suggestion } from '../game/engine';
 
 export type StepAction = 'roll' | 'passage' | 'suggest' | 'end';
-/** One primary action per step; `solve` is the accusation, kept apart from the rest. */
-export type Step = { primary?: StepAction; secondary: StepAction[]; solve: boolean; autoEnd: boolean; pickSquare: boolean };
+/** One primary action per step; `solve` is the accusation, kept apart and offered only at the end of a turn. */
+export type Step = { primary?: StepAction; secondary: StepAction[]; solve: boolean; pickSquare: boolean };
 
 export function turnStep(s: State, me: number): Step | null {
   if (s.turn !== me || s.phase === 'refute' || s.phase === 'over' || s.players[me].out) return null;
   const pos = s.tokens[s.players[me].suspect];
-  const step: Step = { secondary: [], solve: true, autoEnd: false, pickSquare: false };
+  const step: Step = { secondary: [], solve: false, pickSquare: false };
   switch (s.phase) {
     case 'start':
       step.primary = 'roll';
@@ -17,13 +17,14 @@ export function turnStep(s: State, me: number): Step | null {
       if (inRoom(pos) && s.summoned[s.players[me].suspect]) step.secondary.push('suggest');
       break;
     case 'move':
-      return { ...step, solve: false, pickSquare: true };
+      return { ...step, pickSquare: true };
     case 'act':
-      // Nothing to decide outside a room you may suggest in: the turn ends by itself.
+      step.solve = true;
       if (inRoom(pos) && s.canSuggest) (step.primary = 'suggest'), step.secondary.push('end');
-      else step.autoEnd = true;
+      else step.primary = 'end';
       break;
     case 'post':
+      step.solve = true;
       step.primary = 'end';
       break;
   }

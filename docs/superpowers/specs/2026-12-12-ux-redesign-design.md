@@ -15,7 +15,7 @@ The game should read clearly to people who aren't gamers, one step at a time.
 - **Phone:** one screen that never scrolls as a page. Only the notebook scrolls, inside its own tab.
 - **Accusation:** impossible to trigger by mistake, and visually unlike Suggest.
 - **Turn flow:** one primary action per step, always in the same place.
-- **No meaningless taps:** the game does what has only one possible answer.
+- **No meaningless taps:** the game does what has only one possible answer (answering a suggestion).
 - **Staged moments:** every public event plays as a timed beat. Prompts wait for the beat, and screens slide or fade between steps.
 - **TV panel:** fixed regions that never scroll.
 - **3D board:** smooth piece and camera motion at a steady frame rate.
@@ -52,11 +52,10 @@ Same grid as today: hud, stage and dock, plus a drawer with the notebook. The dr
 | start | Roll | Trapdoor (if available), Suggest here (if summoned) |
 | move | — (die shown, "Pick a square") | — |
 | act, room you may suggest in | Suggest | End turn |
-| act, anywhere else | auto end turn after a short beat | — |
+| act, anywhere else | End turn | — |
 | post | End turn | — |
 
-- **"Solve the case…"** is never in that row. It's a quiet, separate button at the bottom of the Turn tab, shown on your turn in start, act and post.
-- **Auto end:** the "anywhere else" auto end is my call. Its only cost is that an accusation must then wait for your next turn's start, which the "Solve the case" button allows.
+"Solve the case…" is never in that row: it is a quiet, separate button at the bottom of the Turn tab, offered only at the end of a turn (act and post), as the user asked. There is no automatic end of turn, so the accusation is always a choice at the end.
 
 ### Suggest and accuse pickers
 - **Both are steppers:** one category per screen, then a summary. Circled notebook cards stay ringed.
