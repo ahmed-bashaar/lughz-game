@@ -560,10 +560,6 @@ export class Board3D {
       this.renderer.setSize(w, h, false);
       this.composer?.setPixelRatio(this.renderer.getPixelRatio());
       this.composer?.setSize(w, h);
-      if (this.tilt.length) {
-        this.tilt[0].uniforms.h.value = 2.5 / w;
-        this.tilt[1].uniforms.v.value = 2.5 / h;
-      }
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.dirty = true;
@@ -590,6 +586,13 @@ export class Board3D {
       moving = true;
     }
     this.controls.update(dt);
+    if (this.tilt.length) {
+      // Depth of field follows the zoom: none on the full board, full strength up close.
+      const k = 1 - THREE.MathUtils.smoothstep(this.camera.position.distanceTo(this.controls.target), 12, 40);
+      this.tilt[0].uniforms.h.value = (2.5 * k) / w;
+      this.tilt[1].uniforms.v.value = (2.5 * k) / h;
+      for (const t of this.tilt) t.enabled = k > 0.02;
+    }
 
     for (const p of this.pieces.values()) {
       if (!p.path.length) continue;
