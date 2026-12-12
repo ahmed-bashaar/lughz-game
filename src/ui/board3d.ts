@@ -35,6 +35,12 @@ const ROOM_H: Partial<Record<Room, number>> = { diwan: 2.1, majlis: 2.1, qaa: 2.
 const roomH = (r: Room) => ROOM_H[r] ?? WALL_BACK;
 /** A wall stands as tall as the taller roofed room it bounds. */
 const wallH = (a: XY, b: XY) => Math.max(...[roomAt(a), roomAt(b)].map((r) => (r && !OPEN_AIR.includes(r) ? roomH(r) : 0))) || WALL_BACK;
+/** The roofed rooms just south of a room, between it and the camera: opened with it so its floor is not hidden behind their roofs. */
+const fronts = new Map<Room, Set<Room>>();
+const inFront = (room: Room) => {
+  if (!fronts.has(room)) fronts.set(room, new Set(ROOM_CELLS[room].map((c) => roomAt({ x: c.x, y: c.y + 1 })!).filter((r) => r && r !== room && !OPEN_AIR.includes(r))));
+  return fronts.get(room)!;
+};
 /** Gateways in from the grounds, at the west and east walks: the line x of the vertical edge, its row, and which way is in. */
 const GATES = [{ x: 0, y: 12, inward: 1 }, { x: SIZE, y: 12, inward: -1 }];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
@@ -639,6 +645,7 @@ export class Board3D {
   private fadeShells(dt: number) {
     const open = new Set(this.reveal);
     for (const p of this.pieces.values()) if (p.tunnel && p.path.length) p.tunnel.forEach((r) => open.add(r));
+    for (const r of [...open]) inFront(r).forEach((f) => open.add(f));
     let busy = false;
     for (const [room, sh] of this.shells) {
       const want = open.has(room) ? 0 : 1;
