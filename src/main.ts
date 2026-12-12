@@ -13,7 +13,7 @@ import { asset } from './asset';
 
 const app = document.getElementById('app')!;
 const images = loadImages(() => {});
-warmBoard();
+if (!/[?&]room=/.test(location.search)) warmBoard(); // a phone joining by link may only be a TV's controller: the board fetches its own files if it is shown
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
 const ctx = { app, images, home };
 
