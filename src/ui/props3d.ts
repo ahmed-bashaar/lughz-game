@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Room } from '../game/data';
+import { SIZE, isGarden, type Room } from '../game/data';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { model, surface } from './models3d';
 
@@ -126,32 +126,21 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
   const g = new THREE.Group();
   const lights: THREE.Vector3[] = [];
   switch (room) {
-    case 'maktaba': // 8x6
-      for (const x of [0.6, 1.7, 5.3, 6.4]) glb(g, 'bookcase', x, 0.3, { h: 1.6, w: 1.0 }, (s) => shelf(s, 1.0, x, 0.3));
-      rug(g, 2.6, 1.46, 'rug-wine', 3.5, 2.4, C.deepRed);
-      glb(g, 'lectern', 3.5, 1.5, { h: 0.95 }, (s) => {
-        box(s, 0.45, 0.75, 0.35, C.wood, 3.5, 0, 1.5); box(s, 0.6, 0.06, 0.45, C.darkWood, 3.5, 0.75, 1.5).rotation.x = -0.4;
-        box(s, 0.42, 0.04, 0.3, C.cream, 3.5, 0.79, 1.5).rotation.x = -0.4;
-      });
-      for (const z of [1.8, 2.9, 4.0]) {
-        glb(g, 'bookcase', 0.3, z, { h: 1.6, w: 1.0 }, (s) => shelf(s, 1.0, 0.3, z), E);
-        glb(g, 'bookcase', w - 0.3, z, { h: 1.6, w: 1.0 }, (s) => shelf(s, 1.0, w - 0.3, z), -E);
-      }
-      pouf(g, 2.0, h - 0.6); pouf(g, w - 2.0, h - 0.6);
-      lights.push(lantern(g, 0.4, 0, 1.0));
+    case 'maktaba': // 6x4; the diwan takes its north-east corner
+      for (const x of [0.6, 1.7, 2.8, 3.9]) glb(g, 'bookcase', x, 0.3, { h: 1.6, w: 1.0 }, (s) => shelf(s, 1.0, x, 0.3));
+      for (const z of [1.5, 2.6]) glb(g, 'bookcase', 0.3, z, { h: 1.6, w: 1.0 }, (s) => shelf(s, 1.0, 0.3, z), E);
+      glb(g, 'lectern', w - 0.6, 1.5, { h: 0.95 }, (s) => box(s, 0.45, 0.75, 0.35, C.wood, w - 0.6, 0, 1.5), -E);
+      rug(g, 2.6, 1.46, 'rug-wine', 3.0, 2.2, C.deepRed);
+      pouf(g, w - 1.6, h - 0.5);
+      lights.push(lantern(g, 0.4, 0, h - 0.4));
       break;
-    case 'majlis': // 8x6
-      rug(g, 3.2, 3.2, 'rug-majlis', 2.5, 3.2);
-      seats(g, w - 0.6, w / 2, 0.45);
-      seats(g, 2.6, 0.45, 2.3, E);
-      glb(g, 'traytable', 2.3, 2.8, { w: 1.2 }, (s) => {
-        cyl(s, 0.12, 0.16, 0.3, C.darkWood, 2.3, 0, 2.8, 10); cyl(s, 0.55, 0.55, 0.05, C.brass, 2.3, 0.3, 2.8, 24);
-        cyl(s, 0.07, 0.1, 0.22, C.brass, 2.1, 0.35, 2.7, 10); cyl(s, 0.06, 0.06, 0.08, C.cream, 2.5, 0.35, 2.9, 8);
-      });
-      for (const z of [1.3, 2.4, 3.5]) pouf(g, w - 0.5, z);
-      urn(g, w - 0.4, h - 0.45, 0.8); urn(g, 0.45, h - 0.45, 0.7, 1);
-      glb(g, 'traytable', w - 1.6, h - 0.8, { w: 0.9 }, () => {});
-      lights.push(lantern(g, 2.5, 1.5, 2.2));
+    case 'majlis': // 6x4; the diwan takes its north-west corner
+      seats(g, 3.6, 3.5, 0.45);
+      seats(g, 2.4, w - 0.45, 2.0, -E);
+      rug(g, 2.4, 2.4, 'rug-majlis', 2.8, 2.1);
+      glb(g, 'traytable', 2.8, 2.1, { w: 1.0 }, (s) => cyl(s, 0.5, 0.5, 0.05, C.brass, 2.8, 0.3, 2.1, 24));
+      urn(g, 0.45, 1.45, 0.8);
+      lights.push(lantern(g, 2.5, 1.5, 1.4));
       break;
     case 'diwan': // 10x6
       for (const x of [0.35, w - 0.35]) column(g, x, 0.35);
@@ -177,31 +166,27 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       for (const [x, z] of [[1.6, 0.5], [7.4, 0.5], [w - 0.5, h - 0.5]]) plant(g, x, z);
       lights.push(new THREE.Vector3(w / 2, 1.6, 3.6));
       break;
-    case 'qaa': // 9x6
-      rug(g, 7.4, 0.93, 'rug-runner', 4.0, 1.3);
-      for (let i = 0; i < 8; i++) {
-        const x = 0.8 + i * 0.9;
+    case 'qaa': // 7x6; the north end is columns 2-6 only
+      rug(g, 4.8, 0.6, 'rug-runner', 4.5, 1.3);
+      for (let i = 0; i < 5; i++) {
+        const x = 2.6 + i * 0.95;
         glb(g, 'feasttray', x, 1.3, { w: 0.75 }, (s) => {
           cyl(s, 0.28, 0.28, 0.04, C.brass, x, 0.03, 1.3, 20);
           ball(s, 0.11, [C.clay, C.sand, C.green][i % 3], x, 0.06, 1.3, 0.6);
         }, i * 1.7, 0.03);
       }
-      seats(g, 7.4, 4.0, 0.45, 0, 0.92);
-      for (const z of [2.5, 3.6]) { pouf(g, 0.45, z); pouf(g, w - 0.45, z); }
-      urn(g, 0.45, h - 0.45, 0.8); urn(g, w - 0.45, h - 0.45, 0.8, 1.5);
+      seats(g, 4.8, 4.5, 0.45, 0, 0.95);
+      for (const z of [2.5, 3.6]) { pouf(g, 0.45, z); pouf(g, 6.5, z); }
+      urn(g, 1.45, h - 0.45, 0.8); urn(g, w - 0.45, h - 0.45, 0.8, 1.5);
       lights.push(lantern(g, 2.2, 1.5, 1.6));
       break;
-    case 'matbakh': // 9x10
-      glb(g, 'oven', 0.9, 0.9, { h: 1.6, w: 1.5 }, (s) => { ball(s, 0.8, C.clay, 0.9, 0, 0.9, 0.85); ball(s, 0.28, '#ff7a2a', 1.4, 0.05, 1.35, 0.7, true); }, Math.PI / 4);
-      glb(g, 'kitchentable', 3.0, 1.5, { w: 1.7 }, (s) => {
-        box(s, 1.6, 0.08, 0.7, C.wood, 3.0, 0.62, 1.5); for (const [x, z] of [[2.3, 1.25], [3.7, 1.25], [2.3, 1.75], [3.7, 1.75]]) box(s, 0.08, 0.62, 0.08, C.darkWood, x, 0, z);
-        cyl(s, 0.2, 0.17, 0.26, C.copper, 2.6, 0.7, 1.45, 14); cyl(s, 0.15, 0.15, 0.15, C.copper, 3.2, 0.7, 1.6, 14); jar(s, 3.6, 1.4, 0.55, C.clay, 0.7);
-      });
+    case 'matbakh': // 7x8, narrowing to the south
+      glb(g, 'oven', 0.9, 3.0, { h: 1.6, w: 1.5 }, (s) => { ball(s, 0.8, C.clay, 0.9, 0, 3.0, 0.85); ball(s, 0.28, '#ff7a2a', 1.4, 0.05, 3.45, 0.7, true); }, Math.PI / 4);
+      glb(g, 'kitchentable', 3.0, 1.4, { w: 1.7 }, (s) => box(s, 1.6, 0.08, 0.7, C.wood, 3.0, 0.62, 1.4));
       glb(g, 'spiceshelf', 4.8, 0.2, { h: 1.05 }, (s) => box(s, 1.6, 0.08, 0.35, C.darkWood, 4.8, 1.0, 0.2), 0, 0.3);
-      glb(g, 'kitchentable', 6.6, h - 1.4, { w: 1.7 }, () => {});
-      for (const z of [3.5, 4.3, 5.1]) urn(g, 0.4, z, 0.7, z);
-      sack(g, 0.6, h - 0.5); sack(g, 1.3, h - 0.45, 1); chest(g, w - 0.6, 4.0, -E);
-      lights.push(new THREE.Vector3(1.4, 0.6, 1.4));
+      for (const z of [5.0, 5.8, 6.6]) urn(g, 0.4, z, 0.7, z);
+      sack(g, 1.6, h - 0.5); sack(g, 2.4, h - 0.45, 1); chest(g, 5.4, 4.5, -E);
+      lights.push(new THREE.Vector3(1.4, 0.6, 3.4));
       break;
     case 'makhzan': // 12x6
       // The top row is open only in the middle, so the stores sit one row down.
@@ -211,13 +196,12 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       urn(g, 4.5, 0.45, 0.95); urn(g, 7.5, 0.45, 1.1, 1.2); urn(g, w - 1.6, 1.3, 0.9, 2.4); urn(g, 3.5, h - 0.45, 1.0); urn(g, 8.5, h - 0.45, 0.9, 2);
       lights.push(lantern(g, 0.4, 0, 1.4));
       break;
-    case 'sath': // 8x7
-      seats(g, 4.4, w / 2, 0.45);
-      rug(g, 2.6, 1.46, 'rug-indigo', w / 2, 2.0, C.indigo);
-      glb(g, 'traytable', w / 2, 2.0, { w: 0.9 }, (s) => cyl(s, 0.4, 0.4, 0.05, C.brass, w / 2, 0.2, 2.0, 20));
-      for (const x of [w / 2 - 1.7, w / 2 + 1.7]) pouf(g, x, 2.3);
-      tree(g, 0.5, h - 0.5, 1.2); tree(g, w - 0.5, h - 0.5, 1.2); urn(g, 0.45, 3.0, 0.7); urn(g, w - 0.45, 3.0, 0.7, 2);
-      lights.push(lantern(g, 0.4, 0, 0.4), lantern(g, w - 0.4, 0, 0.4));
+    case 'sath': // 6x5, narrowing to the south
+      seats(g, 2.4, 2.6, 0.45);
+      rug(g, 2.2, 1.24, 'rug-indigo', 3.6, 2.6, C.indigo);
+      glb(g, 'traytable', 3.6, 2.6, { w: 0.9 }, (s) => cyl(s, 0.4, 0.4, 0.05, C.brass, 3.6, 0.2, 2.6, 20));
+      tree(g, 3.5, h - 0.5, 1.2); urn(g, w - 0.45, 2.2, 0.7, 2);
+      lights.push(lantern(g, w - 0.4, 0, 0.4), lantern(g, w - 0.4, 0, h - 0.4));
       break;
   }
   return { group: g, lights };
@@ -236,8 +220,16 @@ export function grounds(half: number): G {
   const g = new THREE.Group();
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), surface(new THREE.MeshStandardMaterial({ color: '#1b2a19', roughness: 1 }), 'bustan', 30, 30, 1, '#6f8a6c'));
   lawn.rotation.x = -Math.PI / 2;
-  lawn.position.y = -0.12;
+  lawn.position.y = -0.02;
   g.add(lawn);
+  // The bays where the house steps in get planted: a pomegranate or a palm in every third cell.
+  for (let y = 0; y < SIZE; y++)
+    for (let x = 0; x < SIZE; x++)
+      if (isGarden({ x, y }) && (x + y) % 3 === 0) {
+        const [px, pz] = [x + 0.5 - half, y + 0.5 - half];
+        if ((x * 7 + y) % 4) tree(g, px, pz, 1.3);
+        else palm(g, px, pz, 0, 2.3);
+      }
   const r = half + 1.8;
   const hedge = surface(new THREE.MeshStandardMaterial({ color: '#21401f', roughness: 0.95 }), 'hedge', 6, 1, 1.5, '#9cb098');
   // Hedges on all four sides, broken by a gap in the middle of each like garden walks.

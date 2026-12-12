@@ -89,7 +89,9 @@ const neighbours = ({ x, y }: XY): XY[] => [
   { x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 },
 ];
 
-/** Positions reachable in up to `steps` steps. Entering a room ends movement; occupied cells block. */
+/** Positions reachable in up to `steps` steps. A room is one big tile: each move to the next tile costs 1, whether that is a
+ * corridor square, a room's door square from inside it, the room from its door square, or a neighbouring room through a doorway.
+ * Entering a room ends movement; occupied cells block. */
 export function reachable(s: State, who: Suspect, steps: number): Pos[] {
   const from = s.tokens[who];
   const out: Pos[] = [];
@@ -110,7 +112,7 @@ export function reachable(s: State, who: Suspect, steps: number): Pos[] {
         frontier.push(d.cell);
       }
     }
-    steps -= 1; // stepping out of the room
+    steps -= 1; // the door square is the first tile out
     if (steps < 0) return [];
   } else {
     seen.add(key(from));

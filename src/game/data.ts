@@ -25,36 +25,36 @@ export const COLORS: Record<Suspect, string> = {
   banafsaj: '#7b3fa0',
 };
 
-// Board: a 24x24 dollhouse. Rooms of any shape sit wall to wall; a small hall runs through the middle,
-// where everyone starts around the fountain. Letters are rooms, '.' is hall, F the fountain.
+// Board: a dollhouse on a 24x24 grid. Rooms of any shape sit wall to wall; a small hall runs through the middle,
+// where everyone starts around the fountain. Letters are rooms, '.' is hall, F the fountain, ' ' garden outside the house.
 export const SIZE = 24;
 export type XY = { x: number; y: number };
 
 const MAP = [
-  'KKKKKKKDDDDDDDDDDMMMMMMM',
-  'KKKKKKKDDDDDDDDDDMMMMMMM',
-  'KKKKKKKDDDDDDDDDDMMMMMMM',
-  'KKKKKKKKDDDDDDDDMMMMMMMM',
-  'KKKKKKKKDDDDDDDDMMMMMMMM',
-  'KKKKKKKK..DDDD..MMMMMMMM',
-  'BBBBBBB..........QQQQQQQ',
-  'BBBBBBB..........QQQQQQQ',
-  'BBBBBBBBB......QQQQQQQQQ',
-  'BBBBBBBBB......QQQQQQQQQ',
-  'BBBBBBBB........QQQQQQQQ',
-  'BBBBBBBB...FF...QQQQQQQQ',
+  '       DDDDDDDDDD       ',
+  '       DDDDDDDDDD       ',
+  '  KKKKKDDDDDDDDDDMMMMM  ',
+  '  KKKKKKDDDDDDDDMMMMMM  ',
+  '  KKKKKKDDDDDDDDMMMMMM  ',
+  '  KKKKKK..DDDD..MMMMMM  ',
+  'BBBBBBB..........QQQQQ  ',
+  'BBBBBBB..........QQQQQ  ',
+  'BBBBBBBBB......QQQQQQQ  ',
+  'BBBBBBBBB......QQQQQQQ  ',
+  'BBBBBBBB........QQQQQQ  ',
+  'BBBBBBBB...FF...QQQQQQ  ',
   'BBBBBBBB...FF...SSSSSSSS',
   'BBBBBBBB........SSSSSSSS',
-  'TTTTTTTTT......SSSSSSSSS',
-  'TTTTTTTTT......SSSSSSSSS',
-  'TTTTTTT..........SSSSSSS',
-  'TTTTTTT..........RRRRRRR',
-  'TTTTTTTT..ZZZZ..RRRRRRRR',
-  'TTTTTTZZZZZZZZZZZZRRRRRR',
-  'TTTTTTZZZZZZZZZZZZRRRRRR',
-  'TTTTTTZZZZZZZZZZZZRRRRRR',
-  'TTTTTTZZZZZZZZZZZZRRRRRR',
-  'TTTTTTZZZZZZZZZZZZRRRRRR',
+  '  TTTTTTT......SSSSSSSSS',
+  '  TTTTTTT......SSSSSSSSS',
+  '  TTTTT..........SSSSSSS',
+  '  TTTTT..........RRRRR  ',
+  '  TTTTTT..ZZZZ..RRRRRR  ',
+  '  TTTTZZZZZZZZZZZZRRRR  ',
+  '  TTTTZZZZZZZZZZZZRRRR  ',
+  '  TTTTZZZZZZZZZZZZRRRR  ',
+  '      ZZZZZZZZZZZZ      ',
+  '      ZZZZZZZZZZZZ      ',
 ];
 const LETTER: Record<Room, string> = {
   maktaba: 'K', majlis: 'M', diwan: 'D', bustan: 'B', sahn: 'S', qaa: 'Q', matbakh: 'T', makhzan: 'Z', sath: 'R',
@@ -63,6 +63,7 @@ const BY_LETTER = Object.fromEntries(ROOMS.map((r) => [LETTER[r], r])) as Record
 
 export const isCorridor = ({ x, y }: XY) => MAP[y]?.[x] === '.';
 export const isFountain = ({ x, y }: XY) => MAP[y]?.[x] === 'F';
+export const isGarden = ({ x, y }: XY) => MAP[y]?.[x] === ' ';
 export const roomAt = ({ x, y }: XY): Room | undefined => BY_LETTER[MAP[y]?.[x] ?? ''];
 /** What fills a cell: a room letter, '.', 'F', or '' off the board. */
 export const areaAt = ({ x, y }: XY) => MAP[y]?.[x] ?? '';
@@ -140,8 +141,8 @@ export const DOORS: { room: Room; cell: XY }[] = [
 // Doors between neighbouring rooms: `ca` in room a, `cb` in room b, side by side. One step through.
 export const ROOM_LINKS: { a: Room; b: Room; ca: XY; cb: XY }[] = [
   { a: 'maktaba', b: 'bustan', ca: { x: 3, y: 5 }, cb: { x: 3, y: 6 } },
-  { a: 'maktaba', b: 'diwan', ca: { x: 6, y: 1 }, cb: { x: 7, y: 1 } },
-  { a: 'diwan', b: 'majlis', ca: { x: 16, y: 1 }, cb: { x: 17, y: 1 } },
+  { a: 'maktaba', b: 'diwan', ca: { x: 6, y: 2 }, cb: { x: 7, y: 2 } },
+  { a: 'diwan', b: 'majlis', ca: { x: 16, y: 2 }, cb: { x: 17, y: 2 } },
   { a: 'majlis', b: 'qaa', ca: { x: 20, y: 5 }, cb: { x: 20, y: 6 } },
   { a: 'bustan', b: 'matbakh', ca: { x: 3, y: 13 }, cb: { x: 3, y: 14 } },
   { a: 'qaa', b: 'sahn', ca: { x: 20, y: 11 }, cb: { x: 20, y: 12 } },

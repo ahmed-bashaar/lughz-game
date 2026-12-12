@@ -35,6 +35,12 @@ describe('movement', () => {
     expect(reachable(s, 'qurmuz', 4)).not.toContainEqual({ room: 'diwan' });
     expect(reachable(s, 'qurmuz', 5)).toContainEqual({ room: 'diwan' });
   });
+  it('treats a room as one tile: its door square is one step out', () => {
+    const s = game();
+    s.tokens.qurmuz = { room: 'qaa' }; // doors at (16,7) and (15,10)
+    expect(reachable(s, 'qurmuz', 1)).not.toContainEqual({ x: 15, y: 7 });
+    expect(reachable(s, 'qurmuz', 2)).toEqual(expect.arrayContaining([{ x: 15, y: 7 }, { x: 14, y: 10 }]));
+  });
   it('is blocked by other tokens', () => {
     const s = game();
     s.tokens.lulu = { x: 10, y: 10 };

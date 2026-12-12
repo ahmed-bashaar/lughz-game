@@ -450,19 +450,13 @@ export class Board3D {
       }
     const floorTex = new THREE.CanvasTexture(c);
     floorTex.colorSpace = THREE.SRGBColorSpace;
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }));
-    floor.rotation.x = -Math.PI / 2;
+    // Only under the walkway and fountain: the garden shows through wherever the house steps in.
+    const hall: XY[] = [];
+    for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (isCorridor({ x, y }) || isFountain({ x, y })) hall.push({ x, y });
+    const floor = new THREE.Mesh(cellsGeometry(hall, { x: 0, y: 0, w: SIZE, h: SIZE }), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }));
     this.scene.add(floor);
 
     this.scene.add(grounds(HALF));
-
-    // Wooden frame around the table.
-    const frame = surface(new THREE.MeshStandardMaterial({ roughness: 0.4 }), 'maktaba', 6, 0.5);
-    for (const [w, d, x, z] of [[SIZE + 1, 0.5, 0, -HALF - 0.25], [SIZE + 1, 0.5, 0, HALF + 0.25], [0.5, SIZE, -HALF - 0.25, 0], [0.5, SIZE, HALF + 0.25, 0]]) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.5, d), frame);
-      b.position.set(x, 0.1, z);
-      this.scene.add(b);
-    }
 
     const lamps: THREE.Vector3[] = [];
     for (const room of ROOMS) {
