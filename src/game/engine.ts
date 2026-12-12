@@ -1,0 +1,277 @@
+// Pure public rules. Holds no hidden cards: card checks (can a player refute,
+// is an accusation right) come in on the action from the local or crypto layer.
+import {
+  DOORS, PASSAGES, STARTS, SUSPECTS, WEAPONS, ROOMS, isCorridor,
+  type Card, type Room, type Suspect, type Weapon, type XY,
+} from './data';
+
+export type Pos = { room: Room } | XY;
+export const inRoom = (p: Pos): p is { room: Room } => 'room' in p;
+const samePos = (a: Pos, b: Pos) =>
+  inRoom(a) ? inRoom(b) && a.room === b.room : !inRoom(b) && a.x === b.x && a.y === b.y;
+
+export type Player = { id: string; suspect: Suspect; out: boolean };
+export type Suggestion = { suspect: Suspect; weapon: Weapon; room: Room };
+
+export type Phase =
+  | 'start' // may roll, take a passage, suggest if summoned, accuse
+  | 'move' // rolled: must move
+  | 'act' // moved: may suggest (if entered a room), accuse, end
+  | 'refute' // waiting on refuters
+  | 'post' // suggestion resolved: may accuse or end
+  | 'over';
+
+export type State = {
+  seq: number;
+  players: Player[];
+  turn: number; // index into players
+  phase: Phase;
+  roll: number;
+  canSuggest: boolean;
+  tokens: Record<Suspect, Pos>;
+  weapons: Record<Weapon, Room>;
+  summoned: Partial<Record<Suspect, boolean>>; // moved into a room by another's suggestion
+  suggestion?: Suggestion & { by: number; refuter: number; shownBy?: number };
+  winner?: number;
+  log: Event[];
+};
+
+export type Event =
+  | { t: 'roll'; p: number; value: number }
+  | { t: 'move'; p: number; to: Pos }
+  | { t: 'passage'; p: number; to: Room }
+  | { t: 'suggest'; p: number; s: Suggestion }
+  | { t: 'pass'; p: number }
+  | { t: 'show'; p: number; to: number }
+  | { t: 'noRefute'; p: number }
+  | { t: 'accuse'; p: number; s: Suggestion; correct: boolean }
+  | { t: 'end'; p: number }
+  | { t: 'over'; winner?: number };
+
+export type Action =
+  | { t: 'roll'; value: number }
+  | { t: 'passage' }
+  | { t: 'move'; to: Pos }
+  | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
+  | { t: 'refute'; shown: boolean }
+  | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: Room; correct: boolean }
+  | { t: 'end' };
+
+export function newGame(players: { id: string; suspect: Suspect }[], weaponRooms: Room[]): State {
+  if (players.length < 2 || players.length > 6) throw new Error('2-6 players');
+  if (new Set(players.map((p) => p.suspect)).size !== players.length) throw new Error('duplicate suspect');
+  // Classic order: seats follow the suspect order.
+  const seated = [...players].sort((a, b) => SUSPECTS.indexOf(a.suspect) - SUSPECTS.indexOf(b.suspect));
+  return {
+    seq: 0,
+    players: seated.map((p) => ({ ...p, out: false })),
+    turn: 0,
+    phase: 'start',
+    roll: 0,
+    canSuggest: false,
+    tokens: Object.fromEntries(SUSPECTS.map((s) => [s, { ...STARTS[s] }])) as Record<Suspect, Pos>,
+    weapons: Object.fromEntries(WEAPONS.map((w, i) => [w, weaponRooms[i]])) as Record<Weapon, Room>,
+    summoned: {},
+    log: [],
+  };
+}
+
+/** Random distinct rooms for the weapons' starting places. */
+export function weaponRoomsFrom(rand: () => number): Room[] {
+  const r = [...ROOMS];
+  shuffle(r, rand);
+  return r.slice(0, WEAPONS.length);
+}
+
+export function shuffle<T>(a: T[], rand: () => number): T[] {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const blocked = (s: State, c: XY, self: Suspect) =>
+  SUSPECTS.some((o) => o !== self && samePos(s.tokens[o], c));
+
+const neighbours = ({ x, y }: XY): XY[] => [
+  { x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 },
+];
+
+/** Positions reachable in up to `steps` steps. Entering a room ends movement; occupied cells block. */
+export function reachable(s: State, who: Suspect, steps: number): Pos[] {
+  const from = s.tokens[who];
+  const out: Pos[] = [];
+  const seen = new Set<string>();
+  const key = (c: XY) => `${c.x},${c.y}`;
+  let frontier: XY[] = [];
+  const rooms = new Set<Room>();
+  const enter = (c: XY, left: number) => {
+    for (const d of DOORS) {
+      if (left > 0 && d.cell.x === c.x && d.cell.y === c.y && !(inRoom(from) && from.room === d.room)) rooms.add(d.room);
+    }
+  };
+  if (inRoom(from)) {
+    for (const d of DOORS) {
+      if (d.room === from.room && !blocked(s, d.cell, who) && !seen.has(key(d.cell))) {
+        seen.add(key(d.cell));
+        frontier.push(d.cell);
+      }
+    }
+    steps -= 1; // stepping out of the room
+    if (steps < 0) return [];
+  } else {
+    seen.add(key(from));
+    frontier.push(from);
+  }
+  // `frontier` cells have been reached with `steps` left.
+  for (const c of frontier) if (!samePos(c, from)) out.push(c);
+  for (const c of frontier) enter(c, steps);
+  while (steps > 0 && frontier.length) {
+    steps -= 1;
+    const next: XY[] = [];
+    for (const c of frontier) {
+      for (const n of neighbours(c)) {
+        if (!isCorridor(n) || seen.has(key(n)) || blocked(s, n, who)) continue;
+        seen.add(key(n));
+        next.push(n);
+        out.push(n);
+      }
+    }
+    for (const c of next) enter(c, steps);
+    frontier = next;
+  }
+  for (const r of rooms) out.push({ room: r });
+  return out;
+}
+
+const fail = (m: string): never => {
+  throw new Error(m);
+};
+
+function nextSeat(s: State, from: number): number {
+  for (let i = 1; i <= s.players.length; i++) {
+    const n = (from + i) % s.players.length;
+    if (!s.players[n].out) return n;
+  }
+  return from;
+}
+
+/** Apply an action by seat `p`. Returns a new state; throws on an illegal action. */
+export function apply(prev: State, p: number, a: Action): State {
+  const s: State = structuredClone(prev);
+  s.seq += 1;
+  if (s.phase === 'over') fail('game over');
+  const me = s.players[p] ?? fail('no such player');
+  const log = (e: Event) => s.log.push(e);
+
+  if (s.phase === 'refute') {
+    const sg = s.suggestion!;
+    if (a.t !== 'refute' || p !== sg.refuter) fail('waiting for refute');
+    if (a.t !== 'refute') return s;
+    if (a.shown) {
+      sg.shownBy = p;
+      log({ t: 'show', p, to: sg.by });
+      s.phase = 'post';
+      return s;
+    }
+    log({ t: 'pass', p });
+    const n = (p + 1) % s.players.length;
+    if (n === sg.by) {
+      log({ t: 'noRefute', p: sg.by });
+      s.phase = 'post';
+    } else sg.refuter = n;
+    return s;
+  }
+
+  if (p !== s.turn) fail('not your turn');
+  const pos = s.tokens[me.suspect];
+
+  switch (a.t) {
+    case 'roll': {
+      if (s.phase !== 'start') fail('cannot roll now');
+      if (!Number.isInteger(a.value) || a.value < 1 || a.value > 6) fail('bad roll');
+      s.roll = a.value;
+      s.phase = 'move';
+      delete s.summoned[me.suspect];
+      log({ t: 'roll', p, value: a.value });
+      if (reachable(s, me.suspect, a.value).length === 0) s.phase = 'act';
+      return s;
+    }
+    case 'passage': {
+      if (s.phase !== 'start' || !inRoom(pos) || !PASSAGES[pos.room]) fail('no passage');
+      const to = PASSAGES[(pos as { room: Room }).room]!;
+      s.tokens[me.suspect] = { room: to };
+      delete s.summoned[me.suspect];
+      s.phase = 'act';
+      s.canSuggest = true;
+      log({ t: 'passage', p, to });
+      return s;
+    }
+    case 'move': {
+      if (s.phase !== 'move') fail('cannot move now');
+      if (!reachable(s, me.suspect, s.roll).some((r) => samePos(r, a.to))) fail('unreachable');
+      s.tokens[me.suspect] = a.to;
+      s.phase = 'act';
+      s.canSuggest = inRoom(a.to);
+      log({ t: 'move', p, to: a.to });
+      return s;
+    }
+    case 'suggest': {
+      const ok =
+        inRoom(pos) &&
+        ((s.phase === 'act' && s.canSuggest) || (s.phase === 'start' && s.summoned[me.suspect]));
+      if (!ok) fail('cannot suggest now');
+      if (!SUSPECTS.includes(a.suspect) || !WEAPONS.includes(a.weapon)) fail('bad suggestion');
+      const room = (pos as { room: Room }).room;
+      delete s.summoned[me.suspect];
+      if (a.suspect !== me.suspect && !samePos(s.tokens[a.suspect], pos)) {
+        s.tokens[a.suspect] = { room };
+        s.summoned[a.suspect] = true;
+      }
+      s.weapons[a.weapon] = room;
+      s.canSuggest = false;
+      const sg = { suspect: a.suspect, weapon: a.weapon, room };
+      log({ t: 'suggest', p, s: sg });
+      s.suggestion = { ...sg, by: p, refuter: (p + 1) % s.players.length };
+      s.phase = 'refute';
+      return s;
+    }
+    case 'accuse': {
+      const sg = { suspect: a.suspect, weapon: a.weapon, room: a.room };
+      log({ t: 'accuse', p, s: sg, correct: a.correct });
+      if (a.correct) {
+        s.winner = p;
+        s.phase = 'over';
+        log({ t: 'over', winner: p });
+        return s;
+      }
+      me.out = true;
+      if (s.players.every((x) => x.out)) {
+        s.phase = 'over';
+        log({ t: 'over' });
+        return s;
+      }
+      return endTurn(s, p);
+    }
+    case 'end': {
+      if (s.phase === 'start' || (s.phase === 'move' && reachable(s, me.suspect, s.roll).length)) fail('must move first');
+      return endTurn(s, p);
+    }
+  }
+  return fail('unknown action');
+}
+
+function endTurn(s: State, p: number): State {
+  s.log.push({ t: 'end', p });
+  s.turn = nextSeat(s, p);
+  s.phase = 'start';
+  s.roll = 0;
+  s.canSuggest = false;
+  delete s.suggestion;
+  return s;
+}
+
+/** Cards in `hand` that match a suggestion. */
+export const matching = (hand: readonly Card[], sg: Suggestion): Card[] =>
+  hand.filter((c) => c === sg.suspect || c === sg.weapon || c === sg.room);
