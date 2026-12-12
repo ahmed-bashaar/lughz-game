@@ -93,8 +93,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const mine = s.players[me];
     const myTurn = s.turn === me && s.phase !== 'refute';
 
-    // Shared device: hide everything private until the right person holds it.
+    // Shared device: hide everything private until the right person holds it, after public scenes have played.
     if (sess.shared && curtainFor !== me && s.phase !== 'over') {
+      stageScenes();
+      await scenesDone();
       board.highlights = [];
       board.draw();
       dock.replaceChildren();
@@ -199,6 +201,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
 
   /** Stage public moments over the board: suggestions, refutations and accusations. */
   const scenes: HTMLElement[] = [];
+  let idle: (() => void)[] = [];
+  const scenesDone = () => (stage.querySelector('.scene') ? new Promise<void>((r) => idle.push(r)) : Promise.resolve());
   function stageScenes() {
     const s = sess.state;
     for (const e of s.log.slice(sceneFrom)) {
@@ -218,7 +222,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   }
   function playScene() {
     const el = scenes.shift();
-    if (!el) return;
+    if (!el) return void (idle.forEach((r) => r()), (idle = []));
     el.append(h('small', { class: 'skip' }, t('tapToSkip')));
     const done = () => (el.remove(), playScene());
     el.addEventListener('click', done, { once: true });

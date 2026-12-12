@@ -22,15 +22,16 @@ body { margin: 0; min-height: 100dvh; }
 button {
   font: inherit;
   color: var(--ink);
-  background: #34295a;
-  border: 1px solid #4c3d7d;
+  background: linear-gradient(#3a2d66, #241b47);
+  border: 1px solid #a8802f;
+  box-shadow: inset 0 1px 0 #ffffff1f, 0 2px 4px #0007;
   border-radius: 10px;
   padding: 0.55em 1em;
   cursor: pointer;
 }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
 button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
-button.primary { background: var(--gold); color: #1c1530; border-color: var(--gold-hi); font-weight: 700; }
+button.primary { background: linear-gradient(#f3d99a, #c9a24a); color: #1c1530; border-color: var(--gold-hi); font-weight: 700; }
 button.danger { background: #5a1f2a; border-color: var(--danger); }
 h1, h2, h3, h4 { margin: 0.4em 0; }
 
@@ -47,13 +48,16 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
   border-style: solid; border-width: calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s));
   border-image: url(/art/ui-menu-frame.webp) 400 212 117 176 / calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s)) stretch;
   padding: .4rem .3rem 1rem; }
-@media (max-width: 480px) { .home { padding-inline: .5rem; } .menu { --s: .28; } .menu button { font-size: .95rem; } }
+@media (max-width: 480px) { .home { padding-inline: .5rem; } .menu { --s: .28; } :is(.menu, .play .actions) button { font-size: .95rem; } }
 .menu h3 { font-family: var(--display); color: var(--gold); margin: .5rem 0 0; font-size: 1rem; text-shadow: 0 1px 3px #000, 0 0 10px #000c; }
-/* Painted plaques: enamel field in a brass rim; the rosette ends never stretch. */
-.menu button { font-size: 1.05rem; padding: .25em .4em; color: #f3e6c4; background: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
+/* Painted plaques: enamel field in a brass rim; the rosette ends never stretch. Gold for the one next step,
+   oxblood for the accusation, indigo for everything else. */
+.menu button, .setup .actions button, .play .actions button, .modal button:not(.card), .finale button {
+  font-size: 1.05rem; padding: .25em .6em; min-width: 8.5rem; color: #f3e6c4; background: none; box-shadow: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
   border-style: solid; border-width: 10px 26px; border-image: url(/art/ui-btn.webp) 30 80 fill / 10px 26px stretch; }
-.menu button.primary { color: #2a1a08; text-shadow: 0 1px 0 #fff6; border-image-source: url(/art/ui-btn-primary.webp); }
-.menu button:hover { filter: brightness(1.12); }
+:is(.menu, .setup .actions, .play .actions, .modal, .finale) button.primary:not(.card) { color: #2a1a08; text-shadow: 0 1px 0 #fff6; border-image-source: url(/art/ui-btn-primary.webp); }
+:is(.play .actions, .modal) button.danger { border-image-source: url(/art/ui-btn-danger.webp); }
+:is(.menu, .setup .actions, .play .actions, .modal, .finale) button:not(.card):hover:not(:disabled) { filter: brightness(1.12); }
 .lang { position: absolute; inset-inline-end: 1rem; top: 1rem; }
 .audio-toggles { display: inline-flex; gap: .3rem; }
 .audio-toggles .icon { min-width: 2.4rem; padding: .3rem .5rem; line-height: 1; }
@@ -148,7 +152,6 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 input { font: inherit; padding: 0.6em; border-radius: 10px; border: 1px solid #4c3d7d; background: #120d22; color: var(--ink); width: 100%; margin: 0.5rem 0; }
 .code-input { font-size: 2rem; text-align: center; letter-spacing: 0.3em; text-transform: uppercase; max-width: 280px; }
 .muted { color: var(--muted); }
-.menu h3 { color: var(--muted); font-size: 0.95rem; margin: 0.8rem 0 0; }
 .lobby { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.5rem; max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem; }
 @media (max-width: 860px) { .lobby { grid-template-columns: 1fr; } }
 .lobby-main { display: flex; flex-direction: column; gap: 0.8rem; }
@@ -200,19 +203,23 @@ button.big { font-size: 1.2rem; padding: 0.9em; }
 /* Seats: portrait medallions; the player whose turn it is steps forward. */
 .portrait { display: inline-grid; place-items: center; width: 48px; aspect-ratio: 1; border-radius: 50%; overflow: hidden; flex: none;
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 75%, #140f24) 75%);
-  box-shadow: 0 0 0 2px var(--c), 0 0 0 4px #0008; }
+  box-shadow: 0 0 0 2px var(--c), 0 0 0 3px #f3d99a, 0 0 0 5px #8a6224, 0 3px 8px #000a; }
 /* Cut-outs are normalised: faces share one scale (eyes to mouth = 15% of the image height) and the nose sits at 50% x 43%. The medallion shows 8-78%, centred on the nose. */
 .portrait img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.4286); transform-origin: 50% 26.7%; }
 .portrait.big { width: 112px; box-shadow: 0 0 0 3px var(--c), 0 0 0 6px #0009, 0 0 40px color-mix(in srgb, var(--c) 50%, transparent); }
 .seats { display: flex; gap: .5rem; }
-.seat { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .72rem; color: var(--muted); transition: transform .25s ease; }
+.seat { display: flex; flex-direction: column; align-items: center; gap: 0; font-size: .72rem; color: var(--muted); transition: transform .25s ease; }
+.seat span { position: relative; margin-top: -6px; padding: 0 .5em; border-radius: 4px; background: #120d22e6; border: 1px solid #8a6224; line-height: 1.5; }
 .seat.on { transform: translateY(2px) scale(1.18); color: var(--ink); }
-.seat.on .portrait { box-shadow: 0 0 0 2px var(--c), 0 0 0 4px var(--gold-hi), 0 0 18px var(--gold); }
-.seat.me span { text-decoration: underline 2px var(--c); text-underline-offset: 3px; }
+.seat.on .portrait { box-shadow: 0 0 0 2px var(--c), 0 0 0 3px #fff2c4, 0 0 0 5px #c9a24a, 0 0 18px var(--gold); }
+.seat.on span { border-color: var(--c); }
+.seat.me span { color: var(--ink); font-weight: 700; }
 .seat.out { filter: grayscale(1); opacity: .45; }
-.banner { margin-inline-start: auto; text-align: end; border-inline-end: 4px solid var(--c, var(--gold)); padding-inline-end: .7rem; }
-.banner strong { display: block; font-family: var(--display); font-size: clamp(1.2rem, 2.4vw, 1.8rem); color: var(--gold-hi); line-height: 1.2; font-weight: 700; }
-.banner small { color: var(--muted); }
+/* Turn banner: the title on a brass plate, the hint under it. */
+.banner { margin-inline-start: auto; display: flex; flex-direction: column; align-items: center; gap: .15rem; }
+.banner strong { font-family: var(--display); font-size: clamp(1.05rem, 2vw, 1.45rem); color: #3b2408; text-shadow: 0 1px 0 #fff7; line-height: 1.25; font-weight: 700;
+  white-space: nowrap; padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 6px #000a); }
+.banner small { color: var(--muted); font-size: .8rem; }
 
 /* Dock: actions on one side, the hand fanned on the other. */
 .play .actions { margin: 0; align-items: center; flex-wrap: wrap; max-width: 360px; }
@@ -284,7 +291,7 @@ button.big { font-size: 1.2rem; padding: 0.9em; }
 .notebook tr.solved th { font-weight: 700; color: var(--ink-red); }
 .notebook .seal { width: 26px; height: auto; margin-inline-start: auto; filter: drop-shadow(0 1px 1px #0006); animation: stamp .45s cubic-bezier(.2, 1.6, .4, 1) both; }
 .notebook td { text-align: center; padding: 1px; }
-.notebook .cell { display: inline-grid; place-items: center; width: 100%; min-width: 24px; height: 24px; padding: 0; border-radius: 5px; background: #fff3; border: 1px solid #8a6f2e55;
+.notebook .cell { box-shadow: none; display: inline-grid; place-items: center; width: 100%; min-width: 24px; height: 24px; padding: 0; border-radius: 5px; background: #fff3; border: 1px solid #8a6f2e55;
   color: var(--ink-dark); font-family: var(--display); font-size: 1rem; font-weight: 700; line-height: 1; box-shadow: inset 0 1px 2px #5a3d1a33; }
 .notebook button.cell:hover { background: #fff8; border-color: var(--c); }
 .notebook .cell:disabled { opacity: 1; cursor: default; }
@@ -316,13 +323,17 @@ button.big { font-size: 1.2rem; padding: 0.9em; }
 .curtain h2, .reveal p { font-family: var(--display); }
 .curtain .portrait { margin: .5rem auto; }
 .modal { background: linear-gradient(#251c42ee, #1a1430f5), url(/art/ui-lattice.webp) 0 0 / 256px; border-color: #8a6f2e; box-shadow: 0 30px 80px #000c; }
-.modal h3 { font-family: var(--display); font-size: 1.5rem; }
+.modal h3 { font-family: var(--display); font-size: 1.3rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; width: fit-content; margin: 0 auto .6rem;
+  padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; white-space: nowrap; }
+/* Long pickers scroll; their confirm/cancel stay in reach. */
+.modal .actions { position: sticky; bottom: -1.2rem; margin: .8rem -1.2rem -1.2rem; padding: .6rem 0 .8rem; background: linear-gradient(#1a143000, #1a1430f2 30%); }
+.modal h4 { font-family: var(--display); color: var(--gold); margin: .6rem 0 .3rem; }
 
 /* Phones: stack; the notebook goes below. */
 @media (max-width: 860px) {
   .play { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; grid-template-areas: 'hud' 'stage' 'dock' 'drawer'; height: auto; min-height: 100dvh; overflow: visible; overflow-x: clip; }
   .play .stage { height: min(100vw, 64dvh); }
-  .play .hud { flex-wrap: wrap; justify-content: center; }
+  .play .hud { flex-wrap: wrap; justify-content: center; padding-top: .9rem; }
   .play .banner { margin: 0; text-align: center; border: 0; padding: 0; width: 100%; }
   .play .dock { flex-direction: column; align-items: center; gap: .6rem; min-height: 0; }
   .hand .card { width: min(70px, calc((100vw - 1rem) / var(--n) + 8px)); margin-inline: -4px; font-size: .68rem; }
