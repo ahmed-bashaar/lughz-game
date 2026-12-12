@@ -927,12 +927,28 @@ export class Board3D {
     const parts = () => ({ walls: [] as THREE.BufferGeometry[], caps: [] as THREE.BufferGeometry[], bands: [] as THREE.BufferGeometry[], arches: [] as THREE.BufferGeometry[], trims: [] as THREE.BufferGeometry[], windows: [] as THREE.BufferGeometry[] });
     const solid = parts();
     const facing = parts();
+    // Where two open-air spaces meet (garden, courtyard or rooftop against the hall or the grounds), a railing instead of a wall.
+    const openAir = (p: XY) => !roomAt(p) || OPEN_AIR.includes(roomAt(p)!);
+    const railStone: THREE.BufferGeometry[] = [];
+    const railIron: THREE.BufferGeometry[] = [];
+    const along = (vertical: boolean, len: number, h: number, thick: number, c: THREE.Vector3, y: number, off = 0) =>
+      new THREE.BoxGeometry(vertical ? thick : len, h, vertical ? len : thick).translate(c.x + (vertical ? 0 : off), y + h / 2, c.z + (vertical ? off : 0));
+    const fence = (vertical: boolean, c: THREE.Vector3) => {
+      railStone.push(along(vertical, 1.04, 0.16, 0.18, c, 0));
+      for (let i = 0; i < 6; i++) railIron.push(along(vertical, 0.03, 0.6, 0.03, c, 0.16, -0.42 + i * 0.168));
+      solid.caps.push(along(vertical, 1.04, 0.04, 0.06, c, 0.76));
+      for (const off of [-0.5, 0.5]) railStone.push(along(vertical, 0.1, 0.84, 0.1, c, 0, off));
+    };
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const back = !vertical && b.y <= 2 && !roomAt(a) && !isCorridor(a) && !isFountain(a); // the house's north wall, behind everything
       const set = vertical || back ? solid : facing;
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
+      if (openAir(a) && openAir(b)) {
+        fence(vertical, c);
+        continue;
+      }
       set.walls.push(new THREE.BoxGeometry(w, WALL_BACK, d).translate(c.x, WALL_BACK / 2, c.z));
       set.bands.push(tileBand(w + 0.012, d + 0.012, c));
       set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
@@ -944,7 +960,7 @@ export class Board3D {
         set.windows.push(win.translate(c.x + (vertical ? out * 0.073 : 0), 0.95, c.z + (vertical ? 0 : out * 0.073)));
       }
     }
-    // A stone sill across every doorway, and the wall carrying on over it.
+    // A railStone sill across every doorway, and the wall carrying on over it.
     const sills: THREE.BufferGeometry[] = [];
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++)
@@ -954,6 +970,14 @@ export class Board3D {
             sills.push(vertical ? new THREE.BoxGeometry(0.22, 0.035, 0.92).translate(...at(q.x, y + 0.5, 0.018).toArray()) : new THREE.BoxGeometry(0.92, 0.035, 0.22).translate(...at(x + 0.5, q.y, 0.018).toArray()));
             const set = vertical ? solid : facing;
             const c = vertical ? at(q.x, y + 0.5) : at(x + 0.5, q.y);
+            if (openAir({ x, y }) && openAir(q)) {
+              // A gateway in the railing: railStone piers with gilt caps.
+              for (const off of [-0.5, 0.5]) {
+                railStone.push(along(vertical, 0.18, 0.95, 0.18, c, 0, off));
+                solid.caps.push(along(vertical, 0.24, 0.05, 0.24, c, 0.95, off));
+              }
+              continue;
+            }
             const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
             const place = (geo: THREE.BufferGeometry) => geo.clone().rotateY(vertical ? Math.PI / 2 : 0).translate(c.x, 0, c.z);
             set.arches.push(place(doorArch().wall));
@@ -961,6 +985,12 @@ export class Board3D {
             set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
           }
     this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
+    if (railStone.length) {
+      const piers = new THREE.Mesh(mergeGeometries(railStone)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.8 }), 'plaster', 0.5, 0.5, 0.8, '#e2d6bf'));
+      const rails = new THREE.Mesh(mergeGeometries(railIron)!, new THREE.MeshStandardMaterial({ color: '#2b2622', metalness: 0.6, roughness: 0.45 }));
+      piers.castShadow = rails.castShadow = true;
+      this.scene.add(piers, rails);
+    }
     for (const [set, opacity] of [[solid, 1], [facing, FACING_OPACITY]] as const) {
       const see = opacity < 1 ? { transparent: true, opacity, depthWrite: false } : {};
       const meshes = [
