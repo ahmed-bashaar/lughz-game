@@ -34,8 +34,6 @@ const GATES = [{ x: 0, y: 12, inward: 1 }, { x: SIZE, y: 12, inward: -1 }];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
-/** Walls facing the camera. shortcut: solid for now; lower it to see into the rooms once the house is settled. */
-const FACING_OPACITY = 1;
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
 /** A strip of zellige, wrapped round a wall's foot; the pattern repeats every 0.4 along its length. */
@@ -460,6 +458,9 @@ export class Board3D {
   private follow: { piece: Piece; dist: number } | null = null;
   private seenModels = 0;
   private flames: { l: THREE.PointLight; s: number }[] = [];
+  /** Each roofed room's roof, parapet and camera-facing walls; faded out for the camera (never for the light) when the room must be seen. */
+  private shells = new Map<Room, { group: THREE.Group; k: number }>();
+  private reveal = new Set<Room>();
   private animated: ((t: number) => void)[] = [];
   private lastLive = 0;
   private die: { mesh: THREE.Mesh; t0: number; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
@@ -490,6 +491,7 @@ export class Board3D {
     moon.castShadow = true;
     Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 50 });
     moon.shadow.camera.updateProjectionMatrix(); // bounds only take effect after this
+    moon.shadow.camera.layers.enable(1); // shells faded out for the camera still shade
     moon.shadow.mapSize.set(2048, 2048);
     moon.shadow.bias = -0.0004;
     moon.shadow.normalBias = 0.02;
@@ -581,6 +583,7 @@ export class Board3D {
       }
       piece.key = key;
     }
+    this.reveal = new Set([...SUSPECTS.map((w) => s.tokens[w]), ...this.highlights].flatMap((p) => (inRoom(p) ? [p.room] : [])));
     const roll = fresh.findLast((e): e is Extract<typeof e, { t: 'roll' }> => e.t === 'roll');
     if (roll && !first) this.throwDie(this.pieces.get(s.players[roll.p].suspect)!.obj.position, roll.value);
     const active = s.players[s.turn];
@@ -620,6 +623,33 @@ export class Board3D {
     if (span > 16) return this.flyTo(OVERVIEW_AT, 0, 1.0);
     const c = box.getCenter(new THREE.Vector2());
     this.flyTo(at(c.x, c.y), Math.min(28, 10 + span * 1.1), 1.0);
+  }
+
+  /** Fades each shell toward hidden when its room must be seen (someone inside, a choice there, a tunnel trip through it). True while any is moving. */
+  private fadeShells(dt: number) {
+    const open = new Set(this.reveal);
+    for (const p of this.pieces.values()) if (p.tunnel && p.path.length) p.tunnel.forEach((r) => open.add(r));
+    let busy = false;
+    for (const [room, sh] of this.shells) {
+      const want = open.has(room) ? 0 : 1;
+      if (sh.k === want) continue;
+      busy = true;
+      sh.k = want > sh.k ? Math.min(want, sh.k + dt * 3) : Math.max(want, sh.k - dt * 3);
+      sh.group.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        // Off the camera's layer once gone, but still on the shadow camera's.
+        m.layers.set(sh.k > 0 ? 0 : 1);
+        for (const mat of [m.material].flat() as THREE.Material[]) {
+          const see = sh.k < 1;
+          if (mat.transparent !== see) mat.needsUpdate = true;
+          mat.transparent = see;
+          mat.depthWrite = !see;
+          mat.opacity = sh.k;
+        }
+      });
+    }
+    return busy;
   }
 
   private flyTo(target: THREE.Vector3, dist: number, dur: number) {
@@ -668,6 +698,7 @@ export class Board3D {
       this.dirty = true;
     }
     let moving = false;
+    if (this.fadeShells(dt)) moving = true;
     if (this.fly) {
       const f = this.fly;
       f.k = Math.min(f.k + dt / f.dur, 1);
@@ -859,7 +890,6 @@ export class Board3D {
     this.scene.add(grounds(HALF));
 
     const lamps: THREE.Vector3[] = [];
-    const roofTrim: THREE.BufferGeometry[] = []; // parapets and their stepped merlons
     for (const room of ROOMS) {
       const q = ROOM_RECTS[room];
       // The painted pattern shows until the room's photographed surface loads.
@@ -886,7 +916,9 @@ export class Board3D {
         const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room], undefined, -0.18), surface(new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide }), 'plaster', 2, 2, 0.6, '#d8ccb4'));
         roof.position.y = WALL_BACK + 0.07;
         roof.castShadow = true;
+        const shell = new THREE.Group();
         // A low parapet round the roof's edge, crowned with stepped merlons.
+        const roofTrim: THREE.BufferGeometry[] = [];
         const TOP = WALL_BACK + 0.07;
         const mine = new Set(ROOM_CELLS[room].map((c) => `${c.x},${c.y}`));
         for (const c of ROOM_CELLS[room])
@@ -906,29 +938,33 @@ export class Board3D {
           const m = roomCentre(room);
           const d = dome(1.0);
           d.position.copy(at(m.x, m.y + 0.5, TOP));
-          this.scene.add(d);
+          shell.add(d);
         }
+        const trim = new THREE.Mesh(mergeGeometries(roofTrim)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
+        trim.castShadow = true;
+        shell.add(roof, trim);
+        this.shells.set(room, { group: shell, k: 1 });
         // Under the roof, a hanging lamp lights the room instead.
         const ceiling = new THREE.PointLight(0xffc27a, 4, Math.max(q.w, q.h) + 2, 1.2);
         const c = roomCentre(room);
         ceiling.position.copy(at(c.x, c.y, 1.5));
-        this.scene.add(roof, ceiling);
+        this.scene.add(shell, ceiling);
       }
 
       const trap = TRAPS[room];
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
 
-    if (roofTrim.length) {
-      const trim = new THREE.Mesh(mergeGeometries(roofTrim)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
-      trim.castShadow = true;
-      this.scene.add(trim);
-    }
-
-    // Dollhouse walls, all full height; the ones facing the camera are see-through so the rooms behind show. Open at doorways.
+    // Dollhouse walls, all full height and open at doorways. A roofed room's south walls face the camera, so they go in its shell.
     const parts = () => ({ walls: [] as THREE.BufferGeometry[], caps: [] as THREE.BufferGeometry[], bands: [] as THREE.BufferGeometry[], arches: [] as THREE.BufferGeometry[], trims: [] as THREE.BufferGeometry[], windows: [] as THREE.BufferGeometry[] });
     const solid = parts();
-    const facing = parts();
+    const facingBy = new Map<Room, ReturnType<typeof parts>>();
+    const setFor = (vertical: boolean, north: XY) => {
+      const r = roomAt(north);
+      if (vertical || !r || !this.shells.has(r)) return solid;
+      if (!facingBy.has(r)) facingBy.set(r, parts());
+      return facingBy.get(r)!;
+    };
     // Where two open-air spaces meet (garden, courtyard or rooftop against the hall or the grounds), a railing instead of a wall.
     const openAir = (p: XY) => !roomAt(p) || OPEN_AIR.includes(roomAt(p)!);
     const railStone: THREE.BufferGeometry[] = [];
@@ -958,8 +994,7 @@ export class Board3D {
     };
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
-      const back = !vertical && b.y <= 2 && !roomAt(a) && !isCorridor(a) && !isFountain(a); // the house's north wall, behind everything
-      const set = vertical || back ? solid : facing;
+      const set = setFor(vertical, a);
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
       if (openAir(a) && openAir(b)) {
@@ -979,7 +1014,7 @@ export class Board3D {
         set.windows.push(win.translate(c.x + (vertical ? out * 0.073 : 0), 0.95, c.z + (vertical ? 0 : out * 0.073)));
       }
     }
-    // A railStone sill across every doorway, and the wall carrying on over it.
+    // A stone sill across every doorway, and the wall carrying on over it.
     const sills: THREE.BufferGeometry[] = [];
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++)
@@ -987,10 +1022,10 @@ export class Board3D {
           if (isOpening({ x, y }, q)) {
             const vertical = q.x > x;
             sills.push(vertical ? new THREE.BoxGeometry(0.22, 0.035, 0.92).translate(...at(q.x, y + 0.5, 0.018).toArray()) : new THREE.BoxGeometry(0.92, 0.035, 0.22).translate(...at(x + 0.5, q.y, 0.018).toArray()));
-            const set = vertical ? solid : facing;
+            const set = setFor(vertical, { x, y });
             const c = vertical ? at(q.x, y + 0.5) : at(x + 0.5, q.y);
             if (openAir({ x, y }) && openAir(q)) {
-              // A gateway in the railing: railStone piers with gilt caps.
+              // A gateway in the railing: stone piers with gilt caps.
               for (const off of [-0.5, 0.5]) {
                 railStone.push(along(vertical, 0.18, 0.95, 0.18, c, 0, off));
                 solid.caps.push(along(vertical, 0.24, 0.05, 0.24, c, 0.95, off));
@@ -1010,27 +1045,26 @@ export class Board3D {
       piers.castShadow = rails.castShadow = true;
       this.scene.add(piers, rails);
     }
-    for (const [set, opacity] of [[solid, 1], [facing, FACING_OPACITY]] as const) {
-      const see = opacity < 1 ? { transparent: true, opacity, depthWrite: false } : {};
-      const meshes = [
-        new THREE.Mesh(mergeGeometries(set.walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85, ...see }), 'plaster', 1, 1, 0.6)),
-        new THREE.Mesh(mergeGeometries(set.caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35, ...see })),
-        new THREE.Mesh(mergeGeometries(set.bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3, ...see })),
-      ];
-      meshes[0].castShadow = true; // see-through walls still shade, like the walls they are
-      const more: [THREE.BufferGeometry[], THREE.MeshStandardMaterial][] = [
-        [set.arches, surface(new THREE.MeshStandardMaterial({ roughness: 0.85, ...see }), 'plaster', 1, 1, 0.6)],
-        [set.trims, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35, ...see })],
-        [set.windows, new THREE.MeshStandardMaterial({ map: windowTexture(), emissiveMap: windowTexture(), emissive: '#ffffff', emissiveIntensity: 0.9, alphaTest: 0.5, roughness: 0.6 })],
-      ];
-      for (const [geos, mat] of more)
-        if (geos.length) {
-          const m = new THREE.Mesh(mergeGeometries(geos)!, mat);
-          m.castShadow = mat.alphaTest === 0;
-          meshes.push(m);
-        }
-      this.scene.add(...meshes);
-    }
+    const build = (set: ReturnType<typeof parts>) => {
+      const meshes: THREE.Mesh[] = [];
+      const add = (geos: THREE.BufferGeometry[], mat: THREE.MeshStandardMaterial, shade = true) => {
+        if (!geos.length) return;
+        const m = new THREE.Mesh(mergeGeometries(geos)!, mat);
+        m.castShadow = shade;
+        meshes.push(m);
+      };
+      const plaster = () => surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6);
+      const gold = () => new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 });
+      add(set.walls, plaster());
+      add(set.caps, gold(), false);
+      add(set.bands, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 }), false);
+      add(set.arches, plaster());
+      add(set.trims, gold());
+      add(set.windows, new THREE.MeshStandardMaterial({ map: windowTexture(), emissiveMap: windowTexture(), emissive: '#ffffff', emissiveIntensity: 0.9, alphaTest: 0.5, roughness: 0.6 }), false);
+      return meshes;
+    };
+    this.scene.add(...build(solid));
+    for (const [room, set] of facingBy) this.shells.get(room)!.group.add(...build(set));
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
     for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
