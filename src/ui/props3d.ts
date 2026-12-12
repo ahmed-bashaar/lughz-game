@@ -238,7 +238,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       seats(g, 2.4, w - 0.45, 2.8, -E);
       rug(g, 2.0, 1.4, 'rug-indigo', 3.6, 2.8, C.indigo);
       glb(g, 'traytable', 4.4, 2.8, { w: 0.7 }, () => {});
-      plant(g, 2.5, 1.6); plant(g, w - 0.5, 0.5);
+      plant(g, 2.5, h - 0.5); plant(g, w - 0.5, 0.5);
       lights.push(lantern(g, 1.4, 0, 0.4));
       break;
   }

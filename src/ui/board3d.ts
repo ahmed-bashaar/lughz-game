@@ -110,7 +110,10 @@ const suspectSpot = (room: Room, i: number) => {
 /** Profile of a piece's plinth, turned on a lathe: foot, cove, gilt-banded step, top. */
 const PLINTH = [[0, 0], [0.4, 0], [0.41, 0.03], [0.39, 0.06], [0.35, 0.08], [0.33, 0.11], [0.34, 0.13], [0.32, 0.14], [0, 0.14]].map(([x, y]) => new THREE.Vector2(x, y));
 
-type Piece = { obj: THREE.Object3D; card: THREE.Object3D; key: string; path: THREE.Vector3[]; seg: number; hop: boolean };
+type Piece = { obj: THREE.Object3D; card: THREE.Object3D; key: string; path: THREE.Vector3[]; seg: number; hop: boolean; tunnel?: [Room, Room] };
+/** Where each secret passage's trapdoor sits: a free corner of the room, clear of doors and furniture. */
+const TRAPS: Partial<Record<Room, XY>> = { maktaba: { x: 6, y: 4 }, sath: { x: 18, y: 19 }, majlis: { x: 17, y: 3 }, matbakh: { x: 4, y: 21 } };
+const TUNNEL_DEPTH = -2.4; // deep enough to drop out of sight under the floor
 
 function textTexture(text: string, color: string, px = 64, plate = false) {
   const c = document.createElement('canvas');
@@ -155,6 +158,7 @@ export class Board3D {
   private labels = new THREE.Group();
   private labelLang = '';
   private pieces = new Map<string, Piece>();
+  private lids = new Map<Room, THREE.Group>();
   private ring: THREE.Mesh;
   private seenLog = -1;
   private last = performance.now();
@@ -241,6 +245,7 @@ export class Board3D {
 
     const fresh = this.seenLog < 0 ? [] : s.log.slice(this.seenLog);
     const walked = new Set(fresh.flatMap((e) => (e.t === 'move' ? [s.players[e.p].suspect] : [])));
+    const tunnelled = new Set(fresh.flatMap((e) => (e.t === 'passage' ? [s.players[e.p].suspect] : [])));
     const first = this.seenLog < 0;
     this.seenLog = s.log.length;
 
@@ -250,9 +255,14 @@ export class Board3D {
       const target = inRoom(p) ? suspectSpot(p.room, push(inside, p.room, who)) : at(p.x + 0.5, p.y + 0.5);
       const piece = this.pieces.get(who)!;
       const key = JSON.stringify(p);
-      if (key !== piece.key && walked.has(who) && piece.key) {
+      const from: Pos | undefined = piece.key ? JSON.parse(piece.key) : undefined;
+      if (key !== piece.key && tunnelled.has(who) && from && inRoom(from) && inRoom(p) && TRAPS[from.room] && TRAPS[p.room]) {
+        // Down through one trapdoor, along the tunnel out of sight, up through the other.
+        const [a, b] = [TRAPS[from.room]!, TRAPS[p.room]!].map((c) => at(c.x + 0.5, c.y + 0.5));
+        this.moveTo(piece, [a, a.clone().setY(TUNNEL_DEPTH), b.clone().setY(TUNNEL_DEPTH), b, target], false);
+        piece.tunnel = [from.room, p.room];
+      } else if (key !== piece.key && walked.has(who) && from) {
         // Hop along the corridors: room stops use their spot, the rest are cell centres.
-        const from: Pos = JSON.parse(piece.key);
         const steps = walkPath(from, p)
           .filter((c) => !(inRoom(c) && inRoom(from) && c.room === from.room)) // already standing there
           .map((c) => (inRoom(c) ? target : at(c.x + 0.5, c.y + 0.5)));
@@ -303,6 +313,7 @@ export class Board3D {
     piece.path = [piece.obj.position.clone(), ...path];
     piece.seg = 0;
     piece.hop = hop;
+    piece.tunnel = undefined;
   }
 
   private tick() {
@@ -348,10 +359,20 @@ export class Board3D {
       const a = p.path[i];
       const b = p.path[i + 1];
       p.obj.position.lerpVectors(a, b, p.hop ? f : f * f * (3 - 2 * f));
-      p.obj.position.y = p.hop ? Math.sin(Math.PI * f) * 0.45 : 0;
+      if (p.hop) p.obj.position.y = Math.sin(Math.PI * f) * 0.45;
       if (p.seg >= p.path.length - 1) {
         p.obj.position.copy(p.path[p.path.length - 1]);
         p.path = [];
+        p.tunnel = undefined;
+      }
+    }
+    // Trapdoors swing open while someone goes through them: the near one on the way down, the far one on the way up.
+    for (const [room, lid] of this.lids) {
+      const using = [...this.pieces.values()].some((p) => p.tunnel && ((p.tunnel[0] === room && p.seg < 2.2) || (p.tunnel[1] === room && p.seg > 1.6)));
+      const want = using ? -1.9 : 0;
+      if (Math.abs(lid.rotation.x - want) > 0.001) {
+        lid.rotation.x += (want - lid.rotation.x) * Math.min(dt * 6, 1);
+        moving = true;
       }
     }
     // Pulse the highlighted squares so the choices read at a glance.
@@ -480,19 +501,8 @@ export class Board3D {
       const top = room === 'maktaba' ? [] : ROOM_CELLS[room].filter((c) => c.y === q.y && c.y <= 2);
       if (top.length) this.hangPainting(room, (top[0].x + top[top.length - 1].x + 1) / 2, q.y);
 
-      if (PASSAGES[room]) {
-        // A trapdoor in the room's cell nearest the room it leads to.
-        const t = roomCentre(PASSAGES[room]!);
-        const p = ROOM_CELLS[room].reduce((a, b) => (Math.hypot(b.x - t.x, b.y - t.y) < Math.hypot(a.x - t.x, a.y - t.y) ? b : a));
-        const { t: tex } = textTexture('⤡', '#ffd36b', 72);
-        const trap = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tex, color: '#ffffff', transparent: true }));
-        const back = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: '#120c20' }));
-        for (const [m, hgt] of [[back, 0.025], [trap, 0.03]] as const) {
-          m.rotation.x = -Math.PI / 2;
-          m.position.copy(at(p.x + 0.5, p.y + 0.5, hgt));
-          this.scene.add(m);
-        }
-      }
+      const trap = TRAPS[room];
+      if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
 
     // Dollhouse walls: tall along the back of the house, waist-high inside, a kerb at the front; open at doorways.
@@ -526,6 +536,36 @@ export class Board3D {
       l.position.copy(v);
       this.scene.add(l);
     }
+  }
+
+  /** A hatch in the floor over a dark shaft, hinged on its north edge so it can swing up. */
+  private buildTrapdoor(room: Room, c: XY) {
+    const S = 0.8;
+    const hole = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshBasicMaterial({ color: '#050308' }));
+    hole.rotation.x = -Math.PI / 2;
+    hole.position.copy(at(c.x + 0.5, c.y + 0.5, 0.016));
+    const rim = surface(new THREE.MeshStandardMaterial({ roughness: 0.8 }), 'plaster', 0.3, 0.3, 1.2, '#8f8577');
+    const frame = mergeGeometries([0, 1, 2, 3].map((i) => {
+      const side = i % 2 ? new THREE.BoxGeometry(0.08, 0.05, S + 0.16) : new THREE.BoxGeometry(S + 0.16, 0.05, 0.08);
+      const o = (S + 0.08) / 2 * (i < 2 ? -1 : 1);
+      return side.translate(i % 2 ? o : 0, 0.025, i % 2 ? 0 : o);
+    }))!;
+    const rimMesh = new THREE.Mesh(frame, rim);
+    rimMesh.position.copy(at(c.x + 0.5, c.y + 0.5, 0.01));
+    const lid = new THREE.Group(); // pivots on the hinge edge
+    lid.position.copy(at(c.x + 0.5, c.y + 0.5 - S / 2, 0.03));
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(S, 0.05, S), new THREE.MeshStandardMaterial({ color: '#4a2e1b', roughness: 0.8 }));
+    plank.position.set(0, 0.025, S / 2);
+    lid.add(plank);
+    model('trapdoor', { w: S + 0.02 })
+      .then((m) => {
+        m.position.set(0, 0, S / 2);
+        lid.remove(plank);
+        lid.add(m);
+      })
+      .catch(() => {});
+    this.lids.set(room, lid);
+    this.scene.add(hole, rimMesh, lid);
   }
 
   /** The room's painting, framed on its back wall, centred on the longest stretch of wall. */
