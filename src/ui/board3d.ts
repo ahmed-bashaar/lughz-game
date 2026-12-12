@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { COLORS, DOORS, PASSAGES, ROOMS, ROOM_RECTS, SIZE, SUSPECTS, isCorridor, isFountain, type Room, type Suspect } from '../game/data';
+import {
+  COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, roomAt, roomCentre, wallEdges,
+  type Room, type Suspect, type XY,
+} from '../game/data';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inRoom, type Pos, type State } from '../game/engine';
 import { nameOf } from '../i18n';
 import type { Images } from './board';
-import { furnish, gardenBed, plazaFountain } from './props3d';
+import { furnish, plazaFountain } from './props3d';
 import { walkPath } from './path';
 
 const HALF = SIZE / 2;
@@ -14,13 +18,22 @@ const WALL_BACK = 1.7;
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
-const WALL_SIDE = 0.9;
+const WALL_SIDE = 1.1;
+const WALL_IN = 0.75;
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 
-const inside = (r: Room, x: number, y: number) => {
-  const q = ROOM_RECTS[r];
-  return x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h;
-};
+/** Flat tiles over the given cells, as one geometry; UVs span the room's bounding box. */
+function cellsGeometry(cells: XY[], box = ROOM_RECTS[roomAt(cells[0])!] ?? { x: 0, y: 0, w: SIZE, h: SIZE }, inset = 0) {
+  const parts = cells.map((c) => {
+    const g = new THREE.PlaneGeometry(1 - inset, 1 - inset);
+    g.rotateX(-Math.PI / 2);
+    g.translate(c.x + 0.5 - HALF, 0, c.y + 0.5 - HALF);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (c.x - box.x + uv.getX(i)) / box.w, 1 - (c.y - box.y + 1 - uv.getY(i)) / box.h);
+    return g;
+  });
+  return mergeGeometries(parts)!;
+}
 
 /** A room's floor pattern: planks, tiles, carpet or grass, painted once into a texture. */
 function floorTexture(room: Room, w: number, h: number) {
@@ -77,8 +90,8 @@ function floorTexture(room: Room, w: number, h: number) {
 }
 
 const suspectSpot = (room: Room, i: number) => {
-  const q = ROOM_RECTS[room];
-  return at(q.x + 1.1 + (i % 3) * 1.45, q.y + q.h - 1.2 - Math.floor(i / 3) * 1.6);
+  const c = ROOM_SPOTS[room][i + 1];
+  return at(c.x + 0.5, c.y + 0.5);
 };
 
 type Piece = { obj: THREE.Object3D; card: THREE.Object3D; key: string; path: THREE.Vector3[]; seg: number; hop: boolean };
@@ -309,7 +322,7 @@ export class Board3D {
     if (!hitAt) return;
     const x = Math.floor(hitAt.x + HALF);
     const y = Math.floor(hitAt.z + HALF);
-    const room = ROOMS.find((k) => inside(k, x, y));
+    const room = roomAt({ x, y });
     const hit = this.highlights.find((h) => (inRoom(h) ? h.room === room : !room && h.x === x && h.y === y));
     if (hit) this.onPick?.(hit);
   }
@@ -341,7 +354,6 @@ export class Board3D {
     const g = c.getContext('2d')!;
     g.fillStyle = '#14101f';
     g.fillRect(0, 0, c.width, c.height);
-    let seed = 0;
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++) {
         if (isCorridor({ x, y })) {
@@ -353,10 +365,6 @@ export class Board3D {
             f.position.copy(at(x + 1, y + 1));
             this.scene.add(f);
           }
-        } else if (!ROOMS.some((r) => inside(r, x, y))) {
-          const bed = gardenBed(seed++ * 7 + x);
-          bed.position.copy(at(x, y));
-          this.scene.add(bed);
         }
       }
     const floorTex = new THREE.CanvasTexture(c);
@@ -373,72 +381,55 @@ export class Board3D {
       this.scene.add(b);
     }
 
-    const wall = new THREE.MeshLambertMaterial({ color: '#c9ad82' });
-    const cap = new THREE.MeshLambertMaterial({ color: '#d4a63c' });
     const lamps: THREE.Vector3[] = [];
     for (const room of ROOMS) {
       const q = ROOM_RECTS[room];
-      const rf = new THREE.Mesh(new THREE.PlaneGeometry(q.w, q.h), new THREE.MeshLambertMaterial({ map: floorTexture(room, q.w, q.h) }));
-      rf.rotation.x = -Math.PI / 2;
-      rf.position.copy(at(q.x + q.w / 2, q.y + q.h / 2, 0.01));
+      const rf = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), new THREE.MeshLambertMaterial({ map: floorTexture(room, q.w, q.h) }));
+      rf.position.y = 0.01;
       this.scene.add(rf);
 
+      // shortcut: block furniture laid out on the bounding box, kept only where it lands in the room; generated models replace it.
       const { group, lights } = furnish(room, q.w, q.h);
       group.position.copy(at(q.x, q.y, 0.01));
+      for (const m of [...group.children]) if (roomAt({ x: Math.floor(q.x + m.position.x), y: Math.floor(q.y + m.position.z) }) !== room) group.remove(m);
       this.scene.add(group);
-      lamps.push(...lights.slice(0, 1).map((v) => v.add(at(q.x, q.y))));
+      const lamp = lights.find((v) => roomAt({ x: Math.floor(q.x + v.x), y: Math.floor(q.y + v.z) }) === room);
+      if (lamp) lamps.push(lamp.add(at(q.x, q.y)));
 
-      // Dollhouse walls: tall at the back, lower at the sides, a kerb at the front; open at doors.
-      const isDoor = (x: number, y: number) => DOORS.some((d) => d.room === room && d.cell.x === x && d.cell.y === y);
-      const sides: [number, number, number, number, number, (i: number) => [number, number]][] = [
-        [q.x, q.y, 1, 0, WALL_BACK, (i) => [q.x + i, q.y - 1]],
-        [q.x, q.y + q.h, 1, 0, 0.3, (i) => [q.x + i, q.y + q.h]],
-        [q.x, q.y, 0, 1, WALL_SIDE, (i) => [q.x - 1, q.y + i]],
-        [q.x + q.w, q.y, 0, 1, WALL_SIDE, (i) => [q.x + q.w, q.y + i]],
-      ];
-      for (const [sx, sy, dx, dy, hgt, outside] of sides) {
-        const len = dx ? q.w : q.h;
-        let run = 0;
-        let best = { from: 0, run: 0 };
-        for (let i = 0; i <= len; i++) {
-          const door = i < len && isDoor(...outside(i));
-          if (i < len && !door) { run++; continue; }
-          if (run) {
-            const from = i - run;
-            if (run > best.run) best = { from, run };
-            const cx = sx + dx * (from + run / 2);
-            const cy = sy + dy * (from + run / 2);
-            const size: [number, number] = dx ? [run + 0.14, 0.14] : [0.14, run + 0.14];
-            const wl = new THREE.Mesh(new THREE.BoxGeometry(size[0], hgt, size[1]), wall);
-            wl.position.copy(at(cx, cy, hgt / 2));
-            const cp = new THREE.Mesh(new THREE.BoxGeometry(size[0] + 0.04, 0.07, size[1] + 0.06), cap);
-            cp.position.copy(at(cx, cy, hgt + 0.03));
-            this.scene.add(wl, cp);
-          }
-          if (door && hgt > 0.5) {
-            // Lintel over the doorway.
-            const lt = new THREE.Mesh(new THREE.BoxGeometry(dx ? 1 : 0.2, 0.25, dx ? 0.2 : 1), cap);
-            lt.position.copy(at(sx + dx * (i + 0.5), sy + dy * (i + 0.5), hgt - 0.12));
-            this.scene.add(lt);
-          }
-          run = 0;
-        }
-        if (hgt === WALL_BACK) this.hangPainting(room, q.x + best.from + best.run / 2, q.y);
-      }
+      const top = ROOM_CELLS[room].filter((c) => c.y === 0);
+      if (top.length) this.hangPainting(room, (top[0].x + top[top.length - 1].x + 1) / 2, 0);
 
       if (PASSAGES[room]) {
-        // A trapdoor in the corner marks the secret passage.
-        const corner = { maktaba: [q.w - 1, q.h - 1], sath: [0, 0], majlis: [0, q.h - 1], matbakh: [q.w - 1, 0] }[room as 'maktaba'];
-        const { t } = textTexture('⤡', '#ffd36b', 72);
-        const trap = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: t, color: '#ffffff', transparent: true }));
+        // A trapdoor in the room's cell nearest the room it leads to.
+        const t = roomCentre(PASSAGES[room]!);
+        const p = ROOM_CELLS[room].reduce((a, b) => (Math.hypot(b.x - t.x, b.y - t.y) < Math.hypot(a.x - t.x, a.y - t.y) ? b : a));
+        const { t: tex } = textTexture('⤡', '#ffd36b', 72);
+        const trap = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: tex, color: '#ffffff', transparent: true }));
         const back = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: '#120c20' }));
         for (const [m, hgt] of [[back, 0.025], [trap, 0.03]] as const) {
           m.rotation.x = -Math.PI / 2;
-          m.position.copy(at(q.x + corner[0] + 0.5, q.y + corner[1] + 0.5, hgt));
+          m.position.copy(at(p.x + 0.5, p.y + 0.5, hgt));
           this.scene.add(m);
         }
       }
     }
+
+    // Dollhouse walls: tall along the back of the house, waist-high inside, a kerb at the front; open at doorways.
+    const walls: THREE.BufferGeometry[] = [];
+    const caps: THREE.BufferGeometry[] = [];
+    for (const { a, b } of wallEdges()) {
+      const vertical = a.x !== b.x; // wall runs north-south along x = b.x
+      const outside = !roomAt(a) && !isCorridor(a) && !isFountain(a) ? 'a' : !roomAt(b) && !isCorridor(b) && !isFountain(b) ? 'b' : '';
+      const hgt = !outside ? WALL_IN : vertical ? WALL_SIDE : b.y === 0 && outside === 'a' ? WALL_BACK : 0.3;
+      const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
+      const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
+      walls.push(new THREE.BoxGeometry(w, hgt, d).translate(c.x, hgt / 2, c.z));
+      caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
+    }
+    this.scene.add(
+      new THREE.Mesh(mergeGeometries(walls)!, new THREE.MeshLambertMaterial({ color: '#c9ad82' })),
+      new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshLambertMaterial({ color: '#d4a63c' })),
+    );
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
     for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
@@ -454,8 +445,8 @@ export class Board3D {
     const tex = this.texture(`room-${room}`);
     const pic = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshLambertMaterial(tex ? { map: tex } : { color: '#3b2a5c' }));
     const fr = new THREE.Mesh(new THREE.BoxGeometry(S + 0.16, S + 0.16, 0.05), new THREE.MeshLambertMaterial({ color: '#b08a3a' }));
-    fr.position.copy(at(cx, y + 0.1, WALL_BACK - 0.15 - S / 2));
-    pic.position.copy(at(cx, y + 0.13, WALL_BACK - 0.15 - S / 2));
+    fr.position.copy(at(cx, y + 0.1, WALL_BACK - 0.12 - S / 2));
+    pic.position.copy(at(cx, y + 0.13, WALL_BACK - 0.12 - S / 2));
     this.scene.add(fr, pic);
   }
 
@@ -463,11 +454,11 @@ export class Board3D {
     this.labelLang = nameOf('maktaba');
     this.labels.clear();
     for (const room of ROOMS) {
-      const q = ROOM_RECTS[room];
+      const m = roomCentre(room);
       const { t, aspect } = textTexture(nameOf(room), '#f6ecd2');
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false }));
       sp.scale.set(0.9 * aspect, 0.9, 1);
-      sp.position.copy(at(q.x + q.w / 2, q.y + 0.3, WALL_BACK + 0.55));
+      sp.position.copy(at(m.x, m.y - 0.6, 1.9));
       sp.renderOrder = 2;
       this.labels.add(sp);
     }
@@ -499,12 +490,11 @@ export class Board3D {
   private drawMarks() {
     this.marks.clear();
     for (const h of this.highlights) {
-      const [w, d, x, y] = inRoom(h)
-        ? [ROOM_RECTS[h.room].w - 0.3, ROOM_RECTS[h.room].h - 0.3, ROOM_RECTS[h.room].x + ROOM_RECTS[h.room].w / 2, ROOM_RECTS[h.room].y + ROOM_RECTS[h.room].h / 2]
-        : [0.9, 0.9, h.x + 0.5, h.y + 0.5];
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: '#5fe3ff', transparent: true, opacity: 0.7, depthWrite: false }));
-      m.rotation.x = -Math.PI / 2;
-      m.position.copy(at(x, y, 0.03));
+      const m = new THREE.Mesh(
+        cellsGeometry(inRoom(h) ? ROOM_CELLS[h.room] : [h], undefined, 0.1),
+        new THREE.MeshBasicMaterial({ color: '#5fe3ff', transparent: true, opacity: 0.7, depthWrite: false }),
+      );
+      m.position.y = 0.03;
       this.marks.add(m);
     }
   }

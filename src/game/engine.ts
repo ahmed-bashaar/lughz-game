@@ -1,7 +1,7 @@
 // Pure public rules. Holds no hidden cards: card checks (can a player refute,
 // is an accusation right) come in on the action from the local or crypto layer.
 import {
-  DOORS, PASSAGES, STARTS, SUSPECTS, WEAPONS, isCorridor,
+  DOORS, PASSAGES, STARTS, SUSPECTS, WEAPONS, isCorridor, linkedRooms,
   type Card, type Room, type Suspect, type Weapon, type XY,
 } from './data';
 
@@ -103,6 +103,7 @@ export function reachable(s: State, who: Suspect, steps: number): Pos[] {
     }
   };
   if (inRoom(from)) {
+    if (steps >= 1) for (const r of linkedRooms(from.room)) rooms.add(r); // through a door into the next room
     for (const d of DOORS) {
       if (d.room === from.room && !blocked(s, d.cell, who) && !seen.has(key(d.cell))) {
         seen.add(key(d.cell));

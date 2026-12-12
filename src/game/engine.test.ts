@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { apply, matching, newGame, reachable, type State } from './engine';
-import { DOORS, ROOMS, ROOM_RECTS, SIZE, STARTS, SUSPECTS, isCorridor } from './data';
+import { DOORS, ROOMS, ROOM_CELLS, ROOM_LINKS, SIZE, STARTS, SUSPECTS, isCorridor, roomAt } from './data';
 
 const game = () =>
   newGame(
@@ -26,7 +26,7 @@ describe('movement', () => {
     const s = game(); // qurmuz at (11,10)
     const r = reachable(s, 'qurmuz', 2);
     expect(r).toContainEqual({ x: 11, y: 8 });
-    expect(r).toContainEqual({ x: 13, y: 10 });
+    expect(r).toContainEqual({ x: 10, y: 9 });
     expect(r).not.toContainEqual({ x: 11, y: 7 });
     expect(r).not.toContainEqual({ x: 11, y: 10 });
   });
@@ -38,15 +38,14 @@ describe('movement', () => {
   it('is blocked by other tokens', () => {
     const s = game();
     s.tokens.lulu = { x: 10, y: 10 };
-    s.tokens.kahraman = { x: 12, y: 10 };
-    s.tokens.zumurrud = { x: 11, y: 9 };
+    s.tokens.zumurrud = { x: 11, y: 9 }; // kahraman starts at (12,10)
     expect(reachable(s, 'qurmuz', 6)).toEqual([]);
   });
-  it('leaves a room through any door', () => {
+  it('leaves a room through any door, or steps into a neighbouring room', () => {
     const s = game();
     s.tokens.qurmuz = { room: 'qaa' };
     const r = reachable(s, 'qurmuz', 1);
-    expect(r).toEqual(expect.arrayContaining([{ x: 20, y: 7 }, { x: 17, y: 11 }, { x: 20, y: 15 }]));
+    expect(r).toEqual(expect.arrayContaining([{ x: 16, y: 7 }, { x: 15, y: 10 }, { room: 'majlis' }, { room: 'sahn' }]));
     expect(r).not.toContainEqual({ room: 'qaa' });
   });
 });
@@ -101,7 +100,7 @@ describe('turns', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'banafsaj', weapon: 'samm' });
     s = apply(s, 1, { t: 'refute', shown: true });
     s = apply(s, 0, { t: 'end' }); // fayruz
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 9, y: 12 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 10, y: 13 } });
     s = apply(s, 1, { t: 'end' }); // banafsaj, summoned into diwan
     s = apply(s, 2, { t: 'suggest', suspect: 'qurmuz', weapon: 'sayf' });
     expect(s.suggestion!.room).toBe('diwan');
@@ -110,7 +109,7 @@ describe('turns', () => {
   it('secret passage moves to the opposite corner room', () => {
     let s = toDiwan();
     s = apply(s, 0, { t: 'end' });
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 9, y: 12 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 10, y: 13 } });
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 1 });
     s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
     s.tokens.qurmuz = { room: 'majlis' };
@@ -125,7 +124,7 @@ describe('accusation', () => {
     let s = apply(game(), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false });
     expect(s.players[0].out).toBe(true);
     expect(s.turn).toBe(1);
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 9, y: 12 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 10, y: 13 } });
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 1 });
     s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
     expect(s.turn).toBe(1);
@@ -166,17 +165,28 @@ it('dealLocal hides one of each kind and deals the other 18', () => {
 });
 
 describe('board', () => {
-  it('rooms are solid rectangles, doors touch their room, corridors are connected', () => {
+  it('rooms are connected, doors join neighbours, the hall is connected', () => {
+    const adj = (p: { x: number; y: number }, q: { x: number; y: number }) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y) === 1;
     for (const r of ROOMS) {
-      const q = ROOM_RECTS[r];
-      for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) expect(isCorridor({ x, y })).toBe(false);
+      const cells = ROOM_CELLS[r];
+      const seen = new Set([0]);
+      for (let grew = true; grew; ) {
+        grew = false;
+        cells.forEach((c, i) => {
+          if (!seen.has(i) && [...seen].some((j) => adj(c, cells[j]))) seen.add(i), (grew = true);
+        });
+      }
+      expect(seen.size, r).toBe(cells.length);
+      expect(DOORS.some((d) => d.room === r) || ROOM_LINKS.some((l) => l.a === r || l.b === r), r).toBe(true);
     }
-    for (const { room, cell: { x, y } } of DOORS) {
-      const q = ROOM_RECTS[room];
-      expect(isCorridor({ x, y })).toBe(true);
-      const side = (x === q.x - 1 || x === q.x + q.w) && y >= q.y && y < q.y + q.h;
-      const end = (y === q.y - 1 || y === q.y + q.h) && x >= q.x && x < q.x + q.w;
-      expect(side || end).toBe(true);
+    for (const { room, cell } of DOORS) {
+      expect(isCorridor(cell)).toBe(true);
+      expect(ROOM_CELLS[room].some((c) => adj(c, cell)), room).toBe(true);
+    }
+    for (const l of ROOM_LINKS) {
+      expect(roomAt(l.ca)).toBe(l.a);
+      expect(roomAt(l.cb)).toBe(l.b);
+      expect(adj(l.ca, l.cb)).toBe(true);
     }
     const cells: string[] = [];
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (isCorridor({ x, y })) cells.push(`${x},${y}`);
