@@ -43,11 +43,14 @@ async function askName(me: Identity): Promise<Identity> {
   return me;
 }
 
+let live: Mesh | undefined; // the room this device is in; opening another one leaves it
+
 /** Open (or rejoin) a room and show it. */
 export async function openRoom(ctx: Ctx, g: { code?: string; online: boolean; role: Role; create: boolean }) {
   const me = await askName(identity());
   const code = g.code ?? newCode();
-  const mesh = new Mesh(me.id, g.online ? ICE : []);
+  live?.close(); // two links under one id would keep knocking each other off the signalling server
+  const mesh = (live = new Mesh(me.id, g.online ? ICE : []));
   const room = new Room(mesh, { id: me.id, name: me.name, role: g.role }, me, store, g.create ? { create: code } : { join: code });
   if (g.online) {
     mesh.signaler = wsSignaler(SIGNAL_URL, code, mesh, (ids) => ids.forEach((id) => void mesh.connect(id)));
@@ -147,10 +150,10 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
     if (want === 'lobby') return lobby(ctx, room, mesh, online);
     if (want === screen) return;
     screen = want;
-    if (want === 'wait') ctx.app.replaceChildren(h('section', { class: 'setup' }, h('p', {}, t('connecting')), h('button', { onclick: ctx.home }, t('cancel'))));
+    if (want === 'wait') ctx.app.replaceChildren(h('section', { class: 'setup' }, h('p', {}, t('connecting')), h('button', { onclick: () => (mesh.close(), ctx.home()) }, t('cancel'))));
     else if (want === 'game') {
       const sess = new NetSession(room);
-      ctx.app.replaceChildren(gameScreen(sess, ctx.images, () => (remember(null), ctx.home()), {
+      ctx.app.replaceChildren(gameScreen(sess, ctx.images, () => (remember(null), mesh.close(), ctx.home()), {
         extras: () => netExtras(room, mesh, online, ctx),
         waiting: () => sess.waiting,
         controller: () => !!room.rs?.members.some((m) => m.role === 'display' && room.present(m.id)),
@@ -192,7 +195,7 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
         room.isHost
           ? h('button', { class: 'primary big', disabled: ready < 2 || undefined, onclick: () => room.intent({ t: 'start' }) }, `${t('start')} (${ready})`)
           : h('p', { class: 'muted' }, t('waitingHost')),
-        h('button', { onclick: () => (remember(null), ctx.home()) }, t('cancel'))),
+        h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('cancel'))),
       h('aside', { class: 'lobby-side' }, shareBlock(room, online, mesh))),
   );
 }
@@ -274,7 +277,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
       h('ol', { class: 'log big-log' }, g.log.slice(-10).reverse().map((e) => h('li', {}, describe(e, g)))),
       h('footer', {},
         !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
-        h('button', { onclick: () => (remember(null), ctx.home()) }, t('newGame'))),
+        h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('newGame'))),
     ].filter(Boolean) as Node[]));
   };
   const hear = narrate(() => true);

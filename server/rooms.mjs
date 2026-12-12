@@ -20,7 +20,7 @@ export function onConnection(ws) {
       const members = rooms.get(room) ?? new Map();
       rooms.set(room, members);
       ws.send(JSON.stringify({ t: 'peers', ids: [...members.keys()].filter((x) => x !== id) }));
-      members.get(id)?.close();
+      members.get(id)?.close(4000, 'replaced'); // the same device reconnected, or opened another tab: newest wins
       members.set(id, ws);
     } else if (m.t === 'sig' && room && typeof m.to === 'string') {
       rooms.get(room)?.get(m.to)?.send(JSON.stringify({ t: 'sig', from: id, data: m.data }));

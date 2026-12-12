@@ -13,6 +13,7 @@ type Sig = { kind: 'offer' | 'answer'; sdp: string };
 export interface Signaler {
   send(to: string, data: Sig): void;
   onSignal?: (from: string, data: Sig) => void;
+  close?(): void;
 }
 
 export class Mesh implements Net {
@@ -23,8 +24,17 @@ export class Mesh implements Net {
   private pendingManual?: Link;
   signaler?: Signaler;
 
+  private timer: ReturnType<typeof setInterval>;
+
   constructor(readonly id: string, private ice: RTCIceServer[] = []) {
-    setInterval(() => this.tick(), HB_MS);
+    this.timer = setInterval(() => this.tick(), HB_MS);
+  }
+
+  /** Leave for good: links, heartbeat and the signalling socket. */
+  close() {
+    clearInterval(this.timer);
+    for (const [id, l] of this.links) this.drop(id, l);
+    this.signaler?.close?.();
   }
 
   peers() {
