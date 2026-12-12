@@ -12,6 +12,7 @@ import { BoardView } from './boardview';
 import { h, modal } from './dom';
 import { cardEl, describe, gameScreen } from './game';
 import { qrEl, scanner } from './qr';
+import { audioToggles, narrate } from '../audio';
 
 const SIGNAL_URL: string = import.meta.env.VITE_SIGNAL_URL || `ws://${location.hostname}:8787`;
 const ICE: RTCIceServer[] = import.meta.env.VITE_ICE ? JSON.parse(import.meta.env.VITE_ICE) : [{ urls: 'stun:stun.l.google.com:19302' }];
@@ -235,6 +236,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
   const board = new BoardView(() => room.rs!.game!, ctx.images);
   const side = h('aside', { class: 'panel display-side' });
   const root = h('main', { class: 'game display' }, h('div', { class: 'board-wrap' }, board.el), side);
+  const toggles = audioToggles();
   const render = () => {
     const rs = room.rs;
     if (!rs?.game || !root.isConnected) return;
@@ -242,6 +244,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
     board.draw();
     side.replaceChildren(...([
       h('h1', { class: 'display-title' }, t('title')),
+      toggles,
       h('div', { class: 'status' },
         g.phase === 'over'
           ? g.winner !== undefined ? `${t('winner')}: ${fullName(g.players[g.winner].suspect)}` : t('noWinner')
@@ -261,6 +264,8 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
       h('button', { onclick: () => (remember(null), ctx.home()) }, t('newGame')),
     ].filter(Boolean) as Node[]));
   };
+  const hear = narrate(() => true);
+  room.onChange(() => root.isConnected && room.rs?.game && hear(room.rs.game));
   room.onChange(render);
   queueMicrotask(render);
   return root;

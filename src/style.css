@@ -38,6 +38,10 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 .menu { display: grid; gap: 0.8rem; max-width: 320px; margin: 2rem auto; }
 .menu button { padding: 0.9em; font-size: 1.1rem; }
 .lang { position: absolute; inset-inline-end: 1rem; top: 1rem; }
+.audio-toggles { display: inline-flex; gap: .3rem; }
+.audio-toggles .icon { min-width: 2.4rem; padding: .3rem .5rem; line-height: 1; }
+.home > .audio-toggles { position: absolute; inset-inline-start: 1rem; top: 1rem; }
+.play .hud .audio-toggles { margin-inline-start: auto; }
 .roster { list-style: none; padding: 0; font-weight: 700; }
 
 .game.display {

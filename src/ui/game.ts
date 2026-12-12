@@ -4,6 +4,7 @@ import { fmt, fullName, nameOf, t } from '../i18n';
 import type { Mark, Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
+import { audioToggles, narrate, sfx } from '../audio';
 import { deduce } from './deduce';
 import { h, modal } from './dom';
 
@@ -65,7 +66,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const drawer = h('aside', { class: 'drawer' });
   const feed = h('ol', { class: 'feed', 'aria-hidden': 'true' });
   const stage = h('div', { class: 'stage' }, board.el, feed);
-  const root = h('main', { class: 'game play' }, stage, h('header', { class: 'hud' }, seats, banner), dock, drawer);
+  const root = h('main', { class: 'game play' }, stage, h('header', { class: 'hud' }, seats, banner, audioToggles()), dock, drawer);
 
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
   let seenCount = new Map<number, number>();
@@ -245,7 +246,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
                 class: `cell ${auto} m-${{ '': 'none', x: 'x', '?': 'q', '!': 'bang' }[mark]}`,
                 disabled: !!auto || undefined,
                 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}`,
-                onclick: () => sess.setNote(k, MARKS[(MARKS.indexOf(mark) + 1) % MARKS.length]),
+                onclick: () => (sfx('note', 0.5), sess.setNote(k, MARKS[(MARKS.indexOf(mark) + 1) % MARKS.length])),
               }, auto === 'has' ? '✓' : auto === 'not' ? '·' : mark === 'x' ? '✕' : mark));
           }));
       }),
@@ -328,7 +329,9 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     } while (again);
     running = false;
   }
-  sess.onChange(() => void update());
+  const hear = narrate(() => !opts.controller?.());
+  sess.onChange(() => (hear(sess.state), void update()));
+  hear(sess.state);
   void update();
   return root;
 }

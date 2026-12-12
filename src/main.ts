@@ -9,6 +9,7 @@ import { LocalSession } from './local';
 import { cardEl, gameScreen } from './ui/game';
 import { h } from './ui/dom';
 import { loadImages } from './assets';
+import { audioToggles, music } from './audio';
 import { joinOfflineScreen, joinOnlineScreen, openRoom, savedGame } from './ui/net';
 
 const app = document.getElementById('app')!;
@@ -21,9 +22,11 @@ const langToggle = (redraw: () => void) =>
 function home() {
   history.replaceState(null, '', location.pathname + location.search.replace(/[?&]room=\w+/, ''));
   const saved = savedGame();
+  music('menu');
   app.replaceChildren(
     h('section', { class: 'home' },
       langToggle(home),
+      audioToggles(),
       h('h1', {}, t('title')),
       h('p', { class: 'tagline' }, t('tagline')),
       h('div', { class: 'menu' },
