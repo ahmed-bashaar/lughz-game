@@ -1,0 +1,723 @@
+// The room protocol. Every device runs a Room. The host orders actions and signs
+// the shared RoomState; it holds no secrets. All multi-party work (shuffle, deal,
+// dice, accusations, audit) is a "job" that every device derives from RoomState
+// itself, so a new host simply carries on from the last signed state.
+import { ROOMS, SUSPECTS, WEAPONS, isRoom, isSuspect, isWeapon, type Card, type Room as RoomId, type Suspect, type Weapon } from '../game/data';
+import { apply, forfeit, matching, newGame, shuffle, weaponRoomsFrom, type State } from '../game/engine';
+import {
+  cardPoint, combine, commit, hexScalar, lock, nonce, pointCard, randInt, randScalar, scalarHex, sign, split, unlock, verify,
+} from './crypto';
+
+export type Role = 'player' | 'display';
+export type Member = { id: string; name: string; pk: string; role: Role; suspect?: Suspect };
+
+export interface Net {
+  readonly id: string;
+  /** Linked, live peers. */
+  peers(): string[];
+  send(to: string, msg: Msg): void;
+  onMessage(cb: (from: string, msg: Msg) => void): void;
+  onPeer(cb: (id: string, up: boolean) => void): void;
+  /** Ask the transport to link to a peer (signals through the mesh). */
+  connect(id: string): void;
+}
+
+export interface Store {
+  get(k: string): string | null;
+  set(k: string, v: string): void;
+}
+
+type Decks = { s: string[]; w: string[]; r: string[] };
+export type Deck = {
+  r1: Decks[]; // r1[0] plain points; r1[i+1] after seat i locked+shuffled
+  envelope?: [string, string, string]; // top of each r1[n] deck, round-1 locks only
+  r2: string[][]; // r2[0] = the other 18 merged; r2[i+1] after seat i
+  u: string[][]; // u[0] = r2[n]; u[i+1] after seat i unlocked every position not theirs
+};
+
+export type Audit = { k1: string; k2: string; refutes: { at: number; card: Card; nonce: string }[] };
+
+export type RoomState = {
+  v: number;
+  code: string;
+  host: string;
+  members: Member[]; // rank order: first live member is host
+  phase: 'lobby' | 'deal' | 'play' | 'audit' | 'done';
+  seats: string[]; // member id for each engine seat
+  game?: State;
+  deck?: Deck;
+  dice?: { seat: number; partner: string; c?: string; r2?: number };
+  accuse?: { seat: number; s: Suspect; w: Weapon; r: RoomId; order: number[]; step: number; vals: string[] };
+  refutes: { at: number; seat: number; commit?: string }[]; // at = log index of the suggestion
+  autoShown: { at: number; card: Card }[]; // shown on behalf of a seat whose keys are public
+  revealed: Record<number, { k1: string; k2: string }>; // keys made public (left or removed)
+  removal?: { seat: number; shares: Record<number, [number, string, string]> };
+  audit: Record<number, Audit>;
+};
+
+export type Msg =
+  | { t: 'hb' }
+  | { t: 'sig'; to: string; from: string; mid: string; data: unknown }
+  | { t: 'hello'; m: Member; via?: string }
+  | { t: 'rs'; p: string; s: string; by: string }
+  | { t: 'intent'; i: RoomIntent }
+  | { t: 'res'; key: string; d: any }
+  | { t: 'shown'; at: number; card: Card; nonce: string }
+  | { t: 'share'; owner: number; x: number; y1: string; y2: string };
+
+export type RoomIntent =
+  | { t: 'pick'; suspect: Suspect | null }
+  | { t: 'start' }
+  | { t: 'roll' }
+  | { t: 'passage' }
+  | { t: 'move'; to: any }
+  | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
+  | { t: 'refute'; shown: boolean; commit?: string }
+  | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: RoomId }
+  | { t: 'end' }
+  | { t: 'leave'; k1: string; k2: string }
+  | { t: 'remove'; seat: number };
+
+type Priv = {
+  k1?: string;
+  k2?: string;
+  hand: Card[];
+  seen: { by: number; card: Card }[];
+  refutes: { at: number; card: Card; nonce: string }[];
+  shares: Record<number, [number, string, string]>; // others' key shares held by me
+  answered: Record<string, any>; // job key -> my response (resent after a host change)
+  notes: Record<string, string>;
+  myShares?: { '1'?: [number, string][]; '2'?: [number, string][] };
+};
+
+export const ABSENT_MS = 5 * 60_000;
+export const HOST_GRACE_MS = 1500;
+const N_CARDS = SUSPECTS.length + WEAPONS.length + ROOMS.length;
+
+/** Shares needed to rebuild a player's key: a majority, out of the others. */
+export const threshold = (n: number) => Math.min(n - 1, Math.floor(n / 2) + 1);
+
+type Job = { key: string; who: string; seat?: number; kind: string };
+
+export class Room {
+  rs?: RoomState;
+  priv: Priv;
+  private subs: (() => void)[] = [];
+  private lastSeen = new Map<string, number>();
+  private hostTimer?: ReturnType<typeof setTimeout>;
+  readonly me: Member;
+  private joinCode?: string;
+  private guests = new Set<string>(); // linked peers not yet linked to the host
+
+  constructor(
+    private net: Net,
+    me: Omit<Member, 'pk'>,
+    private keys: { sk: string; pk: string },
+    private store: Store,
+    opts: { create?: string; join?: string },
+    public now: () => number = Date.now,
+  ) {
+    const create = opts.create;
+    this.joinCode = opts.join;
+    this.me = { ...me, pk: keys.pk };
+    this.priv = { hand: [], seen: [], refutes: [], shares: {}, answered: {}, notes: {} };
+    if (create) {
+      this.rs = {
+        v: 1, code: create, host: me.id, members: [this.me], phase: 'lobby', seats: [],
+        refutes: [], autoShown: [], revealed: {}, audit: {},
+      };
+      this.load();
+    }
+    net.onMessage((from, msg) => this.onMsg(from, msg));
+    net.onPeer((id, up) => this.onPeer(id, up));
+    for (const p of net.peers()) this.onPeer(p, true);
+  }
+
+  // ---------- helpers ----------
+  get isHost() {
+    return this.rs?.host === this.me.id;
+  }
+  get seat() {
+    return this.rs ? this.rs.seats.indexOf(this.me.id) : -1;
+  }
+  onChange(cb: () => void) {
+    this.subs.push(cb);
+  }
+  private emit() {
+    this.subs.forEach((f) => f());
+  }
+  private alive(id: string) {
+    return id === this.me.id || this.net.peers().includes(id);
+  }
+  private memberOf(id: string) {
+    return this.rs?.members.find((m) => m.id === id);
+  }
+  private privKey() {
+    return `lugz:${this.rs!.code}:${this.me.id}`;
+  }
+  private save() {
+    if (this.rs) this.store.set(this.privKey(), JSON.stringify(this.priv));
+  }
+  private load() {
+    const raw = this.store.get(this.privKey());
+    if (raw) this.priv = JSON.parse(raw);
+  }
+  private toHost(msg: Msg) {
+    if (this.isHost) this.onMsg(this.me.id, msg);
+    else if (this.rs) this.net.send(this.rs.host, msg);
+  }
+  /** Who acts for a seat: its member, or the host once the seat's keys are public. */
+  private actor(seat: number) {
+    return this.rs!.revealed[seat] ? this.rs!.host : this.rs!.seats[seat];
+  }
+  private keysOf(seat: number): [bigint, bigint] {
+    const r = this.rs!.revealed[seat];
+    if (r) return [hexScalar(r.k1), hexScalar(r.k2)];
+    return [hexScalar(this.priv.k1!), hexScalar(this.priv.k2!)];
+  }
+  private owner(pos: number) {
+    return pos % this.rs!.seats.length;
+  }
+
+  // ---------- networking ----------
+  private onPeer(id: string, up: boolean) {
+    if (up) {
+      this.lastSeen.delete(id);
+      this.net.send(id, { t: 'hello', m: this.me });
+      if (this.isHost && this.rs) this.sendRs(id);
+      this.resendShares(id);
+    } else {
+      this.lastSeen.set(id, this.now());
+      if (id === this.rs?.host) {
+        clearTimeout(this.hostTimer);
+        this.hostTimer = setTimeout(() => this.elect(), HOST_GRACE_MS);
+      }
+    }
+    this.emit();
+  }
+
+  /** Become host if the host is gone and I am the first live member. */
+  elect() {
+    const rs = this.rs;
+    if (!rs || this.alive(rs.host)) return;
+    const next = rs.members.find((m) => this.alive(m.id));
+    if (next?.id !== this.me.id) return;
+    const old = rs.members.find((m) => m.id === rs.host)!;
+    this.commitRs({ ...rs, host: this.me.id, members: [...rs.members.filter((m) => m !== old), old] });
+  }
+
+  private rsRaw?: { p: string; s: string };
+  private commitRs(next: RoomState) {
+    next.v = (this.rs?.v ?? 0) + 1;
+    const p = JSON.stringify(next);
+    this.rsRaw = { p, s: sign(p, this.keys.sk) };
+    this.adopt(next);
+    for (const id of this.net.peers()) this.sendRs(id);
+  }
+  private sendRs(to: string) {
+    if (this.rsRaw) this.net.send(to, { t: 'rs', ...this.rsRaw, by: this.me.id });
+  }
+
+  private onMsg(from: string, msg: Msg) {
+    switch (msg.t) {
+      case 'hello':
+        return this.onHello(from, msg.m, msg.via);
+      case 'rs':
+        return this.onRs(msg);
+      case 'intent':
+        return this.isHost ? this.onIntent(from, msg.i) : undefined;
+      case 'res':
+        return this.isHost ? this.onRes(from, msg.key, msg.d) : undefined;
+      case 'shown':
+        return this.onShown(from, msg);
+      case 'share':
+        this.priv.shares[msg.owner] = [msg.x, msg.y1, msg.y2];
+        return this.save();
+    }
+  }
+
+  private onHello(from: string, m: Member, via?: string) {
+    if (!this.rs) return;
+    if (!this.isHost) {
+      // Pass the newcomer on to the host and relay the shared state back to them.
+      if (m.id !== from || via) return;
+      this.guests.add(from);
+      this.sendRs(from);
+      return this.net.send(this.rs.host, { t: 'hello', m, via: this.me.id });
+    }
+    if (m.id !== from && !via) return;
+    const rs = this.rs;
+    const known = this.memberOf(m.id);
+    if (known) {
+      if (known.pk !== m.pk) return; // someone else claiming this id
+      return this.alive(m.id) ? this.sendRs(m.id) : undefined;
+    }
+    if (rs.phase !== 'lobby' && m.role !== 'display') return; // games are closed once started
+    this.commitRs({ ...rs, members: [...rs.members, { id: m.id, name: m.name.slice(0, 24), pk: m.pk, role: m.role }] });
+  }
+
+  private onRs(msg: { p: string; s: string; by: string }) {
+    let next: RoomState;
+    try {
+      next = JSON.parse(msg.p);
+    } catch {
+      return;
+    }
+    const cur = this.rs;
+    const signer = next.members.find((m) => m.id === msg.by);
+    if (!signer || next.host !== msg.by || !verify(msg.s, msg.p, signer.pk)) return;
+    if (!cur && this.joinCode && next.code !== this.joinCode) return;
+    if (cur) {
+      if (next.code !== cur.code || next.v <= cur.v) return;
+      const known = cur.members.find((m) => m.id === msg.by);
+      if (!known || known.pk !== signer.pk) return;
+      const rank = (id: string) => cur.members.findIndex((m) => m.id === id);
+      // Accept a new host only if ours is gone or the sender outranks it.
+      if (msg.by !== cur.host && this.alive(cur.host) && rank(msg.by) > rank(cur.host)) return;
+    }
+    const hostChanged = cur && cur.host !== next.host;
+    this.rsRaw = { p: msg.p, s: msg.s };
+    if (!cur) {
+      this.rs = next;
+      this.load();
+    }
+    this.adopt(next);
+    if (hostChanged) this.resendAnswers();
+  }
+
+  // ---------- state changes ----------
+  private adopt(next: RoomState) {
+    const prev = this.rs;
+    this.rs = next;
+    // Link to every member; the lower id dials to avoid both sides dialling.
+    for (const m of next.members) if (m.id > this.me.id && !this.alive(m.id)) this.net.connect(m.id);
+    if (next.phase === 'deal' && prev?.phase !== 'deal') this.beginDeal();
+    if (next.deck && this.seat >= 0 && !this.priv.hand.length) this.takeHand();
+    this.trackShown(prev);
+    this.settleShown();
+    if (!this.isHost) for (const g of this.guests) this.sendRs(g);
+    this.runJobs();
+    if (this.isHost) queueMicrotask(() => this.autopilot());
+    this.save();
+    this.emit();
+  }
+
+  private beginDeal() {
+    if (this.seat < 0) return;
+    if (!this.priv.k1) {
+      this.priv.k1 = scalarHex(randScalar());
+      this.priv.k2 = scalarHex(randScalar());
+    }
+    for (const id of this.net.peers()) this.resendShares(id);
+  }
+
+  private resendShares(to: string) {
+    const rs = this.rs;
+    const n = rs?.seats.length ?? 0;
+    if (!rs || rs.phase === 'lobby' || this.seat < 0 || n < 3 || !this.priv.k1) return;
+    const target = rs.seats.indexOf(to);
+    if (target < 0) return;
+    // Deterministic shares: x is the recipient's seat (1-based), coefficients from the key.
+    const s1 = this.shares('1', hexScalar(this.priv.k1), n);
+    const s2 = this.shares('2', hexScalar(this.priv.k2!), n);
+    this.net.send(to, { t: 'share', owner: this.seat, x: target + 1, y1: s1[target][1], y2: s2[target][1] });
+  }
+  // Kept with the keys: shares from a fresh polynomial would not combine with old ones.
+  private shares(tag: '1' | '2', k: bigint, n: number) {
+    const mine = (this.priv.myShares ??= {});
+    if (!mine[tag]) {
+      mine[tag] = split(k, n, threshold(n));
+      this.save();
+    }
+    return mine[tag]!;
+  }
+
+  private takeHand() {
+    const d = this.rs!.deck!;
+    const n = this.rs!.seats.length;
+    if (d.u.length < n + 1) return;
+    const [k1, k2] = this.keysOf(this.seat);
+    this.priv.hand = d.u[n]
+      .map((h, pos) => (this.owner(pos) === this.seat ? pointCard(unlock(unlock(h, k2), k1)) : undefined))
+      .filter((c): c is Card => !!c);
+  }
+
+  /** Hand of a seat whose keys are public. */
+  publicHand(seat: number): Card[] {
+    const rs = this.rs!;
+    const d = rs.deck!;
+    const r = rs.revealed[seat] ?? rs.audit[seat];
+    if (!r || d.u.length < rs.seats.length + 1) return [];
+    return d.u[rs.seats.length]
+      .map((h, pos) => (this.owner(pos) === seat ? pointCard(unlock(unlock(h, hexScalar(r.k2)), hexScalar(r.k1))) : undefined))
+      .filter((c): c is Card => !!c);
+  }
+
+  private trackShown(prev?: RoomState) {
+    const rs = this.rs!;
+    for (const a of rs.autoShown.slice(prev?.autoShown.length ?? 0)) {
+      const sug = rs.game!.log[a.at];
+      if (sug?.t === 'suggest' && sug.p === this.seat) {
+        const by = rs.refutes.find((r) => r.at === a.at && r.commit === undefined)?.seat ?? -1;
+        this.priv.seen.push({ by, card: a.card });
+        this.priv.notes[a.card] = 'x';
+      }
+    }
+  }
+
+  // ---------- intents (host) ----------
+  /** UI entry point. */
+  intent(i: RoomIntent) {
+    if (i.t === 'refute' && i.shown) return; // use refute()
+    this.toHost({ t: 'intent', i });
+  }
+
+  /** Refute privately: the card goes straight to the suggester, the host gets a commitment. */
+  refute(card: Card | null) {
+    const rs = this.rs!;
+    const g = rs.game!;
+    const at = g.log.findLastIndex((e) => e.t === 'suggest');
+    if (card) {
+      if (!matching(this.priv.hand, g.suggestion!).includes(card)) throw new Error('not in hand');
+      const n = nonce();
+      this.priv.refutes.push({ at, card, nonce: n });
+      this.save();
+      const to = rs.seats[g.suggestion!.by];
+      const m: Msg = { t: 'shown', at, card, nonce: n };
+      if (to === this.me.id) this.onShown(to, m);
+      else this.net.send(to, m);
+      this.toHost({ t: 'intent', i: { t: 'refute', shown: true, commit: commit(card, n) } });
+    } else {
+      if (matching(this.priv.hand, g.suggestion!).length) throw new Error('must show');
+      this.toHost({ t: 'intent', i: { t: 'refute', shown: false } });
+    }
+  }
+
+  private pendingShown: { from: string; at: number; card: Card; nonce: string }[] = [];
+  private onShown(from: string, m: { at: number; card: Card; nonce: string }) {
+    this.pendingShown.push({ from, ...m });
+    this.settleShown();
+  }
+  /** A shown card counts once the host has logged the matching commitment. */
+  private settleShown() {
+    const rs = this.rs;
+    if (!rs?.game) return;
+    this.pendingShown = this.pendingShown.filter((p) => {
+      const r = rs.refutes.find((x) => x.at === p.at && rs.seats[x.seat] === p.from);
+      if (!r) return true;
+      const sug = rs.game!.log[p.at];
+      const ok = r.commit === commit(p.card, p.nonce) && sug?.t === 'suggest' && [sug.s.suspect, sug.s.weapon, sug.s.room].includes(p.card as never);
+      if (ok && !this.priv.seen.some((s) => s.card === p.card && s.by === r.seat)) {
+        this.priv.seen.push({ by: r.seat, card: p.card });
+        this.priv.notes[p.card] = 'x';
+        this.save();
+        this.emit();
+      }
+      return false;
+    });
+  }
+
+  private onIntent(from: string, i: RoomIntent) {
+    const rs = this.rs!;
+    const seat = rs.seats.indexOf(from);
+    const next = structuredClone(rs);
+    try {
+      switch (i.t) {
+        case 'pick': {
+          if (rs.phase !== 'lobby') return;
+          const m = next.members.find((x) => x.id === from);
+          if (!m || m.role !== 'player') return;
+          if (i.suspect && (!isSuspect(i.suspect) || next.members.some((x) => x.suspect === i.suspect && x.id !== from))) return;
+          m.suspect = i.suspect ?? undefined;
+          return this.commitRs(next);
+        }
+        case 'start': {
+          if (rs.phase !== 'lobby' || from !== rs.host) return;
+          const players = next.members.filter((m) => m.role === 'player' && m.suspect && this.alive(m.id));
+          if (players.length < 2) return;
+          const rand = () => randInt(1e9) / 1e9;
+          next.game = newGame(players.map((m) => ({ id: m.id, suspect: m.suspect! })), weaponRoomsFrom(rand));
+          next.seats = next.game.players.map((p) => p.id);
+          const pts = (cs: readonly Card[]) => cs.map(cardPoint);
+          next.deck = { r1: [{ s: pts(SUSPECTS), w: pts(WEAPONS), r: pts(ROOMS) }], r2: [], u: [] };
+          next.phase = 'deal';
+          return this.commitRs(next);
+        }
+        case 'leave': {
+          if (seat < 0 || rs.phase !== 'play' || rs.revealed[seat]) return;
+          if (!this.keysMatch(seat, i.k1, i.k2)) return;
+          next.revealed[seat] = { k1: i.k1, k2: i.k2 };
+          next.game = forfeit(next.game!, seat);
+          return this.commitRs(this.checkOver(next));
+        }
+        case 'remove': {
+          const n = rs.seats.length;
+          const target = rs.seats[i.seat];
+          if (seat < 0 || rs.phase !== 'play' || n < 3 || rs.removal || rs.revealed[i.seat] || !target) return;
+          const gone = this.lastSeen.get(target);
+          if (this.alive(target) || gone === undefined || this.now() - gone < ABSENT_MS) return;
+          next.removal = { seat: i.seat, shares: {} };
+          return this.commitRs(next);
+        }
+      }
+      if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse) return;
+      const g = rs.game;
+      switch (i.t) {
+        case 'roll': {
+          if (g.turn !== seat || g.phase !== 'start') return;
+          const partner = from !== rs.host ? rs.host : rs.seats.find((id, s) => s !== seat && this.alive(id) && !rs.revealed[s]);
+          if (!partner) return;
+          next.dice = { seat, partner };
+          return this.commitRs(next);
+        }
+        case 'refute': {
+          if (g.phase !== 'refute' || g.suggestion!.refuter !== seat) return;
+          if (i.shown && typeof i.commit !== 'string') return;
+          next.game = apply(g, seat, { t: 'refute', shown: i.shown });
+          next.refutes.push({ at: g.log.findLastIndex((e) => e.t === 'suggest'), seat, commit: i.shown ? i.commit : undefined });
+          return this.commitRs(next);
+        }
+        case 'accuse': {
+          if (g.turn !== seat || g.phase === 'refute' || g.phase === 'over') return;
+          if (!isSuspect(i.suspect) || !isWeapon(i.weapon) || !isRoom(i.room)) return;
+          const order = rs.seats.map((_, s) => s).filter((s) => s !== seat);
+          next.accuse = { seat, s: i.suspect, w: i.weapon, r: i.room, order, step: 0, vals: [...rs.deck!.envelope!] };
+          return this.commitRs(next);
+        }
+        case 'passage':
+        case 'move':
+        case 'suggest':
+        case 'end':
+          next.game = apply(g, seat, i);
+          return this.commitRs(next);
+      }
+    } catch (e) {
+      console.warn('rejected intent', i, e);
+    }
+  }
+
+  private keysMatch(seat: number, k1: string, k2: string) {
+    // The keys must open this seat's dealt cards to real cards.
+    const d = this.rs!.deck!;
+    const n = this.rs!.seats.length;
+    try {
+      return d.u[n].every((h, pos) => this.owner(pos) !== seat || !!pointCard(unlock(unlock(h, hexScalar(k2)), hexScalar(k1))));
+    } catch {
+      return false;
+    }
+  }
+
+  private checkOver(next: RoomState): RoomState {
+    if (next.game?.phase === 'over' && next.phase === 'play') next.phase = 'audit';
+    return next;
+  }
+
+  /** Host plays for seats whose keys are public: refutes from their open hand, ends their turns. */
+  private autopilot() {
+    const rs = this.rs;
+    if (!this.isHost || !rs?.game || rs.phase !== 'play' || rs.dice || rs.accuse) return;
+    const g = rs.game;
+    if (g.phase === 'refute' && rs.revealed[g.suggestion!.refuter]) {
+      const seat = g.suggestion!.refuter;
+      const card = matching(this.publicHand(seat), g.suggestion!)[0];
+      const next = structuredClone(rs);
+      const at = g.log.findLastIndex((e) => e.t === 'suggest');
+      next.game = apply(g, seat, { t: 'refute', shown: !!card });
+      next.refutes.push({ at, seat });
+      if (card) next.autoShown.push({ at, card });
+      this.commitRs(next);
+    } else if (g.players[g.turn].out && g.phase !== 'refute' && g.phase !== 'over') {
+      const next = structuredClone(rs);
+      // forfeit() ends the turn of a seat it puts out; re-run it for a seat already out.
+      next.game = forfeit({ ...g, players: g.players.map((p, i) => (i === g.turn ? { ...p, out: false } : p)) }, g.turn);
+      this.commitRs(next);
+    }
+  }
+
+  // ---------- jobs ----------
+  /** Work the shared state is waiting on. Pure function of RoomState. */
+  jobs(): Job[] {
+    const rs = this.rs;
+    if (!rs) return [];
+    const n = rs.seats.length;
+    const out: Job[] = [];
+    const d = rs.deck;
+    if (rs.phase === 'deal' && d) {
+      if (d.r1.length <= n) out.push({ key: `s1:${d.r1.length - 1}`, kind: 's1', seat: d.r1.length - 1, who: this.actor(d.r1.length - 1) });
+      else if (d.r2.length <= n) out.push({ key: `s2:${d.r2.length - 1}`, kind: 's2', seat: d.r2.length - 1, who: this.actor(d.r2.length - 1) });
+      else if (d.u.length <= n) out.push({ key: `u:${d.u.length - 1}`, kind: 'u', seat: d.u.length - 1, who: this.actor(d.u.length - 1) });
+    }
+    if (rs.dice) {
+      const k = `d:${rs.game!.seq}`;
+      if (!rs.dice.c) out.push({ key: `${k}:c`, kind: 'dc', seat: rs.dice.seat, who: this.actor(rs.dice.seat) });
+      else if (rs.dice.r2 === undefined) out.push({ key: `${k}:p`, kind: 'dp', who: rs.dice.partner });
+      else out.push({ key: `${k}:r`, kind: 'dr', seat: rs.dice.seat, who: this.actor(rs.dice.seat) });
+    }
+    if (rs.accuse) {
+      const a = rs.accuse;
+      const k = `a:${rs.game!.seq}`;
+      if (a.step < a.order.length) out.push({ key: `${k}:${a.step}`, kind: 'au', seat: a.order[a.step], who: this.actor(a.order[a.step]) });
+      else out.push({ key: `${k}:f`, kind: 'af', seat: a.seat, who: rs.seats[a.seat] });
+    }
+    if (rs.removal) {
+      for (let s = 0; s < n; s++)
+        if (s !== rs.removal.seat && !rs.revealed[s] && !rs.removal.shares[s])
+          out.push({ key: `rm:${rs.removal.seat}:${s}`, kind: 'rm', seat: s, who: rs.seats[s] });
+    }
+    if (rs.phase === 'audit') {
+      for (let s = 0; s < n; s++)
+        if (!rs.audit[s] && !rs.revealed[s]) out.push({ key: `au:${s}`, kind: 'audit', seat: s, who: rs.seats[s] });
+    }
+    return out;
+  }
+
+  private runJobs() {
+    for (const j of this.jobs()) {
+      if (j.who !== this.me.id) continue;
+      let d = this.priv.answered[j.key];
+      if (d === undefined) {
+        d = this.work(j);
+        if (d === undefined) continue;
+        this.priv.answered[j.key] = d;
+      }
+      const msg: Msg = { t: 'res', key: j.key, d };
+      if (this.isHost) queueMicrotask(() => this.onRes(this.me.id, j.key, d));
+      else this.net.send(this.rs!.host, msg);
+    }
+  }
+  private resendAnswers() {
+    this.runJobs();
+  }
+
+  /** My contribution to a job. */
+  private work(j: Job): any {
+    const rs = this.rs!;
+    const d = rs.deck!;
+    const lockAll = (a: string[], k: bigint) => shuffle(a.map((h) => lock(h, k)), Math.random);
+    switch (j.kind) {
+      case 's1': {
+        const [k1] = this.keysOf(j.seat!);
+        const prev = d.r1[j.seat!];
+        return { s: lockAll(prev.s, k1), w: lockAll(prev.w, k1), r: lockAll(prev.r, k1) };
+      }
+      case 's2':
+        return lockAll(d.r2[j.seat!], this.keysOf(j.seat!)[1]);
+      case 'u': {
+        const [k1, k2] = this.keysOf(j.seat!);
+        return d.u[j.seat!].map((h, pos) => (this.owner(pos) === j.seat ? h : unlock(unlock(h, k2), k1)));
+      }
+      case 'dc': {
+        const r1 = randInt(6);
+        const n = nonce();
+        this.priv.answered[`${j.key}:secret`] = { r1, n };
+        return commit(String(r1), n);
+      }
+      case 'dp':
+        return randInt(6);
+      case 'dr':
+        return this.priv.answered[j.key.replace(/:r$/, ':c:secret')];
+      case 'au':
+        return rs.accuse!.vals.map((h) => unlock(h, this.keysOf(j.seat!)[0]));
+      case 'af': {
+        const [k1] = this.keysOf(j.seat!);
+        const cards = rs.accuse!.vals.map((h) => pointCard(unlock(h, k1)));
+        const a = rs.accuse!;
+        return cards[0] === a.s && cards[1] === a.w && cards[2] === a.r;
+      }
+      case 'rm': {
+        const sh = this.priv.shares[rs.removal!.seat];
+        return sh ?? undefined;
+      }
+      case 'audit':
+        return { k1: this.priv.k1!, k2: this.priv.k2!, refutes: this.priv.refutes } satisfies Audit;
+    }
+  }
+
+  /** Host: take a contribution if it answers the current job. */
+  private onRes(from: string, key: string, data: any) {
+    const rs = this.rs;
+    if (!rs || !this.isHost) return;
+    const j = this.jobs().find((x) => x.key === key);
+    if (!j || j.who !== from) return;
+    const next = structuredClone(rs);
+    const n = rs.seats.length;
+    const isPts = (a: unknown, len: number) => Array.isArray(a) && a.length === len && a.every((x) => typeof x === 'string');
+    const d = next.deck!;
+    try {
+      switch (j.kind) {
+        case 's1': {
+          const prev = d.r1[j.seat!];
+          if (!isPts(data.s, prev.s.length) || !isPts(data.w, prev.w.length) || !isPts(data.r, prev.r.length)) return;
+          d.r1.push({ s: data.s, w: data.w, r: data.r });
+          if (d.r1.length === n + 1) {
+            const last = d.r1[n];
+            d.envelope = [last.s[0], last.w[0], last.r[0]];
+            d.r2.push([...last.s.slice(1), ...last.w.slice(1), ...last.r.slice(1)]);
+          }
+          break;
+        }
+        case 's2':
+          if (!isPts(data, N_CARDS - 3)) return;
+          d.r2.push(data);
+          if (d.r2.length === n + 1) d.u.push(d.r2[n]);
+          break;
+        case 'u':
+          if (!isPts(data, N_CARDS - 3)) return;
+          d.u.push(data);
+          if (d.u.length === n + 1) next.phase = 'play';
+          break;
+        case 'dc':
+          if (typeof data !== 'string') return;
+          next.dice!.c = data;
+          break;
+        case 'dp':
+          if (!Number.isInteger(data) || data < 0 || data > 5) return;
+          next.dice!.r2 = data;
+          break;
+        case 'dr': {
+          const { r1, n: nn } = data ?? {};
+          if (!Number.isInteger(r1) || r1 < 0 || r1 > 5 || commit(String(r1), nn) !== rs.dice!.c) return;
+          const value = ((r1 + rs.dice!.r2!) % 6) + 1;
+          next.game = apply(rs.game!, rs.dice!.seat, { t: 'roll', value });
+          delete next.dice;
+          break;
+        }
+        case 'au':
+          if (!isPts(data, 3)) return;
+          next.accuse!.vals = data;
+          next.accuse!.step += 1;
+          break;
+        case 'af': {
+          const a = rs.accuse!;
+          next.game = apply(rs.game!, a.seat, { t: 'accuse', suspect: a.s, weapon: a.w, room: a.r, correct: data === true });
+          delete next.accuse;
+          break;
+        }
+        case 'rm': {
+          if (!Array.isArray(data) || data.length !== 3) return;
+          const rm = next.removal!;
+          rm.shares[j.seat!] = data as [number, string, string];
+          const got = Object.values(rm.shares);
+          if (got.length >= threshold(n)) {
+            const k1 = scalarHex(combine(got.map(([x, y1]) => [x, y1])));
+            const k2 = scalarHex(combine(got.map(([x, , y2]) => [x, y2])));
+            if (!this.keysMatch(rm.seat, k1, k2)) return;
+            next.revealed[rm.seat] = { k1, k2 };
+            next.game = forfeit(next.game!, rm.seat);
+            delete next.removal;
+          }
+          break;
+        }
+        case 'audit':
+          if (typeof data?.k1 !== 'string' || typeof data?.k2 !== 'string' || !Array.isArray(data.refutes)) return;
+          next.audit[j.seat!] = data;
+          if (rs.seats.every((_, s) => next.audit[s] || next.revealed[s])) next.phase = 'done';
+          break;
+      }
+    } catch (e) {
+      console.warn('bad contribution', key, e);
+      return;
+    }
+    this.commitRs(this.checkOver(next));
+  }
+}

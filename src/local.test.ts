@@ -11,7 +11,7 @@ it('local session rejects false refutes and records shown cards', async () => {
   s.state.canSuggest = true;
   await s.send({ t: 'suggest', suspect: 'lulu', weapon: 'sayf' });
   // Walk refuters until someone can show.
-  while (s.state.phase === 'refute') {
+  while ((s.state.phase as string) === 'refute') {
     const can = matching(s.hand(), s.state.suggestion!);
     if (can.length) {
       await expect(s.send({ t: 'refute', card: null })).rejects.toThrow('invalid refute');

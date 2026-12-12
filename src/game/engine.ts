@@ -262,6 +262,20 @@ export function apply(prev: State, p: number, a: Action): State {
   return fail('unknown action');
 }
 
+/** A seat leaves the game (left on purpose or removed): out, and skipped. */
+export function forfeit(prev: State, p: number): State {
+  const s: State = structuredClone(prev);
+  s.seq += 1;
+  if (s.phase === 'over' || s.players[p].out) return s;
+  s.players[p].out = true;
+  if (s.players.every((x) => x.out)) {
+    s.phase = 'over';
+    s.log.push({ t: 'over' });
+    return s;
+  }
+  return s.turn === p && s.phase !== 'refute' ? endTurn(s, p) : s;
+}
+
 function endTurn(s: State, p: number): State {
   s.log.push({ t: 'end', p });
   s.turn = nextSeat(s, p);
