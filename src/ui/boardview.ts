@@ -22,7 +22,8 @@ export class BoardView {
     this.flat.onPick = (p) => this.onPick?.(p);
     this.btn = h('button', { class: 'board-toggle', onclick: () => this.use(this.deep ? '2d' : '3d') }) as HTMLButtonElement;
     this.el = h('div', { class: 'board-box' }, this.flat.canvas, this.btn);
-    this.use(store.get('board') === '2d' ? '2d' : '3d');
+    this.forced = flatOnly(); // a TV's controller never builds the 3D board: compiling it stalls the phone mid-deal
+    this.use(this.forced || store.get('board') === '2d' ? '2d' : '3d', false);
   }
 
   draw() {
@@ -51,7 +52,7 @@ export class BoardView {
     this.show('2d');
     import('./board3d')
       .then(({ Board3D }) => {
-        if (this.forced) return; // the TV came online while it loaded
+        if (this.forced || this.flatOnly()) return; // the TV came online while it loaded
         const deep = new Board3D(this.getState, this.images);
         deep.onPick = (p) => this.onPick?.(p);
         this.deep = deep;
