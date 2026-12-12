@@ -29,6 +29,8 @@ const WALL_BACK = 1.7;
 const MOON = new THREE.Vector3(-10, 12, -9);
 /** Rooms under the sky; the rest are roofed, so the moon doesn't reach inside. */
 const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
+/** The garden square whose west edge holds the gate in from the grounds. */
+const GATE = { x: 0, y: 12 };
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
@@ -939,6 +941,21 @@ export class Board3D {
       solid.caps.push(along(vertical, 1.04, 0.04, 0.06, c, 0.76));
       for (const off of [-0.5, 0.5]) railStone.push(along(vertical, 0.1, 0.84, 0.1, c, 0, off));
     };
+    // The way in, for show: a gateway from the west walk into the garden, its iron gates swung open.
+    const gate = (c: THREE.Vector3) => {
+      const gilt = (geo: THREE.BufferGeometry) => solid.caps.push(geo);
+      for (const off of [-0.5, 0.5]) {
+        railStone.push(along(true, 0.26, 1.3, 0.26, c, 0, off));
+        gilt(along(true, 0.32, 0.06, 0.32, c, 1.3, off));
+        gilt(new THREE.SphereGeometry(0.07, 12, 8).translate(c.x, 1.43, c.z + off));
+        // A leaf hinged on the pier, opened inward to the garden.
+        const leaf = [along(true, 0.42, 0.035, 0.035, c, 0.1), along(true, 0.42, 0.035, 0.035, c, 0.95), ...[0, 1, 2, 3].map((i) => along(true, 0.025, 0.85, 0.025, c, 0.1, -0.19 + i * 0.127))];
+        for (const g of leaf)
+          railIron.push(g.translate(-c.x, 0, -c.z - 0.21).rotateY(off > 0 ? -1.15 : -(Math.PI - 1.15)).translate(c.x, 0, c.z + off - Math.sign(off) * 0.13));
+      }
+      railIron.push(new THREE.TorusGeometry(0.5, 0.03, 8, 24, Math.PI).rotateY(Math.PI / 2).translate(c.x, 1.3, c.z));
+      railStone.push(new THREE.BoxGeometry(0.5, 0.02, 1.0).translate(c.x - 0.2, 0.01, c.z)); // a threshold out to the walk
+    };
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const back = !vertical && b.y <= 2 && !roomAt(a) && !isCorridor(a) && !isFountain(a); // the house's north wall, behind everything
@@ -946,7 +963,8 @@ export class Board3D {
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
       if (openAir(a) && openAir(b)) {
-        fence(vertical, c);
+        if (vertical && b.x === GATE.x && b.y === GATE.y) gate(c);
+        else fence(vertical, c);
         continue;
       }
       set.walls.push(new THREE.BoxGeometry(w, WALL_BACK, d).translate(c.x, WALL_BACK / 2, c.z));

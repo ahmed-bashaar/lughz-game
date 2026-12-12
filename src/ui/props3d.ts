@@ -221,6 +221,7 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       glb(g, 'tierfountain', 1.9, 3.2, { w: 1.7 }, (s) => fountain(s, 1.9, 3.2, 0.7));
       spray(g, 1.9, 3.2, 1.3, 0.45, 0.45);
       // Stepping-stone walks from both doors to the fountain, and on to the benches.
+      path(g, 0.25, 6.5, 1.5, 4.5); // in from the garden gate
       path(g, 6.8, 1.5, 3.1, 2.6); path(g, 7.8, 4.5, 3.1, 3.8); path(g, 5.3, 1.9, 5.4, 1.1); path(g, 1.6, 4.5, 1.0, 5.1);
       bench(g, 0.45, 5.2, E);
       bench(g, 5.4, 0.45);
