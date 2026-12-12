@@ -32,8 +32,8 @@ const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
-/** Walls facing the camera are cut down to this, dollhouse-style, so the rooms behind them show. */
-const WALL_CUT = WALL_BACK / 2;
+/** Walls facing the camera are see-through to this degree, so the rooms behind them show. */
+const FACING_OPACITY = 0.5;
 const DOOR = 1.25; // top of a doorway
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
@@ -799,28 +799,21 @@ export class Board3D {
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
 
-    // Dollhouse walls: full height; those facing the camera are solid to half and see-through above; open at doorways.
-    const walls: THREE.BufferGeometry[] = [];
-    const caps: THREE.BufferGeometry[] = [];
-    const bands: THREE.BufferGeometry[] = [];
-    const ghosts: THREE.BufferGeometry[] = [];
+    // Dollhouse walls, all full height; the ones facing the camera are see-through so the rooms behind show. Open at doorways.
+    const parts = () => ({ walls: [] as THREE.BufferGeometry[], caps: [] as THREE.BufferGeometry[], bands: [] as THREE.BufferGeometry[] });
+    const solid = parts();
+    const facing = parts();
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const back = !vertical && b.y <= 2 && !roomAt(a) && !isCorridor(a) && !isFountain(a); // the house's north wall, behind everything
-      const hgt = vertical || back ? WALL_BACK : WALL_CUT;
+      const set = vertical || back ? solid : facing;
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
-      walls.push(new THREE.BoxGeometry(w, hgt, d).translate(c.x, hgt / 2, c.z));
-      if (hgt >= 0.5) bands.push(tileBand(w + 0.012, d + 0.012, c));
-      caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
-      if (hgt < WALL_BACK) {
-        // The rest of the wall is still there, only see-through: a faint pane up to a gilt rail at full height.
-        const up = WALL_BACK - hgt;
-        ghosts.push(new THREE.BoxGeometry(vertical ? 0.08 : w, up, vertical ? d : 0.08).translate(c.x, hgt + up / 2, c.z));
-        caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
-      }
+      set.walls.push(new THREE.BoxGeometry(w, WALL_BACK, d).translate(c.x, WALL_BACK / 2, c.z));
+      set.bands.push(tileBand(w + 0.012, d + 0.012, c));
+      set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
     }
-    // A stone sill across every doorway.
+    // A stone sill across every doorway, and the wall carrying on over it.
     const sills: THREE.BufferGeometry[] = [];
     for (let y = 0; y < SIZE; y++)
       for (let x = 0; x < SIZE; x++)
@@ -828,22 +821,23 @@ export class Board3D {
           if (isOpening({ x, y }, q)) {
             const vertical = q.x > x;
             sills.push(vertical ? new THREE.BoxGeometry(0.22, 0.035, 0.92).translate(...at(q.x, y + 0.5, 0.018).toArray()) : new THREE.BoxGeometry(0.92, 0.035, 0.22).translate(...at(x + 0.5, q.y, 0.018).toArray()));
-            // The wall carries on over the door, so a doorway lets through only a door-sized patch of moonlight.
+            const set = vertical ? solid : facing;
             const c = vertical ? at(q.x, y + 0.5) : at(x + 0.5, q.y);
-            const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.08];
-            (vertical ? walls : ghosts).push(new THREE.BoxGeometry(w, WALL_BACK - DOOR, d).translate(c.x, (WALL_BACK + DOOR) / 2, c.z));
-            caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, (vertical ? d : 0.14) + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
+            const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
+            set.walls.push(new THREE.BoxGeometry(w, WALL_BACK - DOOR, d).translate(c.x, (WALL_BACK + DOOR) / 2, c.z));
+            set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
           }
     this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
-    const wallMesh = new THREE.Mesh(mergeGeometries(walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
-    const ghostMesh = new THREE.Mesh(mergeGeometries(ghosts)!, new THREE.MeshStandardMaterial({ color: '#efe4cc', roughness: 0.2, transparent: true, opacity: 0.14, depthWrite: false }));
-    wallMesh.castShadow = ghostMesh.castShadow = true; // whole walls, so every shadow has a wall behind it
-    this.scene.add(
-      wallMesh,
-      ghostMesh,
-      new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 })),
-      new THREE.Mesh(mergeGeometries(bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 })),
-    );
+    for (const [set, opacity] of [[solid, 1], [facing, FACING_OPACITY]] as const) {
+      const see = opacity < 1 ? { transparent: true, opacity, depthWrite: false } : {};
+      const meshes = [
+        new THREE.Mesh(mergeGeometries(set.walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85, ...see }), 'plaster', 1, 1, 0.6)),
+        new THREE.Mesh(mergeGeometries(set.caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35, ...see })),
+        new THREE.Mesh(mergeGeometries(set.bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3, ...see })),
+      ];
+      meshes[0].castShadow = true; // see-through walls still shade, like the walls they are
+      this.scene.add(...meshes);
+    }
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
     for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
