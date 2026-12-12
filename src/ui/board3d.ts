@@ -788,7 +788,11 @@ export class Board3D {
         roof.position.set((H * MOON.x) / MOON.y, H, (H * MOON.z) / MOON.y);
         roof.castShadow = true;
         roof.layers.set(1); // seen by the moon's shadow camera only
-        this.scene.add(roof);
+        // Under the roof, a hanging lamp lights the room instead.
+        const ceiling = new THREE.PointLight(0xffc27a, 4, Math.max(q.w, q.h) + 2, 1.2);
+        const c = roomCentre(room);
+        ceiling.position.copy(at(c.x, c.y, 2.2));
+        this.scene.add(roof, ceiling);
       }
 
       const trap = TRAPS[room];
