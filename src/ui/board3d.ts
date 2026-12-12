@@ -799,10 +799,11 @@ export class Board3D {
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
 
-    // Dollhouse walls: full height, but those facing the camera are cut to half; open at doorways.
+    // Dollhouse walls: full height; those facing the camera are solid to half and see-through above; open at doorways.
     const walls: THREE.BufferGeometry[] = [];
     const caps: THREE.BufferGeometry[] = [];
     const bands: THREE.BufferGeometry[] = [];
+    const ghosts: THREE.BufferGeometry[] = [];
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const back = !vertical && b.y <= 2 && !roomAt(a) && !isCorridor(a) && !isFountain(a); // the house's north wall, behind everything
@@ -812,6 +813,12 @@ export class Board3D {
       walls.push(new THREE.BoxGeometry(w, hgt, d).translate(c.x, hgt / 2, c.z));
       if (hgt >= 0.5) bands.push(tileBand(w + 0.012, d + 0.012, c));
       caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
+      if (hgt < WALL_BACK) {
+        // The rest of the wall is still there, only see-through: a faint pane up to a gilt rail at full height.
+        const up = WALL_BACK - hgt;
+        ghosts.push(new THREE.BoxGeometry(vertical ? 0.08 : w, up, vertical ? d : 0.08).translate(c.x, hgt + up / 2, c.z));
+        caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, WALL_BACK + 0.03, c.z));
+      }
     }
     // A stone sill across every doorway.
     const sills: THREE.BufferGeometry[] = [];
@@ -821,8 +828,12 @@ export class Board3D {
           if (isOpening({ x, y }, q))
             sills.push(q.x > x ? new THREE.BoxGeometry(0.22, 0.035, 0.92).translate(...at(q.x, y + 0.5, 0.018).toArray()) : new THREE.BoxGeometry(0.92, 0.035, 0.22).translate(...at(x + 0.5, q.y, 0.018).toArray()));
     this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
+    const wallMesh = new THREE.Mesh(mergeGeometries(walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
+    const ghostMesh = new THREE.Mesh(mergeGeometries(ghosts)!, new THREE.MeshStandardMaterial({ color: '#efe4cc', roughness: 0.2, transparent: true, opacity: 0.14, depthWrite: false }));
+    wallMesh.castShadow = ghostMesh.castShadow = true; // whole walls, so every shadow has a wall behind it
     this.scene.add(
-      new THREE.Mesh(mergeGeometries(walls)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6)),
+      wallMesh,
+      ghostMesh,
       new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 })),
       new THREE.Mesh(mergeGeometries(bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 })),
     );
