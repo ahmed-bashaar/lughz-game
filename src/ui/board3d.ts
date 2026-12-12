@@ -32,8 +32,8 @@ const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
-const WALL_SIDE = 1.1;
-const WALL_IN = 0.75;
+/** Walls facing the camera are cut down to this, dollhouse-style, so the rooms behind them show. */
+const WALL_CUT = WALL_BACK / 2;
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
 /** A strip of zellige, wrapped round a wall's foot; the pattern repeats every 0.4 along its length. */
@@ -783,7 +783,7 @@ export class Board3D {
 
       if (!OPEN_AIR.includes(room)) {
         // An unseen roof that only casts shadow, shifted against the moon so its shadow lands on the room's own floor.
-        const H = 2.5;
+        const H = WALL_BACK;
         const roof = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
         roof.position.set((H * MOON.x) / MOON.y, H, (H * MOON.z) / MOON.y);
         roof.castShadow = true;
@@ -791,7 +791,7 @@ export class Board3D {
         // Under the roof, a hanging lamp lights the room instead.
         const ceiling = new THREE.PointLight(0xffc27a, 4, Math.max(q.w, q.h) + 2, 1.2);
         const c = roomCentre(room);
-        ceiling.position.copy(at(c.x, c.y, 2.2));
+        ceiling.position.copy(at(c.x, c.y, 1.5));
         this.scene.add(roof, ceiling);
       }
 
@@ -799,17 +799,19 @@ export class Board3D {
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
 
-    // Dollhouse walls: tall along the back of the house, waist-high inside, a kerb at the front; open at doorways.
+    // Dollhouse walls: full height, but those facing the camera are cut to half; open at doorways.
     const walls: THREE.BufferGeometry[] = [];
     const caps: THREE.BufferGeometry[] = [];
     const bands: THREE.BufferGeometry[] = [];
+    const casters: THREE.BufferGeometry[] = []; // every wall at full height, so cut-away walls still shade like whole ones
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
-      const outside = !roomAt(a) && !isCorridor(a) && !isFountain(a) ? 'a' : !roomAt(b) && !isCorridor(b) && !isFountain(b) ? 'b' : '';
-      const hgt = !outside ? WALL_IN : vertical ? WALL_SIDE : b.y <= 2 && outside === 'a' ? WALL_BACK : 0.3; // back wall along the north front
+      const back = !vertical && b.y <= 2 && !roomAt(a) && !isCorridor(a) && !isFountain(a); // the house's north wall, behind everything
+      const hgt = vertical || back ? WALL_BACK : WALL_CUT;
       const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
       walls.push(new THREE.BoxGeometry(w, hgt, d).translate(c.x, hgt / 2, c.z));
+      casters.push(new THREE.BoxGeometry(w, WALL_BACK, d).translate(c.x, WALL_BACK / 2, c.z));
       if (hgt >= 0.5) bands.push(tileBand(w + 0.012, d + 0.012, c));
       caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, hgt + 0.03, c.z));
     }
@@ -826,6 +828,10 @@ export class Board3D {
       new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 })),
       new THREE.Mesh(mergeGeometries(bands)!, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 })),
     );
+    const shade = new THREE.Mesh(mergeGeometries(casters)!, new THREE.MeshBasicMaterial());
+    shade.castShadow = true;
+    shade.layers.set(1); // seen by the moon's shadow camera only
+    this.scene.add(shade);
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
     for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
