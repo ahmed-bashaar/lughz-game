@@ -319,7 +319,7 @@ export class Board3D {
 
       if (PASSAGES[room]) {
         // A trapdoor in the corner marks the secret passage.
-        const corner = { maktaba: [q.w - 1, q.h - 1], sath: [0, 0], diwan: [0, q.h - 1], matbakh: [q.w - 1, 0] }[room as 'maktaba'];
+        const corner = { maktaba: [q.w - 1, q.h - 1], sath: [0, 0], majlis: [0, q.h - 1], matbakh: [q.w - 1, 0] }[room as 'maktaba'];
         const { t } = textTexture('⤡', '#ffd36b', 72);
         const trap = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ map: t, color: '#ffffff', transparent: true }));
         const back = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ color: '#120c20' }));

@@ -134,7 +134,7 @@ export class Board {
     });
 
     if (PASSAGES[room]) {
-      const corner = { maktaba: [q.w - 1, q.h - 1], sath: [0, 0], diwan: [0, q.h - 1], matbakh: [q.w - 1, 0] }[room as 'maktaba'];
+      const corner = { maktaba: [q.w - 1, q.h - 1], sath: [0, 0], majlis: [0, q.h - 1], matbakh: [q.w - 1, 0] }[room as 'maktaba'];
       c.fillStyle = 'rgba(212,166,60,0.85)';
       c.font = `${u * 0.7}px system-ui, sans-serif`;
       c.textBaseline = 'middle';
