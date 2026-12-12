@@ -222,10 +222,11 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     };
     const hand = sess.hand();
     // Under each player: a coloured dot per card I know they hold, grey for the rest.
-    const known = (i: number) => i === sess.me ? hand.length : [...grid].filter(([c, row]) => row[i] === 'has' || (!row[i] && n[`${c}@${i}`] === 'v')).length;
-    const head = h('tr', {}, h('th', {}), s.players.map((p, i) => {
-      const size = handSize(i, s.players.length), k = Math.min(known(i), size);
-      return h('th', { style: { '--c': COLORS[p.suspect] }, title: `${nameOf(p.suspect)} · ${k}/${size}`, class: i === sess.me ? 'me' : '' },
+    const others = s.players.map((_, i) => i).filter((i) => i !== sess.me); // my own column is my hand: struck rows say it
+    const known = (i: number) => [...grid].filter(([c, row]) => row[i] === 'has' || (!row[i] && n[`${c}@${i}`] === 'v')).length;
+    const head = h('tr', {}, h('th', {}), others.map((i) => {
+      const p = s.players[i], size = handSize(i, s.players.length), k = Math.min(known(i), size);
+      return h('th', { style: { '--c': COLORS[p.suspect] }, title: `${nameOf(p.suspect)} · ${k}/${size}` },
         thumb(p.suspect),
         h('span', { class: 'dots', 'aria-label': `${k}/${size}` }, Array.from({ length: size }, (_, d) => h('i', { class: d < k ? 'on' : '' }))));
     }));
@@ -235,7 +236,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       const pick = (fn: () => void) => () => (sfx('note', 0.5), (freshNote = k), (openNote = ''), fn());
       const setMark = (m: Mark) => {
         sess.setNote(k, mark === m ? '' : m);
-        if (m === 'v' && mark !== 'v') for (const j of crossRest(grid.get(c)!, i)) sess.setNote(`${c}@${j}`, 'x');
+        if (m === 'v' && mark !== 'v') for (const j of crossRest(grid.get(c)!, i)) if (j !== sess.me) sess.setNote(`${c}@${j}`, 'x');
       };
       return h('div', { class: 'note-pick', role: 'group', 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}`,
         onkeydown: (e: KeyboardEvent) => e.key === 'Escape' && ((openNote = ''), redraw()) },
@@ -248,7 +249,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('button', { class: `num ${num === d ? 'on' : ''}`, 'aria-pressed': String(num === d), onclick: pick(() => sess.setNote(`${k}#`, num === d ? '' : d)) }, d))));
     };
     const rows = (title: string, cards: readonly Card[]) => [
-      h('tr', { class: 'cat' }, h('th', { colspan: String(s.players.length + 1) }, h('span', {}, title))),
+      h('tr', { class: 'cat' }, h('th', { colspan: String(others.length + 1) }, h('span', {}, title))),
       ...cards.map((c) => {
         const row = grid.get(c)!;
         const mine = hand.includes(c);
@@ -258,8 +259,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         return h('tr', { class: look === 's' ? 'struck' : look === 'o' ? 'circled' : '' },
           h('th', {}, h('button', { class: 'name', disabled: mine, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : t('noteName'), onclick: next },
             thumb(c), h('span', {}, nameOf(c)))),
-          row.map((auto, i) => {
-            const k = `${c}@${i}`;
+          others.map((i) => {
+            const auto = row[i], k = `${c}@${i}`;
             const mark: Mark = auto === 'has' ? 'v' : auto === 'not' ? 'x' : ((n[k] ?? '') as Mark);
             const num = n[`${k}#`] ?? '';
             return h('td', { style: { '--c': COLORS[s.players[i].suspect] } },
