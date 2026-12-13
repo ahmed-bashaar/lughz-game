@@ -3,10 +3,11 @@ import type { Suspect } from './game/data';
 import { getLang, t } from './i18n';
 import { h } from './ui/dom';
 import { asset } from './asset';
+import { heat } from './ui/heat';
 
 // Files live in public/audio: music/<track>.mp3, sfx/<name>.mp3, voice/<suspect>-<line>-<ar|en>.mp3.
 type Track = 'menu' | 'game' | 'finale' | 'tension';
-type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'win' | 'lose' | 'tick' | 'turn' | 'note' | 'whoosh' | 'heartbeat' | 'reveal' | 'stamp' | 'gasp' | 'sting' | 'fanfare';
+type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'win' | 'lose' | 'tick' | 'turn' | 'note' | 'whoosh' | 'heartbeat' | 'reveal' | 'stamp' | 'gasp' | 'sting' | 'fanfare' | 'laugh' | 'hmm' | 'applause';
 type Line = 'turn' | 'suggest' | 'show' | 'none' | 'accuse' | 'right' | 'wrong';
 
 const url = (p: string) => asset(`audio/${p}.mp3`);
@@ -39,6 +40,7 @@ function fade(el: HTMLAudioElement, to: number, then?: () => void) {
 
 export function music(track: Track | null) {
   want = track;
+  syncLayer();
   if (!unlocked) return;
   const next = prefs.music ? (mood && track ? 'tension' : track) : null;
   if (playing?.track === next) return;
@@ -54,6 +56,36 @@ export function music(track: Track | null) {
   void el.play().catch(() => {});
   fade(el, speaking ? MUSIC_VOL / 3 : MUSIC_VOL);
   playing = { track: next, el };
+}
+
+// A ticking layer under the game track, louder as the case heats up (ui/heat.ts). Unpitched, so it sits under any music.
+let hot = 0;
+let layer: { el: HTMLAudioElement; vol: number } | undefined;
+function syncLayer() {
+  const vol = unlocked && prefs.music && want === 'game' ? [0, 0.14, 0.26][hot] : 0;
+  if (vol === (layer?.vol ?? 0)) return;
+  if (!vol) {
+    const old = layer!.el;
+    layer = undefined;
+    return fade(old, 0, () => old.pause());
+  }
+  if (!layer) {
+    const el = new Audio(url('sfx/pulse'));
+    el.loop = true;
+    el.volume = 0;
+    void el.play().catch(() => {});
+    layer = { el, vol };
+  }
+  layer.vol = vol;
+  fade(layer.el, vol);
+}
+
+/** The room holds its breath: the music drops out for `ms` (at least a second), then returns. */
+export function hush(ms: number) {
+  const el = playing?.el;
+  if (!el) return;
+  fade(el, 0);
+  setTimeout(() => playing?.el === el && fade(el, speaking ? MUSIC_VOL / 3 : MUSIC_VOL), ms);
 }
 
 /** Suspense music under suggestions and accusations, back to the game track after. */
@@ -120,7 +152,7 @@ export function narrate(voiced: () => boolean, settle: (s: State) => Promise<voi
           return;
       }
     });
-    if (v) music(s.phase === 'over' ? 'finale' : 'game');
+    if (v) (hot = s.phase === 'over' ? 0 : heat(s)), music(s.phase === 'over' ? 'finale' : 'game');
   };
 }
 

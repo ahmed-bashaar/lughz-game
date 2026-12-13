@@ -11,6 +11,10 @@ export type Intent =
   | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: Room }
   | { t: 'end' };
 
+/** Reactions a player can throw to the table. */
+export const EMOTES = ['gasp', 'laugh', 'hmm', 'bravo'] as const;
+export type Emote = (typeof EMOTES)[number];
+
 /** Notebook marks: check (holds it), cross, maybe, and a player's own flag. */
 export type Mark = '' | 'v' | 'x' | '?' | '!';
 
@@ -29,4 +33,7 @@ export interface Session {
   solution?: Envelope;
   send(i: Intent): Promise<void>;
   onChange(cb: () => void): void;
+  /** Network games only: a shared device has nobody to react to. */
+  emote?(k: Emote): void;
+  onEmote?(cb: (seat: number, k: Emote) => void): void;
 }

@@ -24,6 +24,7 @@ import { walkPath } from './path';
 import { plaqueCanvas } from './plaque';
 import { asset } from '../asset';
 import { sfx } from '../audio';
+import { heat } from './heat';
 
 const HALF = SIZE / 2;
 /** World units per board square: the house keeps one size whatever the grid, so props, figures and camera are set in house units. */
@@ -464,6 +465,7 @@ export class Board3D {
   private seenLog = -1;
   private last = performance.now();
   private dirty = true;
+  private sky = new THREE.HemisphereLight(0x8a9cd0, 0x2a1a20, 0.3);
   private wasConnected = false;
   private textures = new Map<string, THREE.Texture>();
   private wide: THREE.Vector3 | null = OVERVIEW_DIR; // the tilt of the whole-board view the camera is in, if it is
@@ -509,7 +511,7 @@ export class Board3D {
     // Night indigo: the far garden melts into it.
     this.scene.background = new THREE.Color('#141033');
     this.scene.fog = new THREE.Fog('#141033', 48, 85);
-    this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x2a1a20, 0.3));
+    this.scene.add(this.sky);
     const moon = new THREE.DirectionalLight(0xc8d4ff, 2.6);
     moon.position.copy(MOON); // from behind the house and to the side, so shadows fall toward the viewer where they can be seen
     moon.castShadow = true;
@@ -594,6 +596,9 @@ export class Board3D {
 
   draw() {
     const s = this.getState();
+    // As the case heats up the night closes in: less sky light, so the lantern pools stand out.
+    const sky = 0.3 - 0.08 * heat(s);
+    if (this.sky.intensity !== sky) (this.sky.intensity = sky), (this.scene.environmentIntensity = 0.22 - 0.05 * heat(s)), (this.dirty = true);
     if (this.hover && !this.highlights.some((p) => JSON.stringify(p) === JSON.stringify(this.hover))) this.setHover(undefined);
     this.drawMarks();
     if (this.labelLang !== nameOf('maktaba')) this.buildLabels();

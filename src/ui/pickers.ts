@@ -12,15 +12,16 @@ import { holdButton } from './hold';
 type Step = { label: string; options: readonly Card[] };
 
 /** `host` is where the picker stands in for the board; `watch` calls back whenever the notebook changes (circled cards), and returns how to stop. */
-export type PickHelp = { host: HTMLElement; circled: (c: Card) => boolean; watch: (redraw: () => void) => () => void };
+/** `expire` registers what to do when the candle clock runs out, and returns how to withdraw it. */
+export type PickHelp = { host: HTMLElement; circled: (c: Card) => boolean; watch: (redraw: () => void) => () => void; expire?: (fn: () => void) => () => void };
 
-function stepper(images: Images, cls: string, title: string, steps: Step[], { host, circled, watch }: PickHelp, cancel: boolean,
+function stepper(images: Images, cls: string, title: string, steps: Step[], { host, circled, watch, expire }: PickHelp, cancel: boolean,
   summary: (picks: Card[], close: (v: Card[] | null) => void) => Node[]): Promise<Card[] | null> {
   return new Promise((resolve) => {
     const picks: Card[] = [];
     let at = 0;
     const box = h('div', { class: `stepper docked ${cls}` });
-    const close = (v: Card[] | null) => (stop(), box.remove(), resolve(v));
+    const close = (v: Card[] | null) => (stop(), unexpire?.(), box.remove(), resolve(v));
     const draw = () => {
       const step = steps[at];
       const head = [h('h3', {}, title), h('small', { class: 'step-of' }, fmt('stepOf', { n: Math.min(at + 1, steps.length), m: steps.length }))];
@@ -40,6 +41,8 @@ function stepper(images: Images, cls: string, title: string, steps: Step[], { ho
     };
     draw();
     const stop = watch(draw); // circling a card in the notebook marks it here at once
+    // Out of time: an accusation is called off; a suggestion goes ahead, its missing picks made at random.
+    const unexpire = expire?.(() => close(cancel ? null : steps.map((st, i) => picks[i] ?? st.options[Math.floor(Math.random() * st.options.length)])));
     host.append(box);
   });
 }

@@ -10,7 +10,9 @@ import { wsSignaler } from '../net/ws';
 import type { Images } from './board';
 import { BoardView } from './boardview';
 import { h, modal, redraw } from './dom';
-import { cardEl, describe, diceEl, gameScreen, portraitEl, sceneStage } from './game';
+import { cardEl, describe, diceEl, gameScreen, popEmote, portraitEl, sceneStage } from './game';
+import { face, heat } from './heat';
+import { EMOTES, type Emote } from '../session';
 import { qrEl, scanner } from './qr';
 import { audioToggles, narrate } from '../audio';
 import { asset } from '../asset';
@@ -202,6 +204,7 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
         waiting: () => sess.waiting || !!room.rs?.away?.length,
         status: () => roomStatus(room),
         controller: () => !!room.rs?.members.some((m) => m.role === 'display' && room.present(m.id)),
+        timer: () => !!room.rs?.timer,
       }));
     } else ctx.app.replaceChildren(displayScreen(room, ctx, mesh, online));
   };
@@ -249,12 +252,14 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
                 return cardEl(s, ctx.images, who && !isMine ? undefined : () => room.intent({ t: 'pick', suspect: isMine ? null : s }), isMine ? 'sel' : who ? 'dim' : '');
               }))),
         room.isHost
-          ? [h('button', { class: 'primary big', disabled: ready < MIN_PLAYERS || undefined, onclick: () => room.intent({ t: 'start' }) }, `${t('start')} (${ready})`),
+          ? [h('label', { class: 'opt', title: t('candleHint') }, h('input', { type: 'checkbox', checked: candleOn, onchange: (e: Event) => (candleOn = (e.target as HTMLInputElement).checked) }), t('candleClock'), h('small', {}, t('candleHint'))),
+              h('button', { class: 'primary big', disabled: ready < MIN_PLAYERS || undefined, onclick: () => room.intent({ t: 'start', timer: candleOn }) }, `${t('start')} (${ready})`),
               ready < MIN_PLAYERS && h('p', { class: 'muted' }, t('needPlayers'))]
           : h('p', { class: 'muted' }, t('waitingHost')),
         h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('cancel')),
   ]);
 }
+let candleOn = false; // the host's choice for the game about to start
 const lobbies = new WeakMap<Room, { root: HTMLElement; main: HTMLElement; side: HTMLElement }>();
 
 function auditBlock(room: Room) {
@@ -323,6 +328,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
     const fresh = g.log.length !== seen ? 'fresh' : '';
     seen = g.log.length;
     board.draw();
+    root.dataset.heat = String(heat(g));
     scenes.push(g);
     const lead = g.players[g.winner ?? g.turn];
     turn.style.setProperty('--c', COLORS[lead.suspect]);
@@ -332,9 +338,9 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
           ? g.winner !== undefined ? `${t('winner')}: ${nameOf(lead.suspect)}` : t('noWinner')
           : `${t('turnOf')} ${nameOf(lead.suspect)}`),
         g.phase === 'move' && g.roll ? diceEl(g) : null]);
-    redraw(seats, [getLang(), g.turn, g.players.map((p) => [p.suspect, p.out])], () =>
+    redraw(seats, [getLang(), g.turn, g.players.map((p) => [p.suspect, p.out, face(g, p.suspect)])], () =>
         g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
-          portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect)))));
+          portraitEl(ctx.images, p.suspect, '', face(g, p.suspect)), h('span', {}, nameOf(p.suspect)))));
     // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
     const status = roomStatus(room);
     const kickAway = (rs.away ?? []).filter((id) => room.kickable().includes(id));
@@ -356,6 +362,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
   const hear = narrate(() => true, (g) => (scenes.push(g), scenes.done()));
   room.onChange(() => root.isConnected && room.rs?.game && hear(room.rs.game));
   room.onChange(render);
+  room.onEmote((seat, k) => root.isConnected && EMOTES.includes(k as Emote) && popEmote(seats, seat, k as Emote, true));
   queueMicrotask(render);
   return root;
 }

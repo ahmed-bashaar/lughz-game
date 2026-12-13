@@ -56,6 +56,7 @@ export type RoomState = {
   kicked?: string[]; // removed by the host: never let back in
   away?: string[]; // seated members whose link dropped without leaving: the game waits for them
   ended?: 'few'; // stopped early: fewer than MIN_PLAYERS still in
+  timer?: boolean; // the host's choice at the start: every step is on a candle clock
 };
 
 export type Msg =
@@ -66,11 +67,12 @@ export type Msg =
   | { t: 'intent'; i: RoomIntent }
   | { t: 'res'; key: string; d: any }
   | { t: 'shown'; at: number; card: Card; nonce: string }
-  | { t: 'share'; owner: number; x: number; y1: string; y2: string };
+  | { t: 'share'; owner: number; x: number; y1: string; y2: string }
+  | { t: 'emote'; k: string; by?: string }; // `by` is set only by the host, passing one on to devices the sender has no link to
 
 export type RoomIntent =
   | { t: 'pick'; suspect: Suspect | null }
-  | { t: 'start' }
+  | { t: 'start'; timer?: boolean }
   | { t: 'roll' }
   | { t: 'move'; to: any }
   | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
@@ -147,6 +149,23 @@ export class Room {
   }
   onChange(cb: () => void) {
     this.subs.push(cb);
+  }
+  private emoteSubs: ((seat: number, k: string) => void)[] = [];
+  private lastEmote = new Map<string, number>();
+  onEmote(cb: (seat: number, k: string) => void) {
+    this.emoteSubs.push(cb);
+  }
+  /** A reaction for the table. It changes nothing, so it travels outside the signed state: straight to every linked device. */
+  emote(k: string) {
+    for (const id of this.net.peers()) this.net.send(id, { t: 'emote', k });
+    this.gotEmote(this.me.id, k);
+  }
+  /** One a second per player at most: also drops the second copy when both the sender's and the host's arrive. */
+  private gotEmote(from: string, k: string) {
+    const seat = this.rs?.seats.indexOf(from) ?? -1;
+    if (seat < 0 || this.now() - (this.lastEmote.get(from) ?? -Infinity) < 1000) return;
+    this.lastEmote.set(from, this.now());
+    this.emoteSubs.forEach((f) => f(seat, k));
   }
   note(card: string, mark: string) {
     this.priv.notes[card] = mark;
@@ -281,6 +300,11 @@ export class Room {
       case 'share':
         this.priv.shares[msg.owner] = [msg.x, msg.y1, msg.y2];
         return this.save();
+      case 'emote': {
+        if (msg.by && from !== this.rs?.host) return;
+        if (this.isHost) for (const id of this.net.peers()) if (id !== from) this.net.send(id, { t: 'emote', k: msg.k, by: from });
+        return this.gotEmote(msg.by ?? from, msg.k);
+      }
     }
   }
 
@@ -495,6 +519,7 @@ export class Room {
           const pts = (cs: readonly Card[]) => cs.map(cardPoint);
           next.deck = { r1: [{ s: pts(SUSPECTS), w: pts(WEAPONS), r: pts(ROOMS) }], r2: [], u: [] };
           next.phase = 'deal';
+          if (i.timer) next.timer = true;
           return this.commitRs(next);
         }
         case 'leave': {

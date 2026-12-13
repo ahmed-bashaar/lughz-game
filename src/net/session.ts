@@ -1,6 +1,6 @@
 // Session over a Room, for network games.
 import type { Envelope } from '../game/deal';
-import type { Intent, Session } from '../session';
+import { EMOTES, type Emote, type Intent, type Session } from '../session';
 import { auditRoom } from './audit';
 import type { Room } from './room';
 
@@ -42,5 +42,11 @@ export class NetSession implements Session {
   }
   onChange(cb: () => void) {
     this.room.onChange(cb);
+  }
+  emote(k: Emote) {
+    this.room.emote(k);
+  }
+  onEmote(cb: (seat: number, k: Emote) => void) {
+    this.room.onEmote((seat, k) => EMOTES.includes(k as Emote) && cb(seat, k as Emote));
   }
 }

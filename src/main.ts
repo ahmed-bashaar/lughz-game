@@ -87,6 +87,7 @@ function joinMenu() {
   ], home);
 }
 
+let candleOn = false; // the candle clock, for the next local game
 function localSetup() {
   const picked = new Set<Suspect>();
   const draw = () =>
@@ -98,6 +99,7 @@ function localSetup() {
           SUSPECTS.map((s) =>
             cardEl(s, images, () => (picked.has(s) ? picked.delete(s) : picked.add(s), draw()), picked.has(s) ? 'sel' : ''))),
         h('ul', { class: 'roster' }, [...picked].map((s) => h('li', { style: { color: COLORS[s] } }, nameOf(s)))),
+        h('label', { class: 'opt', title: t('candleHint') }, h('input', { type: 'checkbox', checked: candleOn, onchange: (e: Event) => (candleOn = (e.target as HTMLInputElement).checked) }), t('candleClock'), h('small', {}, t('candleHint'))),
         h('div', { class: 'actions' },
           h('button', { class: 'primary', disabled: picked.size < 3 || undefined, onclick: () => play(new LocalSession([...picked])) }, t('start')),
           h('button', { onclick: home }, t('cancel')))),
@@ -106,7 +108,8 @@ function localSetup() {
 }
 
 function play(sess: LocalSession) {
-  app.replaceChildren(gameScreen(sess, images, home));
+  const timed = candleOn;
+  app.replaceChildren(gameScreen(sess, images, home, { timer: () => timed }));
 }
 
 const linkCode = new URLSearchParams(location.search).get('room');

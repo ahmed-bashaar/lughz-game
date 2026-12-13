@@ -336,3 +336,28 @@ it('a member who rejoins under a new name is renamed for everyone', async () => 
   expect(b2.rs!.members.find((m) => m.id === 'b')!.name).toBe('Buzz');
   expect(b.rs).toBeDefined();
 });
+
+it('carries a reaction to every device once, and the host passes it on', async () => {
+  const { a, b, c, hub } = await setup();
+  const got: string[] = [];
+  for (const [id, r] of Object.entries({ a, b, c })) r.onEmote((seat, k) => got.push(`${id}:${r.rs!.seats[seat]}:${k}`));
+  hub.cut('b', 'c'); // b and c reach each other only through the host
+  b.emote('gasp');
+  b.emote('laugh'); // within the same second: dropped everywhere
+  await drain();
+  expect(got.sort()).toEqual(['a:b:gasp', 'b:b:gasp', 'c:b:gasp']);
+});
+
+it('starts with the candle clock when the host asks for it', async () => {
+  const hub = new Hub();
+  const a = node(hub, 'a', { create: 'ROOM2' });
+  const b = node(hub, 'b', { join: 'ROOM2' });
+  const c = node(hub, 'c', { join: 'ROOM2' });
+  hub.link('b', 'a'), hub.link('c', 'a');
+  await drain();
+  a.intent({ t: 'pick', suspect: 'qurmuz' }), b.intent({ t: 'pick', suspect: 'fayruz' }), c.intent({ t: 'pick', suspect: 'lulu' });
+  await drain();
+  a.intent({ t: 'start', timer: true });
+  await drain();
+  expect(c.rs!.timer).toBe(true);
+});

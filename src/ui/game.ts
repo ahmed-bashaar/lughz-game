@@ -2,10 +2,11 @@ import { COLORS, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, t
 import { inRoom, matching, nextSeat, reachable, type Event, type Pos, type State, type Suggestion } from '../game/engine';
 import { fmt, getLang, nameOf, t, type Key } from '../i18n';
 import { warmGame } from '../preload';
-import type { Mark, Session } from '../session';
+import { EMOTES, type Emote, type Mark, type Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
-import { audioToggles, narrate, say, sfx, tension } from '../audio';
+import { audioToggles, hush, narrate, say, sfx, tension } from '../audio';
+import { caseFile, face, heat, type Face } from './heat';
 import { crossRest, deduce, handSize } from './deduce';
 import { autoAnswer, autoRefute, turnStep, type StepAction } from './steps';
 import { pickAccusation, pickSuggestion } from './pickers';
@@ -13,13 +14,13 @@ import { h, modal, redraw } from './dom';
 import { asset } from '../asset';
 
 
-export function cardEl(c: Card, images: Images, onclick?: () => void, extra = '') {
+export function cardEl(c: Card, images: Images, onclick?: () => void, extra = '', f: Face = '') {
   const kind = SUSPECTS.includes(c as Suspect) ? 'suspect' : WEAPONS.includes(c as Weapon) ? 'weapon' : 'room';
   const img = images[`${kind}-${c}`];
   return h(
     onclick ? 'button' : 'div',
     { class: `card ${kind} ${extra}`, onclick, style: kind === 'suspect' ? { '--c': COLORS[c as Suspect] } : undefined },
-    h('div', { class: 'art' }, h('img', { src: img?.src ?? asset(`art/${kind}-${c}.webp`), alt: '', decoding: 'async' })),
+    h('div', { class: 'art' }, h('img', { src: f ? asset(`art/face-${c}-${f}.webp`) : img?.src ?? asset(`art/${kind}-${c}.webp`), alt: '', decoding: 'async' })),
     h('span', {}, nameOf(c)),
   );
 }
@@ -62,7 +63,24 @@ export type GameOpts = {
   controller?: () => boolean;
   /** Why the game is held or over (a player dropped, too few left), shown in the step card. */
   status?: () => string;
+  /** The candle clock is on: every step has CLOCK_MS, then the game plays it. */
+  timer?: () => boolean;
 };
+
+const CLOCK_MS = 45_000;
+const EMOTE_SFX = { gasp: 'gasp', laugh: 'laugh', hmm: 'hmm', bravo: 'applause' } as const;
+const BUBBLE = "<svg viewBox='0 0 24 24' width='1.15em' height='1.15em' fill='none' stroke='currentColor' stroke-width='2' stroke-linejoin='round' aria-hidden='true'><path d='M4 5h16v11H10l-5 4v-4H4z'/></svg>";
+
+/** A reaction pops over its player's seat as a stamped word, with its sound. */
+export function popEmote(seats: HTMLElement, seat: number, k: Emote, sound: boolean) {
+  const el = seats.children[seat];
+  if (!el) return;
+  el.querySelector('.emote')?.remove();
+  const b = h('b', { class: 'emote' }, t(`emote_${k}`));
+  el.append(b);
+  setTimeout(() => b.remove(), 2400);
+  if (sound) sfx(EMOTE_SFX[k], 0.6);
+}
 
 const TAB_ICON = {
   turn: "<svg viewBox='0 0 24 24' width='1.2em' height='1.2em' fill='none' stroke='currentColor' stroke-width='2' stroke-linejoin='round' aria-hidden='true'><rect x='4' y='4' width='16' height='16' rx='3'/><circle cx='9' cy='9' r='1' fill='currentColor'/><circle cx='15' cy='15' r='1' fill='currentColor'/><circle cx='15' cy='9' r='1' fill='currentColor'/><circle cx='9' cy='15' r='1' fill='currentColor'/></svg>",
@@ -79,12 +97,18 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const drawer = h('aside', { class: 'drawer notes-pane' });
   // Wide screens have room beside the board: the latest events stand there.
   const chronicle = h('aside', { class: 'chronicle', 'aria-hidden': 'true' });
-  const stage = h('div', { class: 'stage' }, board.el, chronicle);
+  // The candle clock: wax that melts over CLOCK_MS, in the colour of whoever is on it.
+  const candle = h('div', { class: 'candle', hidden: true, 'aria-hidden': 'true', style: { '--t': `${CLOCK_MS}ms` } }, h('i', { class: 'flame' }), h('i', { class: 'wax' }));
+  const stage = h('div', { class: 'stage' }, board.el, chronicle, candle);
   const toggles = audioToggles();
   toggles.prepend(board.toggle);
   const more = opts.extras &&
     h('button', { class: 'icon more', 'aria-label': t('more'), title: t('more'), onclick: () =>
       modal<void>((close) => h('div', { class: 'more-menu' }, opts.extras!(), h('div', { class: 'actions' }, h('button', { onclick: () => close() }, t('close'))))) }, '⋯');
+  // Reactions, in network games: four stamped words anyone can throw to the table.
+  const react = sess.emote && h('details', { class: 'react' }, Object.assign(h('summary', { class: 'icon', 'aria-label': t('react'), title: t('react') }), { innerHTML: BUBBLE }),
+    h('div', { class: 'react-pick' }, EMOTES.map((k) => h('button', { onclick: () => (sess.emote!(k), react && (react.open = false)) }, t(`emote_${k}`)))));
+  if (react) stage.append(react); // in the board's corner, over scenes too: that is when a gasp is wanted
   // Phones show one tab at a time; wider screens show both areas. The notebook is a drawer on its own handle.
   type Tab = 'turn' | 'cards';
   const TABS: [Tab, Key][] = [['turn', 'tabTurn'], ['cards', 'tabCards']];
@@ -156,6 +180,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const me = sess.me;
     const mine = s.players[me];
     const myTurn = s.turn === me && s.phase !== 'refute';
+    if (clockKeyOf(s) !== clockKey) stopClock(); // the step it timed is over
+    root.dataset.heat = String(heat(s));
 
     // No matching card: pass, after the suggestion's scene, with no hand-off on a shared device (a pass is public).
     if (s.phase === 'refute' && s.suggestion!.refuter === me && autoAnswer(sess.hand(), s.suggestion!).kind === 'pass') {
@@ -206,9 +232,9 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     board.draw();
 
     const turnMoved = s.turn !== lastTurn;
-    redraw(seats, [getLang(), s.turn, me, s.players.map((p) => [p.suspect, p.out])], () => s.players.map((p, i) =>
+    redraw(seats, [getLang(), s.turn, me, s.players.map((p) => [p.suspect, p.out, face(s, p.suspect)])], () => s.players.map((p, i) =>
       h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
-        portraitEl(images, p.suspect),
+        portraitEl(images, p.suspect, '', face(s, p.suspect)),
         h('i', { class: 'count', title: t('hand') }, String(handSize(i, s.players.length))),
         h('span', {}, nameOf(p.suspect)))));
 
@@ -277,14 +303,19 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     }
     drawStep(true);
     liveStep = () => drawStep(true);
+    armClock(s);
 
     if (s.phase === 'over' && sess.solution && !root.querySelector('.finale')) {
       root.append(h('div', { class: 'finale', style: { '--art': `url(${asset('art/event-finale.webp')})` } },
         h('div', { class: 'finale-card' },
           h('img', { class: 'envelope', src: asset('art/ui-envelope.webp'), alt: '' }),
           h('h2', {}, t('solution')),
-          h('div', { class: 'cards' }, [sess.solution.suspect, sess.solution.weapon, sess.solution.room].map((c) => cardEl(c, images))),
+          h('div', { class: 'cards' }, [sess.solution.suspect, sess.solution.weapon, sess.solution.room].map((c) => cardEl(c, images, undefined, '', c === sess.solution!.suspect ? 'cornered' : ''))),
           h('p', {}, title),
+          // The night again in a few painted beats, in order.
+          h('ol', { class: 'casefile', 'aria-label': t('caseFile') }, caseFile(s).map((b, i) =>
+            h('li', { style: { '--i': String(i), '--art': `url(${asset(`art/room-${b.s.room}.webp`)})` } },
+              h('img', { src: asset(`art/pose-${b.who}-${b.pose}.webp`), alt: '' }), h('small', {}, describe(b.e, s))))),
           h('button', { class: 'primary', onclick: onExit }, t('newGame')))));
     }
 
@@ -314,6 +345,54 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     if (s.phase === 'refute' && s.suggestion!.refuter === me) await refute();
   }
   let autoPicked = -1; // the state the suggestion picker last opened by itself for
+
+  // The candle clock. Every device shows it; only the device of the player on it acts when it burns out.
+  let clockKey = '';
+  let clockTimers: number[] = [];
+  let clockBeat: HTMLAudioElement | undefined;
+  const expiry = new Set<() => void>(); // an open picker or answer dialog settles itself when the candle goes out
+  const onExpire = (fn: () => void) => (expiry.add(fn), () => void expiry.delete(fn));
+  const clockSeat = (s: State) => (s.phase === 'refute' ? s.suggestion!.refuter : s.turn);
+  const clockKeyOf = (s: State) => (opts.timer?.() && !opts.waiting?.() && s.phase !== 'over' ? `${s.seq}|${clockSeat(s)}` : '');
+  function stopClock() {
+    clockKey = '';
+    clockTimers.forEach(clearTimeout);
+    clockTimers = [];
+    clockBeat?.pause();
+    candle.hidden = true;
+  }
+  function armClock(s: State) {
+    const key = clockKeyOf(s);
+    if (key === clockKey) return;
+    stopClock();
+    if (!key) return;
+    clockKey = key;
+    candle.hidden = false;
+    candle.style.setProperty('--c', COLORS[s.players[clockSeat(s)].suspect]);
+    restart(candle, 'burn');
+    if (clockSeat(s) !== sess.me) return;
+    clockTimers = [
+      window.setTimeout(() => (clockBeat = sfx('heartbeat', 0.5, true)), CLOCK_MS - 8000),
+      window.setTimeout(() => void burnOut(key).catch((e) => console.warn(e)), CLOCK_MS),
+    ];
+  }
+  /** Time is up for me: an open picker fills its missing choices at random, an answer shows a card, any other step is played plainly. */
+  async function burnOut(key: string) {
+    const s = sess.state; // a network game hands out a fresh object on every update: go by the step, not the object
+    if (clockKeyOf(s) !== key) return;
+    stopClock();
+    sfx('whoosh', 0.5);
+    toast(t('timeUp'));
+    const open = [...expiry];
+    open.forEach((fn) => fn());
+    if (s.phase === 'refute' || (s.phase === 'act' && s.canSuggest)) return; // the picker or dialog just closed sends the answer
+    if (s.phase === 'start') return sess.send({ t: 'roll' });
+    if (s.phase === 'move') {
+      const to = chosen ?? board.highlights[Math.floor(Math.random() * board.highlights.length)];
+      return to && sess.send({ t: 'move', to });
+    }
+    return sess.send({ t: 'end' });
+  }
 
   let freshNote = '';
   let openNote = ''; // the box whose palette is open
@@ -435,6 +514,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     host: stage,
     circled: (c: Card) => sess.notes()[c] === 'o',
     watch: (fn: () => void) => (notesWatch.add(fn), () => notesWatch.delete(fn)),
+    expire: onExpire,
   };
   async function picking<T>(pick: Promise<T>) {
     setTab('turn');
@@ -461,13 +541,15 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const can = matching(sess.hand(), sg);
     setTab('turn');
     const card = await modal<Card | null>(
-      (close) =>
-        h('div', {},
+      (close) => {
+        const off = onExpire(() => (off(), close(can[Math.floor(Math.random() * can.length)] ?? null)));
+        return h('div', {},
           h('p', {}, describe({ t: 'suggest', p: sg.by, s: sg }, sess.state)),
           h('h3', {}, fmt('showWhich', { n: nameOf(sess.state.players[sg.by].suspect) }, sess.state.players[sess.me].suspect)),
           h('div', { class: 'cards' }, [sg.suspect, sg.weapon, sg.room].map((c) =>
-            can.includes(c) ? cardEl(c, images, () => close(c), 'can') : cardEl(c, images, undefined, 'dim'))),
-        ),
+            can.includes(c) ? cardEl(c, images, () => (off(), close(c)), 'can') : cardEl(c, images, undefined, 'dim'))),
+        );
+      },
       false,
     );
     await act(() => sess.send({ t: 'refute', card: card ?? null }));
@@ -487,6 +569,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   }
   const hear = narrate(() => !opts.controller?.(), () => (stageScenes(), scenesDone()));
   sess.onChange(() => (hear(sess.state), void update()));
+  sess.onEmote?.((seat, k) => root.isConnected && popEmote(seats, seat, k, !opts.controller?.()));
   hear(sess.state);
   void update();
   return root;
@@ -505,9 +588,10 @@ export function pips(n: number) {
   return Array.from({ length: 9 }, (_, i) => h('i', { class: spots[n]?.includes(i) ? 'pip' : '' }));
 }
 
-export function portraitEl(images: Images, who: Suspect, cls = '') {
+/** A suspect's medallion; `f` swaps in their nervous or cornered face (see heat.ts). */
+export function portraitEl(images: Images, who: Suspect, cls = '', f: Face = '') {
   const img = images[`suspect-${who}`];
-  return h('span', { class: `portrait ${cls}`, style: { '--c': COLORS[who] } }, h('img', { src: img?.src ?? asset(`art/suspect-${who}.webp`), alt: '', decoding: 'async' }));
+  return h('span', { class: `portrait ${cls} ${f}`, style: { '--c': COLORS[who] } }, h('img', { src: f ? asset(`art/face-${who}-${f}.webp`) : img?.src ?? asset(`art/suspect-${who}.webp`), alt: '', decoding: 'async' }));
 }
 
 type Pose = 'innocent' | 'sneak' | 'caught' | 'accuse' | 'defeated' | 'secret';
@@ -550,7 +634,7 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
     for (const src of [...(bg ? [artSrc(bg)] : []), ...[...el.querySelectorAll('img')].map((i) => i.src)]) Object.assign(new Image(), { src }).decode().catch(() => {});
     queue.push({ el, ms, cues });
   };
-  const cards = (c: Suggestion, cls = '') => h('div', { class: `cards ${cls}` }, [c.suspect, c.weapon, c.room].map((k) => cardEl(k, images)));
+  const cards = (c: Suggestion, cls = '', f: Face = '') => h('div', { class: `cards ${cls}` }, [c.suspect, c.weapon, c.room].map((k) => cardEl(k, images, undefined, '', k === c.suspect ? f : '')));
   const line = (text: string, cls = '') => h('p', { class: cls }, text);
   return {
     push(s: State) {
@@ -582,14 +666,20 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
         if (e.t === 'suggest') {
           const who = e.s.suspect;
           scene('suggest', `room-${e.s.room}`, who, 4600,
-            [pose(who, 'sneak', 'ghost'), pose(who, 'innocent', 'lead'), cards(e.s, 'slam'), h('div', { class: 'plaque' }, h('b', {}, t('whoWhatWhere')), line(said()))],
+            [pose(who, 'sneak', 'ghost'), pose(who, 'innocent', 'lead'), cards(e.s, 'slam', 'nervous'), h('div', { class: 'plaque' }, h('b', {}, t('whoWhatWhere')), line(said()))],
             [[150, () => (tension(true), sfx('sting'))], [350, () => sfx('stamp', 0.45)], [800, () => sfx('stamp', 0.45)], [1250, () => sfx('stamp', 0.6)]]);
         }
         if (e.t === 'pass') scene('pass', room ? `room-${room}` : null, by, 1500, [pose(by, 'innocent', 'lead small'), h('b', { class: 'stamp no' }, '✗'), line(said())], [[200, () => sfx('tick', 0.6)]]);
-        if (e.t === 'show') scene('show', room ? `room-${room}` : null, by, 2800, [pose(by, 'secret', 'lead'), line(said())], [[300, () => sfx('flip')]]);
+        // The whisper: everyone sees a card change hands, face down.
+        if (e.t === 'show')
+          scene('show', room ? `room-${room}` : null, by, 3000,
+            [pose(by, 'secret', 'lead'), h('div', { class: 'whisper' }, portraitEl(images, by), h('i', { class: 'card back' }), portraitEl(images, s.players[e.to].suspect)), line(said())],
+            [[300, () => sfx('flip')], [1000, () => sfx('whoosh', 0.3)]]);
         if (e.t === 'noRefute' && s.suggestion) {
           const who = s.suggestion.suspect;
-          scene('norefute', room ? `room-${room}` : null, who, 3000, [pose(who, 'sneak', 'lead'), line(said(), 'alarm')], [[200, () => sfx('gasp')]]);
+          // Nobody could answer: the lights dip and the music drops out, then the sting.
+          scene('norefute', room ? `room-${room}` : null, who, 3800, [pose(who, 'sneak', 'lead'), portraitEl(images, who, 'big', 'nervous'), line(said(), 'alarm')],
+            [[50, () => hush(1300)], [1200, () => (sfx('sting', 0.8), sfx('gasp'))]]);
         }
         if (e.t === 'accuse') {
           const v = { p: nameOf(by), s: nameOf(e.s.suspect), w: nameOf(e.s.weapon), r: nameOf(e.s.room) };
@@ -604,7 +694,7 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
             : [pose(by, 'defeated', 'lead')];
           const el = h('div', { class: 'result', style: { '--art2': `url(${artSrc(e.correct ? `room-${e.s.room}` : 'event-wrong')})` } }, ...figures, h('div', { class: 'plaque' }, line(fmt(e.correct ? 'ev_solved' : 'ev_wrongOut', v, by))));
           scene(`verdict ${e.correct ? 'right' : 'wrong'}`, 'event-accuse', by, 7600,
-            [cards(e.s, 'reveal'), el],
+            [cards(e.s, 'reveal', e.correct ? 'cornered' : ''), el],
             [
               [700, () => sfx('reveal')], [1500, () => sfx('reveal')], [2300, () => sfx('reveal')],
               [-3100, () => el.parentElement?.classList.add('landed')],

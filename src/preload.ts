@@ -15,7 +15,7 @@ export const MODELS = [
   'tierfountain', 'trapdoor', 'traytable', ...SUSPECTS,
 ];
 export const SURFACES = [...ROOMS, 'hedge', 'plaster', 'rug-indigo', 'rug-majlis', 'rug-runner', 'rug-wine'];
-export const SFX = ['deal', 'dice', 'fanfare', 'door', 'flip', 'gasp', 'heartbeat', 'lose', 'note', 'reveal', 'stamp', 'step', 'sting', 'tick', 'turn', 'whoosh', 'win'];
+export const SFX = ['deal', 'dice', 'fanfare', 'door', 'flip', 'gasp', 'heartbeat', 'lose', 'note', 'reveal', 'stamp', 'step', 'sting', 'tick', 'turn', 'whoosh', 'win', 'laugh', 'hmm', 'applause', 'pulse'];
 export const POSES = ['sneak', 'innocent', 'secret', 'accuse', 'caught', 'defeated'];
 export const LINES = ['turn', 'suggest', 'show', 'none', 'accuse', 'right', 'wrong'];
 
@@ -67,6 +67,8 @@ export function warmGame(suspects: Suspect[], lang: 'ar' | 'en') {
   warm([
     ...['intro', 'accuse', 'wrong'].map((e) => `art/event-${e}.webp`),
     ...suspects.flatMap((s) => POSES.map((p) => `art/pose-${s}-${p}.webp`)),
+    ...SUSPECTS.flatMap((s) => ['nervous', 'cornered'].map((f) => `art/face-${s}-${f}.webp`)), // any suspect can be named
+    'art/event-finale.webp',
     ...suspects.flatMap((s) => LINES.map((l) => `audio/voice/${s}-${l}-${lang}.mp3`)),
     'audio/music/tension.mp3',
     'audio/music/finale.mp3',

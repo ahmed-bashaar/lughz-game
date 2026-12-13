@@ -809,3 +809,64 @@ input { border-color: #c9a24a88; background: #0e0b1ccc; box-shadow: inset 0 2px 
 .scene:not(.toast, .beat, .verdict) .cards { top: calc(6cqh + .6rem); }
 .scene .skip { position: relative; z-index: 6; }
 .play .board-box::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 10px; background: radial-gradient(ellipse at 50% 50%, transparent 58%, #05030c8c 100%); }
+
+/* ---- One rising night. Everything below reads the same heat (ui/heat.ts): 0 calm, 1 tense, 2 climax. ---- */
+.game[data-heat='1'] .board-box::before, .game[data-heat='2'] .board-box::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 50%, transparent 50%, #05030cb8 100%); transition: background 1.5s; }
+.game[data-heat='2'] .board-box::before { background: radial-gradient(ellipse at 50% 50%, transparent 42%, #1c0508d0 100%); }
+.game[data-heat='2'] .seat.on::before { animation: spot-pulse 1.6s ease-in-out infinite; }
+
+/* Expressive suspects: a face changes with a small start, never a slide. */
+.portrait.nervous img, .portrait.cornered img { animation: pop .35s ease-out; }
+.portrait.cornered { box-shadow: 0 0 0 2px var(--c), 0 0 0 3px #e2483b, 0 0 14px #e2483b99; }
+
+/* Reactions: a stamped word over the seat, in the game's red ink. */
+.react { position: absolute; top: .6rem; inset-inline-start: .6rem; z-index: 5; }
+.react summary { list-style: none; cursor: var(--hand, pointer); display: grid; place-items: center; width: 2.2rem; height: 2.2rem; border-radius: 50%; color: #2a1a08;
+  background: radial-gradient(circle at 35% 30%, #fff2c4, #c9a24a 60%, #8a6224); box-shadow: 0 0 0 2px #3a2410, 0 3px 8px #000a; }
+.react summary::-webkit-details-marker { display: none; }
+.react-pick { position: absolute; top: calc(100% + .3rem); inset-inline-start: 0; z-index: 7; display: grid; grid-template-columns: 1fr 1fr; gap: .35rem; padding: .5rem; width: max-content;
+  border: 2px solid transparent; border-radius: 12px; background: linear-gradient(#2a2148, #150f2a) padding-box, var(--gilt) border-box; box-shadow: var(--panel-shadow); animation: pop .2s ease-out; }
+.react-pick button { font-family: var(--display); color: #ffb3a8; background: #0006; border: 2px solid #e2483b; border-radius: 6px; padding: .25em .7em; rotate: -3deg; }
+.react-pick button:nth-child(even) { rotate: 2deg; }
+.seat .emote { position: absolute; top: 100%; left: 50%; z-index: 6; translate: -50% 2px; rotate: -6deg; white-space: nowrap; font-family: var(--display); font-size: 1rem; color: #ff8a7c;
+  background: #120d22ee; border: 2px solid #e2483b; border-radius: 6px; padding: 0 .5em; pointer-events: none; animation: emote 2.4s ease-out both; }
+@keyframes emote { 0% { scale: 2; opacity: 0; } 8% { scale: 1; opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; translate: -50% 10px; } }
+
+/* The whisper: a face-down card crosses from the one who shows to the one who asked. */
+.scene .whisper { display: flex; align-items: center; gap: 3rem; --dir: 1; }
+[dir=rtl] .scene .whisper { --dir: -1; }
+.scene .whisper .portrait { width: 64px; }
+.scene .whisper .card.back { display: block; width: 44px; margin: 0; animation: whisper 1.6s .5s cubic-bezier(.5, 0, .3, 1) both; }
+@keyframes whisper { from { translate: calc(var(--dir) * -4.6rem) 0; rotate: -8deg; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; scale: 1; } to { translate: calc(var(--dir) * 4.6rem) 0; rotate: 6deg; scale: .7; opacity: 0; } }
+
+/* Nobody can answer: the lights dip, then the line lands. */
+.scene.norefute::after { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; background: #000; animation: dip 1.5s ease-in-out both; }
+@keyframes dip { 0% { opacity: 0; } 20%, 75% { opacity: .85; } 100% { opacity: 0; } }
+.scene.norefute .alarm, .scene.norefute .portrait { animation: slam .35s 1.2s cubic-bezier(.3, 1.6, .6, 1) both; }
+.scene.norefute .portrait { position: absolute; top: calc(6cqh + .9rem); inset-inline-start: 1rem; width: clamp(84px, 17cqw, 150px); }
+
+/* The case file: the night again in a strip of small paintings, dealt in order. */
+.finale { overflow: auto; }
+.casefile { list-style: none; display: flex; gap: .5rem; margin: .4rem 0 1rem; padding: .2rem; overflow-x: auto; justify-content: safe center; }
+.casefile li { position: relative; flex: none; width: 104px; aspect-ratio: 3 / 4; border-radius: 6px; overflow: hidden; background: linear-gradient(#0000 35%, #0e0b1cf0 78%), var(--art) center / cover, #0e0b1c;
+  box-shadow: inset 0 0 0 2px #c9a24a, 0 4px 10px #0009; rotate: calc((var(--i) - 2) * 1.2deg); animation: deal .45s calc(.6s + var(--i) * .25s) ease-out both; }
+.casefile img { position: absolute; bottom: 22%; left: 50%; height: 70%; translate: -50%; filter: drop-shadow(0 4px 6px #000c); }
+.casefile small { position: absolute; inset: auto 0 0; padding: .25rem .3rem; font-size: .58rem; line-height: 1.25; color: var(--ink); text-shadow: 0 1px 2px #000; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* The candle clock: wax melts over --t; the flame gutters in the last seconds. */
+.candle { position: absolute; top: .7rem; inset-inline-end: .7rem; z-index: 2; width: 26px; height: 74px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; pointer-events: none;
+  filter: drop-shadow(0 0 10px #ffb84d88); }
+.candle[hidden] { display: none; }
+.candle::after { content: ''; width: 26px; height: 6px; border-radius: 3px; background: linear-gradient(#f3d99a, #8a6224); box-shadow: 0 2px 4px #000a; }
+.candle .wax { width: 13px; height: 8px; border-radius: 3px 3px 0 0; background: linear-gradient(90deg, #d9c9a0, #fff6dc 45%, #c9b68a); box-shadow: inset 0 -3px 0 var(--c, #c9a24a); }
+.candle .flame { width: 10px; height: 17px; margin-bottom: -1px; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; background: radial-gradient(ellipse at 50% 75%, #fff 0 18%, #ffd36b 45%, #ff8a2a 80%, transparent); transform-origin: 50% 100%; }
+.candle.burn .wax { animation: melt var(--t) linear both; }
+.candle.burn .flame { animation: flicker .5s ease-in-out infinite alternate, gutter 1s calc(var(--t) - 8s) ease-in-out infinite; }
+@keyframes melt { from { height: 52px; } }
+@keyframes flicker { from { transform: scale(1) rotate(-3deg); } to { transform: scale(.9, 1.08) rotate(3deg); } }
+@keyframes gutter { 50% { opacity: .35; filter: hue-rotate(-25deg); } }
+@media (prefers-reduced-motion: reduce) { .candle.burn .flame { animation: none; } }
+.opt { display: grid; grid-template-columns: auto 1fr; gap: .1rem .5rem; align-items: center; justify-items: start; max-width: 24rem; margin: .2rem auto; text-align: start; font-family: var(--display); color: var(--gold-hi); cursor: var(--hand, pointer); }
+.opt input { width: 1.1rem; height: 1.1rem; accent-color: #c9a24a; }
+.opt small { grid-column: 2; font-family: inherit; color: var(--muted); font-size: .78rem; }
