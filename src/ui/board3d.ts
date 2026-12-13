@@ -474,6 +474,7 @@ export class Board3D {
   private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
   private controls: OrbitControls;
   private marks = new THREE.Group();
+  private arrow = new THREE.Group(); // over the chosen square; kept, not rebuilt, as model clones share the cached mesh
   private labels = new THREE.Group();
   private labelLang = '';
   private pieces = new Map<string, Piece>();
@@ -548,7 +549,19 @@ export class Board3D {
       }
       this.composer.addPass(new OutputPass());
     }
-    this.scene.add(moon, this.marks, this.hot);
+    this.scene.add(moon, this.marks, this.hot, this.arrow);
+    this.arrow.visible = false;
+    model('arrow', { h: 2.2 }).then((a) => {
+      a.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.castShadow = false; // it bobs; the shadow map is not redrawn each frame
+        // Lit from within, so it stays bright red and gold against the night board.
+        const mat = (m.material = (m.material as THREE.MeshStandardMaterial).clone());
+        Object.assign(mat, { emissive: new THREE.Color('#ffffff'), emissiveMap: mat.map, emissiveIntensity: 0.55 });
+      });
+      this.arrow.add(a);
+    });
     this.overlay.add(this.labels); // drawn after post-processing, so names stay crisp
 
     this.camera.position.copy(OVERVIEW_AT).addScaledVector(OVERVIEW_DIR, 42);
@@ -936,13 +949,13 @@ export class Board3D {
     if (this.idlers.length && !this.burst && ![...this.pieces.values()].some((p) => p.path.length)) this.idlers.splice(0).forEach((r) => r());
     const pulse = 0.75 + 0.25 * Math.sin(now / 400);
     const [line, wash] = this.marks.children as THREE.Mesh[];
-    for (const m of this.marks.children)
-      if (m.userData.bob !== undefined) {
-        // Turned to face the camera, so it reads as a full arrow even from the steep choosing angle.
-        m.position.y = m.userData.bob + 0.15 * Math.sin(now / 220);
-        m.quaternion.copy(this.camera.quaternion);
-        m.rotateY(now / 600);
-      }
+    if (this.arrow.visible) {
+      // Floats and bobs over the square, square to the camera so it shows whole even from the steep choosing angle; a slight sway shows it is solid.
+      const a = this.arrow;
+      a.position.y = a.userData.bob + 0.12 * Math.sin(now / 260);
+      a.quaternion.copy(this.camera.quaternion);
+      a.rotateY(0.35 * Math.sin(now / 900));
+    }
     if (line) ((line.material as THREE.MeshBasicMaterial).opacity = pulse, ((wash.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.14 * pulse));
 
     const s = this.getState();
@@ -1435,6 +1448,7 @@ export class Board3D {
 
   private drawMarks() {
     clear(this.marks);
+    this.arrow.visible = false;
     if (!this.highlights.length) return;
     // A soft gold outline round each square on offer, and round the whole of each room (a room is one tile).
     const m = new THREE.Mesh(
@@ -1459,17 +1473,10 @@ export class Board3D {
       fill.position.y = 0.036;
       this.marks.add(rim, fill);
       if (!inRoom(sel)) {
-        // A square has no label to turn red: a red arrowhead on a brass shaft points down at it instead.
-        const brass = new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.8, roughness: 0.3 });
-        const pin = new THREE.Group().add(
-          new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 24).rotateX(Math.PI), new THREE.MeshStandardMaterial({ color: '#d81e1e', emissive: '#6a0000', roughness: 0.35 })),
-          new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 8, 32).rotateX(Math.PI / 2).translate(0, 0.21, 0), brass),
-          new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 16).translate(0, 0.46, 0), brass),
-        );
-        pin.scale.setScalar(1.6);
-        pin.position.copy(at(sel.x + 0.5, sel.y + 0.5, 1.2));
-        pin.userData.bob = pin.position.y;
-        this.marks.add(pin);
+        // A square has no label to turn red: the red-and-brass arrow floats over it instead.
+        this.arrow.visible = true;
+        this.arrow.position.copy(at(sel.x + 0.5, sel.y + 0.5, 0.45));
+        this.arrow.userData.bob = this.arrow.position.y;
       }
     }
   }
