@@ -31,7 +31,7 @@ const SLIDE_S = 0.7;
 const WALL_BACK = 1.7;
 const MOON = new THREE.Vector3(-10, 12, -9);
 /** Rooms under the sky; the rest are roofed, so the moon doesn't reach inside. */
-const LABEL_PX = 20;
+const LABEL_PX = 34; // room plaques' least height on screen, in CSS pixels; larger boards get larger plaques, the same at every zoom
 const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
 /** Grand rooms stand taller than the house's middle height, service rooms lower. */
 const ROOM_H: Partial<Record<Room, number>> = { diwan: 2.1, majlis: 2.1, qaa: 2.1, matbakh: 1.45, makhzan: 1.45 };
@@ -48,6 +48,8 @@ const inFront = (room: Room) => {
 const GATES = [{ x: 0, y: 12, inward: 1 }, { x: SIZE, y: 12, inward: -1 }];
 const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
+// Corners of the house, roofs and dome included: the overview keeps them all in frame.
+const HOUSE = [-HALF, HALF].flatMap((x) => [-HALF, HALF].flatMap((z) => [0, 2.1].map((y) => new THREE.Vector3(x, y, z))));
 const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
@@ -472,6 +474,7 @@ export class Board3D {
   private dirty = true;
   private wasConnected = false;
   private textures = new Map<string, THREE.Texture>();
+  private atOverview = true;
   private fly: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; k: number; dur: number } | null = null;
   private lastTurn = -1;
   private lastChoices = '';
@@ -538,7 +541,7 @@ export class Board3D {
     this.camera.position.copy(OVERVIEW_POS);
     this.controls = new OrbitControls(this.camera, this.canvas);
     // The camera is directed, not steered: it shows what's happening or the whole board.
-    Object.assign(this.controls, { enabled: false, enableDamping: true, minDistance: 10, maxDistance: 46, minPolarAngle: 0.1, maxPolarAngle: 1.2 });
+    Object.assign(this.controls, { enabled: false, enableDamping: true, minDistance: 8, maxDistance: 200, minPolarAngle: 0.1, maxPolarAngle: 1.2 });
     this.controls.target.copy(OVERVIEW_AT); // frame the whole table, near edge included
     this.controls.addEventListener('change', () => {
       this.controls.target.clamp(new THREE.Vector3(-HALF, 0, -HALF), new THREE.Vector3(HALF, 0, HALF));
@@ -623,6 +626,7 @@ export class Board3D {
       }
     } else if (mover && this.pieces.get(mover)!.path.length) {
       this.fly = null;
+      this.atOverview = false;
       this.follow = { piece: this.pieces.get(mover)!, dist: tunnelled.has(mover) ? 10 : 15 };
     } else if (!first && s.turn !== this.lastTurn) this.flyTo(OVERVIEW_AT, 0, 1.2);
     else if (choices !== this.lastChoices && this.highlights.length) this.frameChoices();
@@ -676,14 +680,38 @@ export class Board3D {
 
   private flyTo(target: THREE.Vector3, dist: number, dur: number) {
     this.follow = null;
+    this.atOverview = !dist;
     this.fly = {
       p0: this.camera.position.clone(),
       t0: this.controls.target.clone(),
-      p1: dist ? target.clone().addScaledVector(VIEW_DIR, dist) : OVERVIEW_POS.clone(),
+      p1: dist ? target.clone().addScaledVector(VIEW_DIR, dist) : this.overviewPos(),
       t1: target.clone(),
       k: 0,
       dur,
     };
+  }
+
+  /** Where the overview stands for this canvas's shape: as close as it can with every room in frame. */
+  private overviewPos() {
+    const dir = OVERVIEW_POS.clone().sub(OVERVIEW_AT).normalize();
+    const cam = this.camera.clone();
+    cam.updateProjectionMatrix();
+    const fits = (d: number) => {
+      cam.position.copy(OVERVIEW_AT).addScaledVector(dir, d);
+      cam.lookAt(OVERVIEW_AT);
+      cam.updateMatrixWorld();
+      return HOUSE.every((c) => {
+        const q = c.clone().project(cam);
+        return Math.abs(q.x) <= 0.97 && Math.abs(q.y) <= 0.97;
+      });
+    };
+    let [lo, hi] = [10, 150];
+    for (let i = 0; i < 20; i++) {
+      const m = (lo + hi) / 2;
+      if (fits(m)) hi = m;
+      else lo = m;
+    }
+    return OVERVIEW_AT.clone().addScaledVector(dir, hi);
   }
 
   private moveTo(piece: Piece, path: THREE.Vector3[], hop: boolean, snap = false) {
@@ -724,6 +752,11 @@ export class Board3D {
       this.composer?.setSize(w, h);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      if (this.atOverview) {
+        const p = this.overviewPos(); // a new shape needs a new distance to keep every room in frame
+        if (this.fly) this.fly.p1 = p;
+        else this.camera.position.copy(p);
+      }
       this.dirty = true;
     }
     let moving = false;
@@ -749,15 +782,16 @@ export class Board3D {
       moving = true;
     }
     this.controls.update(dt);
-    // Plaques keep a readable size on a small screen: never under LABEL_PX tall.
+    // Plaques keep one size on screen whatever the zoom, so they never shrink out of reach.
     const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
+    const px = Math.max(LABEL_PX, h * 0.07);
     for (const sp of this.labels.children) {
-      const k = Math.max(0.8, (LABEL_PX * sp.position.distanceTo(this.camera.position)) / perUnit);
+      const k = (px * sp.position.distanceTo(this.camera.position)) / perUnit;
       if (Math.abs(sp.scale.y - k) > 0.005) (sp.scale.set((k * sp.scale.x) / sp.scale.y, k, 1), (this.dirty = true));
     }
     if (this.tilt.length) {
-      // Depth of field follows the zoom: none on the full board, full strength up close.
-      const k = 1 - THREE.MathUtils.smoothstep(this.camera.position.distanceTo(this.controls.target), 12, 40);
+      // Depth of field only for close-ups: none on the full board or when the camera frames a wide area.
+      const k = 1 - THREE.MathUtils.smoothstep(this.camera.position.distanceTo(this.controls.target), 14, 24);
       this.tilt[0].uniforms.h.value = (2.5 * k) / w;
       this.tilt[1].uniforms.v.value = (2.5 * k) / h;
       for (const t of this.tilt) t.enabled = k > 0.02;
