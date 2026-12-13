@@ -130,7 +130,7 @@ export class Board {
       });
     this.gemAt = sel && !inRoom(sel) ? sel : undefined;
     if (!this.gemAt) return;
-    // Keep the tile as painted, so each frame of the gem's spin and float repaints only that square.
+    // Keep the tile as painted, so each frame of the gem's float repaints only that square.
     const g = this.gemAt;
     this.under = c.getImageData(Math.floor(g.x * u), Math.floor(g.y * u), Math.ceil(u) + 1, Math.ceil(u) + 1);
     this.drawGem(g, performance.now());
@@ -195,20 +195,19 @@ export class Board {
   }
 
   /** The chosen square's marker: a small cut ruby in the middle of the tile. */
-  /** The ruby over the chosen square, spinning and floating as on the 3D board (same rates): it rises off its shadow and turns. */
+  /** The ruby centred on the chosen square, floating as on the 3D board (same rate): it grows a little as it rises off its shadow. */
   private drawGem(p: XY, now: number) {
     const c = this.ctx;
     const u = this.cell;
     const lift = 0.5 + 0.5 * Math.sin(now / 300);
-    const [x, y, r] = [(p.x + 0.5) * u, (p.y + 0.5) * u - u * (0.06 + 0.06 * lift), u * 0.3];
+    const [x, y, r] = [(p.x + 0.5) * u, (p.y + 0.5) * u, u * (0.28 + 0.03 * lift)];
     c.beginPath();
-    c.ellipse((p.x + 0.5) * u, (p.y + 0.62) * u, r * (0.85 - 0.15 * lift), r * (0.4 - 0.08 * lift), 0, 0, Math.PI * 2);
+    c.ellipse(x, y + u * 0.24, r * (0.85 - 0.15 * lift), r * (0.4 - 0.08 * lift), 0, 0, Math.PI * 2);
     c.fillStyle = 'rgba(40,6,16,0.35)';
     c.fill();
     // A brilliant seen from above: an octagon girdle round a smaller table, facets between.
-    const spin = Math.PI / 8 + now / 400;
     const ring = (k: number, rot: number) => Array.from({ length: 8 }, (_, i) => [x + k * Math.cos(rot + (i * Math.PI) / 4), y + k * Math.sin(rot + (i * Math.PI) / 4)]);
-    const girdle = ring(r, spin), table = ring(r * 0.55, spin);
+    const girdle = ring(r, Math.PI / 8), table = ring(r * 0.55, Math.PI / 8);
     const path = (pts: number[][]) => (c.beginPath(), pts.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))), c.closePath());
     path(girdle);
     const g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
