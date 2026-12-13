@@ -10,10 +10,10 @@ describe('turnStep', () => {
   it('offers only the roll at the start of a turn; solving the case waits for the end', () => {
     expect(turnStep(game(), 0)).toEqual({ primary: 'roll', secondary: [], solve: false, pickSquare: false });
   });
-  it('offers the trapdoor in a room that has one', () => {
+  it('offers no trapdoor button: the tunnel is a move after the roll', () => {
     const s = game();
     s.tokens.qurmuz = { room: 'maktaba' };
-    expect(turnStep(s, 0)!.secondary).toContain('passage');
+    expect(turnStep(s, 0)).toEqual({ primary: 'roll', secondary: [], solve: false, pickSquare: false });
   });
   it('offers a suggestion to a player summoned into a room', () => {
     const s = game();
@@ -57,8 +57,8 @@ describe('autoAnswer', () => {
     expect(autoAnswer([], sg)).toEqual({ kind: 'pass' });
     expect(autoAnswer(['sayf', 'matbakh'], sg)).toEqual({ kind: 'pass' });
   });
-  it('shows the only matching card', () => {
-    expect(autoAnswer(['sayf', 'diwan'], sg)).toEqual({ kind: 'show', card: 'diwan' });
+  it('lets the player pick even a lone matching card: showing it at once would give it away', () => {
+    expect(autoAnswer(['sayf', 'diwan'], sg)).toEqual({ kind: 'choose', cards: ['diwan'] });
   });
   it('lets the player choose between two matching cards', () => {
     expect(autoAnswer(['lulu', 'diwan', 'sayf'], sg)).toEqual({ kind: 'choose', cards: ['lulu', 'diwan'] });

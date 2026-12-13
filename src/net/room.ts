@@ -3,7 +3,7 @@
 // dice, accusations, audit) is a "job" that every device derives from RoomState
 // itself, so a new host simply carries on from the last signed state.
 import { ROOMS, SUSPECTS, WEAPONS, isRoom, isSuspect, isWeapon, type Card, type Room as RoomId, type Suspect, type Weapon } from '../game/data';
-import { apply, canAccuse, forfeit, matching, newGame, shuffle, type State } from '../game/engine';
+import { apply, canAccuse, forfeit, matching, newGame, shuffle, terminate, type State } from '../game/engine';
 import {
   cardPoint, combine, commit, hexScalar, lock, nonce, pointCard, randInt, randScalar, scalarHex, sign, split, unlock, verify,
 } from './crypto';
@@ -53,6 +53,9 @@ export type RoomState = {
   revealed: Record<number, { k1: string; k2: string }>; // keys made public (left or removed)
   removal?: { seat: number; shares: Record<number, [number, string, string]> };
   audit: Record<number, Audit>;
+  kicked?: string[]; // removed by the host: never let back in
+  away?: string[]; // seated members whose link dropped without leaving: the game waits for them
+  ended?: 'few'; // stopped early: fewer than MIN_PLAYERS still in
 };
 
 export type Msg =
@@ -69,14 +72,13 @@ export type RoomIntent =
   | { t: 'pick'; suspect: Suspect | null }
   | { t: 'start' }
   | { t: 'roll' }
-  | { t: 'passage' }
   | { t: 'move'; to: any }
   | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
   | { t: 'refute'; shown: boolean; commit?: string }
   | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: RoomId }
   | { t: 'end' }
   | { t: 'leave'; k1: string; k2: string }
-  | { t: 'remove'; seat: number };
+  | { t: 'kick'; id: string };
 
 type Priv = {
   k1?: string;
@@ -90,7 +92,10 @@ type Priv = {
   myShares?: { '1'?: [number, string][]; '2'?: [number, string][] };
 };
 
-export const ABSENT_MS = 5 * 60_000;
+export const MIN_PLAYERS = 3;
+export const MAX_PLAYERS = 6;
+/** A dropped link pauses the game only if it stays down this long (a device stutters while it builds its board). */
+export const PAUSE_GRACE_MS = 4000;
 export const HOST_GRACE_MS = 1500;
 const N_CARDS = SUSPECTS.length + WEAPONS.length + ROOMS.length;
 
@@ -158,14 +163,13 @@ export class Room {
     const gone = this.lastSeen.get(id);
     return this.alive(id) || gone === undefined || this.now() - gone < graceMs;
   }
-  /** Seats absent long enough to be removed. */
-  removable(): number[] {
+  /** Members the host may kick now. */
+  kickable(): string[] {
     const rs = this.rs;
-    if (!rs || rs.phase !== 'play' || rs.seats.length < 3 || rs.removal) return [];
-    return rs.seats
-      .map((id, s) => ({ id, s, gone: this.lastSeen.get(id) }))
-      .filter((x) => !rs.revealed[x.s] && !this.alive(x.id) && x.gone !== undefined && this.now() - x.gone >= ABSENT_MS)
-      .map((x) => x.s);
+    if (!rs || !this.isHost || (rs.phase !== 'lobby' && rs.phase !== 'play') || rs.removal) return [];
+    return rs.members
+      .filter((m) => m.id !== this.me.id && !rs.kicked?.includes(m.id) && !rs.revealed[rs.seats.indexOf(m.id)])
+      .map((m) => m.id);
   }
   /** Leave on purpose: publish my keys so my hand opens to everyone. */
   leave() {
@@ -220,15 +224,27 @@ export class Room {
         clearTimeout(this.hostTimer);
         this.hostTimer = setTimeout(() => this.elect(), HOST_GRACE_MS);
       }
+      setTimeout(() => this.syncAway(), PAUSE_GRACE_MS + 50);
     }
+    this.syncAway();
     this.emit();
+  }
+
+  /** Host: the seated members whose link has been down past the grace, signed into the shared state. */
+  private syncAway() {
+    const rs = this.rs;
+    if (!rs || !this.isHost) return;
+    const away = rs.phase === 'deal' || rs.phase === 'play'
+      ? rs.seats.filter((id, s) => !rs.revealed[s] && !rs.kicked?.includes(id) && !this.present(id, PAUSE_GRACE_MS))
+      : [];
+    if (away.join() !== (rs.away ?? []).join()) this.commitRs({ ...rs, away });
   }
 
   /** Become host if the host is gone and I am the first live member. */
   elect() {
     const rs = this.rs;
     if (!rs || this.alive(rs.host)) return;
-    const next = rs.members.find((m) => this.alive(m.id));
+    const next = rs.members.find((m) => this.alive(m.id) && !rs.kicked?.includes(m.id));
     if (next?.id !== this.me.id) return;
     const old = rs.members.find((m) => m.id === rs.host)!;
     this.commitRs({ ...rs, host: this.me.id, members: [...rs.members.filter((m) => m !== old), old] });
@@ -241,6 +257,10 @@ export class Room {
     this.rsRaw = { p, s: sign(p, this.keys.sk) };
     this.adopt(next);
     for (const id of this.net.peers()) this.sendRs(id);
+  }
+  /** Host: send the latest state again, so a device that missed an update (a dropped message) catches up. */
+  resync() {
+    if (this.isHost) for (const id of this.net.peers()) this.sendRs(id);
   }
   private sendRs(to: string) {
     if (this.rsRaw) this.net.send(to, { t: 'rs', ...this.rsRaw, by: this.me.id });
@@ -275,6 +295,7 @@ export class Room {
     }
     if (m.id !== from && !via) return;
     const rs = this.rs;
+    if (rs.kicked?.includes(m.id)) return;
     const known = this.memberOf(m.id);
     if (known) {
       if (known.pk !== m.pk) return; // someone else claiming this id
@@ -282,6 +303,7 @@ export class Room {
       return this.alive(m.id) ? this.sendRs(m.id) : undefined;
     }
     if (rs.phase !== 'lobby' && m.role !== 'display') return; // games are closed once started
+    if (m.role === 'player' && rs.members.filter((x) => x.role === 'player').length >= MAX_PLAYERS) return; // full
     this.commitRs({ ...rs, members: [...rs.members, { id: m.id, name: m.name.slice(0, 24), pk: m.pk, role: m.role }] });
   }
 
@@ -326,7 +348,7 @@ export class Room {
     this.settleShown();
     if (!this.isHost) for (const g of this.guests) this.sendRs(g);
     this.runJobs();
-    if (this.isHost) queueMicrotask(() => (this.memberOf(this.me.id)?.name !== this.me.name ? this.rename(this.me.id, this.me.name) : this.autopilot()));
+    if (this.isHost) queueMicrotask(() => (this.memberOf(this.me.id)?.name !== this.me.name ? this.rename(this.me.id, this.me.name) : (this.syncAway(), this.autopilot())));
     this.save();
     this.emit();
   }
@@ -451,6 +473,7 @@ export class Room {
 
   private onIntent(from: string, i: RoomIntent) {
     const rs = this.rs!;
+    if (rs.kicked?.includes(from)) return;
     const seat = rs.seats.indexOf(from);
     const next = structuredClone(rs);
     try {
@@ -466,7 +489,7 @@ export class Room {
         case 'start': {
           if (rs.phase !== 'lobby' || from !== rs.host) return;
           const players = next.members.filter((m) => m.role === 'player' && m.suspect && this.alive(m.id));
-          if (players.length < 2) return;
+          if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) return;
           next.game = newGame(players.map((m) => ({ id: m.id, suspect: m.suspect! })));
           next.seats = next.game.players.map((p) => p.id);
           const pts = (cs: readonly Card[]) => cs.map(cardPoint);
@@ -479,19 +502,20 @@ export class Room {
           if (!this.keysMatch(seat, i.k1, i.k2)) return;
           next.revealed[seat] = { k1: i.k1, k2: i.k2 };
           next.game = forfeit(next.game!, seat);
-          return this.commitRs(this.checkOver(next));
+          return this.commitRs(this.checkOver(this.checkFew(next)));
         }
-        case 'remove': {
-          const n = rs.seats.length;
-          const target = rs.seats[i.seat];
-          if (seat < 0 || rs.phase !== 'play' || n < 3 || rs.removal || rs.revealed[i.seat] || !target) return;
-          const gone = this.lastSeen.get(target);
-          if (this.alive(target) || gone === undefined || this.now() - gone < ABSENT_MS) return;
-          next.removal = { seat: i.seat, shares: {} };
+        case 'kick': {
+          if (from !== rs.host || !this.kickable().includes(i.id)) return;
+          next.kicked = [...(rs.kicked ?? []), i.id];
+          next.away = rs.away?.filter((id) => id !== i.id);
+          const target = rs.seats.indexOf(i.id);
+          // Not seated (the lobby, or a display): just gone. Seated: the others rebuild its keys and its hand opens.
+          if (target < 0) next.members = rs.members.filter((m) => m.id !== i.id);
+          else next.removal = { seat: target, shares: {} };
           return this.commitRs(next);
         }
       }
-      if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse) return;
+      if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse || rs.away?.length) return;
       const g = rs.game;
       switch (i.t) {
         case 'roll': {
@@ -515,7 +539,6 @@ export class Room {
           next.accuse = { seat, s: i.suspect, w: i.weapon, r: i.room, order, step: 0, vals: [...rs.deck!.envelope!] };
           return this.commitRs(next);
         }
-        case 'passage':
         case 'move':
         case 'suggest':
         case 'end':
@@ -538,6 +561,16 @@ export class Room {
     }
   }
 
+  /** Fewer than MIN_PLAYERS still in (left or kicked): the game stops with no winner. */
+  private checkFew(next: RoomState): RoomState {
+    const left = next.seats.filter((_, s) => !next.revealed[s]).length;
+    if (next.phase === 'play' && next.game && next.game.phase !== 'over' && left < MIN_PLAYERS) {
+      next.game = terminate(next.game);
+      next.ended = 'few';
+    }
+    return next;
+  }
+
   private checkOver(next: RoomState): RoomState {
     if (next.game?.phase === 'over' && next.phase === 'play') next.phase = 'audit';
     return next;
@@ -546,7 +579,7 @@ export class Room {
   /** Host plays for seats whose keys are public: refutes from their open hand, ends their turns. */
   private autopilot() {
     const rs = this.rs;
-    if (!this.isHost || !rs?.game || rs.phase !== 'play' || rs.dice || rs.accuse) return;
+    if (!this.isHost || !rs?.game || rs.phase !== 'play' || rs.dice || rs.accuse || rs.away?.length) return;
     const g = rs.game;
     if (g.phase === 'refute' && rs.revealed[g.suggestion!.refuter]) {
       const seat = g.suggestion!.refuter;
@@ -737,6 +770,7 @@ export class Room {
             next.revealed[rm.seat] = { k1, k2 };
             next.game = forfeit(next.game!, rm.seat);
             delete next.removal;
+            this.checkFew(next);
           }
           break;
         }

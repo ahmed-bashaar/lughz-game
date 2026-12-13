@@ -60,6 +60,8 @@ export type GameOpts = {
   waiting?: () => boolean;
   /** A shared screen shows the board: hide it here unless picking a move. */
   controller?: () => boolean;
+  /** Why the game is held or over (a player dropped, too few left), shown in the step card. */
+  status?: () => string;
 };
 
 export function gameScreen(sess: Session, images: Images, onExit: () => void, opts: GameOpts = {}): HTMLElement {
@@ -142,14 +144,13 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const mine = s.players[me];
     const myTurn = s.turn === me && s.phase !== 'refute';
 
-    // Only one possible answer to a suggestion: give it, after the suggestion's scene, with no hand-off on a shared device.
-    if (s.phase === 'refute' && s.suggestion!.refuter === me && autoAnswer(sess.hand(), s.suggestion!).kind !== 'choose') {
+    // No matching card: pass, after the suggestion's scene, with no hand-off on a shared device (a pass is public).
+    if (s.phase === 'refute' && s.suggestion!.refuter === me && autoAnswer(sess.hand(), s.suggestion!).kind === 'pass') {
       stageScenes();
       await scenesDone();
-      const a = autoAnswer(sess.hand(), s.suggestion!);
       if (sess.state !== s) return; // moved on while the scene played
       if (await autoRefute(sess).catch((e) => (console.warn(e), false)))
-        if (!sess.shared) toast(fmt(a.kind === 'show' ? 'youShowed' : 'youHaveNone', { c: a.kind === 'show' ? nameOf(a.card) : '' }, mine.suspect));
+        if (!sess.shared) toast(fmt('youHaveNone', {}, mine.suspect));
       return;
     }
 
@@ -163,12 +164,17 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       redraw(handPane, null, () => []), redraw(drawer, null, () => []);
       stageScenes();
       await scenesDone();
+      // Why the device goes to them: to answer a suggestion in private, or to see the card just picked for them.
+      const shownNow = sess.shown().slice(seenCount.get(me) ?? 0).at(-1);
+      const why = s.phase === 'refute' ? fmt('toAnswer', { n: nameOf(s.players[s.suggestion!.by].suspect) }, mine.suspect)
+        : shownNow ? fmt('hasCard', { n: nameOf(s.players[shownNow.by].suspect) }, s.players[shownNow.by].suspect) : '';
       await modal<void>(
         (close) =>
           h('div', { class: 'curtain', style: { '--c': COLORS[mine.suspect] } },
             portraitEl(images, mine.suspect, 'big'),
             h('p', {}, t('passTo')),
             h('h2', {}, nameOf(mine.suspect)),
+            why && h('p', { class: 'muted' }, why),
             h('button', { class: 'primary', onclick: () => close() }, t('ready'))),
         false,
       );
@@ -196,22 +202,23 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     lastTurn = s.turn;
 
     const next = waiting ? null : turnStep(s, me);
-    const label: Record<StepAction, string> = { roll: t('roll'), passage: t('passage'), suggest: t('suggest'), end: t('end') };
-    const run: Record<StepAction, () => unknown> = { roll: () => sess.send({ t: 'roll' }), passage: () => sess.send({ t: 'passage' }), suggest, end: () => sess.send({ t: 'end' }) };
+    const label: Record<StepAction, string> = { roll: t('roll'), suggest: t('suggest'), end: t('end') };
+    const run: Record<StepAction, () => unknown> = { roll: () => sess.send({ t: 'roll' }), suggest, end: () => sess.send({ t: 'end' }) };
     const title = s.phase === 'over'
       ? s.winner !== undefined ? `${t('winner')}: ${nameOf(s.players[s.winner].suspect)}` : t('noWinner')
       : myTurn ? t('yourTurn') : `${t('turnOf')} ${nameOf(s.players[s.turn].suspect)}`;
-    const hint = waiting ? t('waiting')
+    const status = opts.status?.() || '';
+    const hint = status || waiting ? status || t('waiting')
       : !next ? ''
       : next.pickSquare ? t('pickMove')
       : next.primary === 'roll' ? t('rollHint') : next.primary === 'suggest' ? t('actHint') : t('postHint');
     // The step card. While a scene plays it shows only whose turn it is; its buttons arrive once the scene is over.
     const drawStep = (live: boolean) => {
-      const key = `${title}|${live && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
+      const key = `${title}|${(live || status) && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
       step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
       step.classList.toggle('mine', live && !!next);
       if (!redraw(step, [key, s.log.length, live && next?.pickSquare && s.roll], () => [
-        h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), live && hint && h('small', {}, hint)),
+        h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), (live || status) && hint && h('small', {}, hint)),
         live && next?.pickSquare && diceEl(s),
         live && next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
           next.primary && btn(label[next.primary], run[next.primary], 'primary'),
@@ -273,8 +280,18 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('button', { class: 'primary', onclick: () => close() }, t('ok'))));
     }
 
+    // Entering a room means suggesting: the picker opens by itself; the step's button reopens it if it is closed.
+    if (myTurn && s.phase === 'act' && s.canSuggest && autoPicked !== s.seq) {
+      autoPicked = s.seq;
+      stageScenes();
+      await scenesDone();
+      if (sess.state === s) await act(suggest);
+      return;
+    }
+
     if (s.phase === 'refute' && s.suggestion!.refuter === me) await refute();
   }
+  let autoPicked = -1; // the state the suggestion picker last opened by itself for
 
   let freshNote = '';
   let openNote = ''; // the box whose palette is open
@@ -413,7 +430,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       (close) =>
         h('div', {},
           h('p', {}, describe({ t: 'suggest', p: sg.by, s: sg }, sess.state)),
-          h('h3', {}, t('refuteAsk')),
+          h('h3', {}, fmt('showWhich', { n: nameOf(sess.state.players[sg.by].suspect) }, sess.state.players[sess.me].suspect)),
           h('div', { class: 'cards' }, [sg.suspect, sg.weapon, sg.room].map((c) =>
             can.includes(c) ? cardEl(c, images, () => close(c), 'can') : cardEl(c, images, undefined, 'dim'))),
         ),

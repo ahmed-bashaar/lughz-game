@@ -4,7 +4,7 @@ import { DOORS, SIZE, SUSPECTS, isCorridor } from './data';
 
 it('a reachable room always has its door square highlighted too (unless you stand on it)', () => {
   const bad: string[] = [];
-  const s = newGame([{ id: 'a', suspect: SUSPECTS[0] }, { id: 'b', suspect: SUSPECTS[1] }]);
+  const s = newGame([{ id: 'a', suspect: SUSPECTS[0] }, { id: 'b', suspect: SUSPECTS[1] }, { id: 'c', suspect: SUSPECTS[2] }]);
   const who = SUSPECTS[0];
   for (const o of SUSPECTS) if (o !== who) s.tokens[o] = { x: -10, y: -10 } as never; // out of the way
   for (let y = 0; y < SIZE; y++)

@@ -5,7 +5,6 @@ import type { Pos, State } from './game/engine';
 
 export type Intent =
   | { t: 'roll' }
-  | { t: 'passage' }
   | { t: 'move'; to: Pos }
   | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
   | { t: 'refute'; card: Card | null }

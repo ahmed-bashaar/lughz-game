@@ -4,7 +4,7 @@ import { matching } from '../game/engine';
 import { auditRoom } from './audit';
 import { keypair, pointCard } from './crypto';
 import { Hub, MemNet } from './memnet';
-import { ABSENT_MS, Room, type RoomState } from './room';
+import { Room, type RoomState } from './room';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -15,10 +15,17 @@ function mkStore() {
   return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => void m.set(k, v) };
 }
 
-let clock = 0;
+const made = new Map<string, { keys: ReturnType<typeof keypair>; store: ReturnType<typeof mkStore> }>();
 function node(hub: Hub, id: string, opts: { create?: string; join?: string }, role: 'player' | 'display' = 'player') {
   const net = new MemNet(id, hub);
-  return new Room(net, { id, name: id.toUpperCase(), role }, keypair(), mkStore(), opts, () => clock);
+  const dev = { keys: keypair(), store: mkStore() };
+  made.set(id, dev);
+  return new Room(net, { id, name: id.toUpperCase(), role }, dev.keys, dev.store, opts, Date.now);
+}
+/** The same device (keys and saved state) opening the room again. */
+function reopen(hub: Hub, id: string, code: string) {
+  const dev = made.get(id)!;
+  return new Room(new MemNet(id, hub), { id, name: id.toUpperCase(), role: 'player' }, dev.keys, dev.store, { join: code }, Date.now);
 }
 
 /** Three players a (host), b, c; c reaches the host only through b at first. */
@@ -153,12 +160,21 @@ it('the next member takes over when the host drops, and play continues', async (
   expect(b.isHost).toBe(true);
   expect(c.rs!.host).toBe('b');
   expect(c.rs!.members.map((m) => m.id)).toEqual(['b', 'c', 'a']);
-  const g = b.rs!.game!;
-  const turn = bySeat(rooms, b, g.turn);
-  if (turn === a) return; // host was on turn; covered by removal test
-  turn.intent({ t: 'roll' });
+  // a dropped without leaving: the game waits for it.
+  expect(c.rs!.away).toEqual(['a']);
+  const turn = bySeat(rooms, b, b.rs!.game!.turn);
+  if (turn !== a) {
+    turn.intent({ t: 'roll' });
+    await drain();
+    expect(b.rs!.game!.roll).toBe(0);
+  }
+  // The new host removes a: two players are left, so the game ends and the answer opens.
+  b.intent({ t: 'kick', id: 'a' });
   await drain();
-  expect(b.rs!.game!.roll).toBeGreaterThan(0);
+  expect(c.rs!.ended).toBe('few');
+  expect(c.rs!.game!.phase).toBe('over');
+  expect(c.rs!.phase).toBe('done');
+  expect(auditRoom(c.rs!).envelope.every(Boolean)).toBe(true);
 });
 
 it('takeover mid-deal finishes the deal', async () => {
@@ -183,24 +199,102 @@ it('takeover mid-deal finishes the deal', async () => {
   expect(new Set([b, c, d].flatMap((r) => r.priv.hand)).size).toBe(18);
 });
 
-it('a player gone for 5 minutes can be removed: majority rebuilds the key, hand goes public', async () => {
+/** Four players, all linked to the host a, game started. */
+async function setup4() {
+  const hub = new Hub();
+  const rooms = { a: node(hub, 'a', { create: 'R4' }), b: node(hub, 'b', { join: 'R4' }), c: node(hub, 'c', { join: 'R4' }), d: node(hub, 'd', { join: 'R4' }) };
+  for (const x of ['b', 'c', 'd']) hub.link(x, 'a');
+  await drain();
+  (['qurmuz', 'fayruz', 'banafsaj', 'lulu'] as const).forEach((s, i) => Object.values(rooms)[i].intent({ t: 'pick', suspect: s }));
+  await drain();
+  rooms.a.intent({ t: 'start' });
+  await drain();
+  return { hub, ...rooms, rooms };
+}
+
+it('needs 3 players to start', async () => {
+  const hub = new Hub();
+  const a = node(hub, 'a', { create: 'R3' });
+  const b = node(hub, 'b', { join: 'R3' });
+  hub.link('b', 'a');
+  await drain();
+  a.intent({ t: 'pick', suspect: 'qurmuz' });
+  b.intent({ t: 'pick', suspect: 'lulu' });
+  await drain();
+  a.intent({ t: 'start' });
+  await drain();
+  expect(a.rs!.phase).toBe('lobby');
+});
+
+it('takes at most 6 players', async () => {
+  const hub = new Hub();
+  const a = node(hub, 'a', { create: 'R6' });
+  const ids = ['b', 'c', 'd', 'e', 'f', 'g'];
+  for (const id of ids) node(hub, id, { join: 'R6' });
+  for (const id of ids) {
+    hub.link(id, 'a');
+    await drain();
+  }
+  expect(a.rs!.members.map((m) => m.id)).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+});
+
+it('a player who drops without leaving pauses the game until they are back', async () => {
   const { hub, a, rooms } = await setup();
-  const gone = bySeat(rooms, a, 2) === a ? bySeat(rooms, a, 1) : bySeat(rooms, a, 2);
-  const seat = a.rs!.seats.indexOf(gone.me.id);
-  const hand = [...gone.priv.hand].sort();
-  hub.kill(gone.me.id);
+  const gone = a.rs!.seats.find((id) => id !== 'a')!;
+  const mover = a.rs!.seats.find((id) => id !== 'a' && id !== gone)!;
+  hostEdit(a, (rs) => void (rs.game!.turn = rs.seats.indexOf(mover)));
   await drain();
-  const host = Object.values(rooms).find((r) => r !== gone && r.isHost)!;
-  const other = Object.values(rooms).find((r) => r !== gone && r !== host)!;
-  other.intent({ t: 'remove', seat });
+  hub.kill(gone);
   await drain();
-  expect(host.rs!.removal).toBeUndefined(); // too soon
-  clock += ABSENT_MS + 1;
-  other.intent({ t: 'remove', seat });
+  expect(a.rs!.away).toEqual([gone]);
+  rooms[mover as 'b'].intent({ t: 'roll' });
   await drain();
-  expect(host.rs!.revealed[seat]).toBeDefined();
-  expect(host.publicHand(seat).sort()).toEqual(hand);
-  expect(host.rs!.game!.players[seat].out).toBe(true);
+  expect(a.rs!.dice).toBeUndefined();
+  expect(a.rs!.game!.roll).toBe(0);
+  const back = reopen(hub, gone, 'ROOM1');
+  hub.link(gone, 'a');
+  await drain();
+  expect(a.rs!.away).toEqual([]);
+  expect(back.priv.hand).toHaveLength(6);
+  rooms[mover as 'b'].intent({ t: 'roll' });
+  await drain();
+  expect(a.rs!.game!.roll).toBeGreaterThan(0);
+});
+
+it('the host can kick in the lobby, and the kicked player cannot come back', async () => {
+  const hub = new Hub();
+  const keys = keypair();
+  const a = node(hub, 'a', { create: 'RK' });
+  const b = new Room(new MemNet('b', hub), { id: 'b', name: 'B', role: 'player' }, keys, mkStore(), { join: 'RK' }, Date.now);
+  hub.link('b', 'a');
+  await drain();
+  b.intent({ t: 'kick', id: 'a' }); // only the host kicks
+  await drain();
+  expect(a.rs!.kicked).toBeUndefined();
+  a.intent({ t: 'kick', id: 'b' });
+  await drain();
+  expect(a.rs!.members.map((m) => m.id)).toEqual(['a']);
+  expect(b.rs!.kicked).toEqual(['b']);
+  hub.kill('b');
+  await drain();
+  new Room(new MemNet('b', hub), { id: 'b', name: 'B', role: 'player' }, keys, mkStore(), { join: 'RK' }, Date.now);
+  hub.link('b', 'a');
+  await drain();
+  expect(a.rs!.members.map((m) => m.id)).toEqual(['a']);
+});
+
+it('kicking a seat mid-game: the others rebuild its key, its hand opens, and play goes on with 3', async () => {
+  const { a, d } = await setup4();
+  const seat = a.rs!.seats.indexOf('d');
+  const hand = [...d.priv.hand].sort();
+  a.intent({ t: 'kick', id: 'd' });
+  await drain();
+  expect(a.rs!.revealed[seat]).toBeDefined();
+  expect(a.publicHand(seat).sort()).toEqual(hand);
+  expect(a.rs!.game!.players[seat].out).toBe(true);
+  expect(a.rs!.phase).toBe('play');
+  expect(a.rs!.ended).toBeUndefined();
+  expect(d.rs!.kicked).toEqual(['d']);
 });
 
 it('a display can join and host without a seat', async () => {
@@ -208,31 +302,34 @@ it('a display can join and host without a seat', async () => {
   const tv = node(hub, 'a', { create: 'TV' }, 'display');
   const b = node(hub, 'b', { join: 'TV' });
   const c = node(hub, 'c', { join: 'TV' });
+  const d = node(hub, 'd', { join: 'TV' });
   hub.link('b', 'a');
   hub.link('c', 'a');
+  hub.link('d', 'a');
   await drain();
   b.intent({ t: 'pick', suspect: 'qurmuz' });
   c.intent({ t: 'pick', suspect: 'lulu' });
+  d.intent({ t: 'pick', suspect: 'banafsaj' });
   tv.intent({ t: 'pick', suspect: 'fayruz' }); // ignored: displays don't play
   await drain();
   tv.intent({ t: 'start' });
   await drain();
-  expect(tv.rs!.seats).toEqual(['b', 'c']);
+  expect(tv.rs!.seats).toEqual(['b', 'c', 'd']);
   expect(tv.rs!.phase).toBe('play');
   expect(tv.priv.hand).toEqual([]);
-  expect(b.priv.hand.length + c.priv.hand.length).toBe(18);
+  expect(b.priv.hand.length + c.priv.hand.length + d.priv.hand.length).toBe(18);
 });
 
 it('a member who rejoins under a new name is renamed for everyone', async () => {
   const hub = new Hub();
   const keys = keypair();
   const a = node(hub, 'a', { create: 'ROOM1' });
-  const b = new Room(new MemNet('b', hub), { id: 'b', name: 'Bee', role: 'player' }, keys, mkStore(), { join: 'ROOM1' }, () => clock);
+  const b = new Room(new MemNet('b', hub), { id: 'b', name: 'Bee', role: 'player' }, keys, mkStore(), { join: 'ROOM1' }, Date.now);
   hub.link('b', 'a');
   await drain();
   hub.kill('b');
   await drain();
-  const b2 = new Room(new MemNet('b', hub), { id: 'b', name: 'Buzz', role: 'player' }, keys, mkStore(), { join: 'ROOM1' }, () => clock);
+  const b2 = new Room(new MemNet('b', hub), { id: 'b', name: 'Buzz', role: 'player' }, keys, mkStore(), { join: 'ROOM1' }, Date.now);
   hub.link('b', 'a');
   await drain();
   expect(a.rs!.members.find((m) => m.id === 'b')!.name).toBe('Buzz');

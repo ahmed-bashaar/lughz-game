@@ -86,7 +86,7 @@ function localSetup() {
             cardEl(s, images, () => (picked.has(s) ? picked.delete(s) : picked.add(s), draw()), picked.has(s) ? 'sel' : ''))),
         h('ul', { class: 'roster' }, [...picked].map((s) => h('li', { style: { color: COLORS[s] } }, nameOf(s)))),
         h('div', { class: 'actions' },
-          h('button', { class: 'primary', disabled: picked.size < 2 || undefined, onclick: () => play(new LocalSession([...picked])) }, t('start')),
+          h('button', { class: 'primary', disabled: picked.size < 3 || undefined, onclick: () => play(new LocalSession([...picked])) }, t('start')),
           h('button', { onclick: home }, t('cancel')))),
     );
   draw();

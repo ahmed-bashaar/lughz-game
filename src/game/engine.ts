@@ -14,8 +14,8 @@ export type Player = { id: string; suspect: Suspect; out: boolean };
 export type Suggestion = { suspect: Suspect; weapon: Weapon; room: Room };
 
 export type Phase =
-  | 'start' // may roll, take a passage, suggest if summoned, accuse
-  | 'move' // rolled: must move
+  | 'start' // may roll, suggest if summoned
+  | 'move' // rolled: must move (a room's trapdoor tunnel is one of the moves)
   | 'act' // moved: may suggest (if entered a room), accuse, end
   | 'refute' // waiting on refuters
   | 'post' // suggestion resolved: may accuse or end
@@ -51,7 +51,6 @@ export type Event =
 
 export type Action =
   | { t: 'roll'; value: number; dice?: [number, number] } // two dice: `value` is their sum
-  | { t: 'passage' }
   | { t: 'move'; to: Pos }
   | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
   | { t: 'refute'; shown: boolean }
@@ -59,7 +58,7 @@ export type Action =
   | { t: 'end' };
 
 export function newGame(players: { id: string; suspect: Suspect }[]): State {
-  if (players.length < 2 || players.length > 6) throw new Error('2-6 players');
+  if (players.length < 3 || players.length > 6) throw new Error('3-6 players');
   if (new Set(players.map((p) => p.suspect)).size !== players.length) throw new Error('duplicate suspect');
   // Classic order: seats follow the suspect order.
   const seated = [...players].sort((a, b) => SUSPECTS.indexOf(a.suspect) - SUSPECTS.indexOf(b.suspect));
@@ -98,7 +97,22 @@ const neighbours = ({ x, y }: XY): XY[] => [
 /** A turn ends with the choice to accuse: once the move is made and any suggestion it called for is done. */
 export const canAccuse = (s: State) => (s.phase === 'act' && !s.canSuggest) || s.phase === 'post';
 
-export function reachable(s: State, who: Suspect, steps: number): Pos[] {
+/** The room a trapdoor tunnel leads to from where `who` stands, if they may take it (not the room they entered last turn). */
+export function tunnel(s: State, who: Suspect): Room | undefined {
+  const from = s.tokens[who];
+  const to = inRoom(from) ? PASSAGES[from.room] : undefined;
+  return to && to !== s.barred?.[who] ? to : undefined;
+}
+
+/** Where a roll of `steps` can take `who`: on foot, and through the room's tunnel (any roll). */
+export function reachable(s: State, who: Suspect, steps: number, withTunnel = true): Pos[] {
+  const out = walk(s, who, steps);
+  const to = withTunnel && tunnel(s, who);
+  if (to && !out.some((p) => inRoom(p) && p.room === to)) out.push({ room: to });
+  return out;
+}
+
+function walk(s: State, who: Suspect, steps: number): Pos[] {
   const from = s.tokens[who];
   const out: Pos[] = [];
   const seen = new Set<string>();
@@ -198,26 +212,16 @@ export function apply(prev: State, p: number, a: Action): State {
       if (reachable(s, me.suspect, a.value).length === 0) s.phase = 'act';
       return s;
     }
-    case 'passage': {
-      if (s.phase !== 'start' || !inRoom(pos) || !PASSAGES[pos.room]) fail('no passage');
-      const to = PASSAGES[(pos as { room: Room }).room]!;
-      if (s.barred?.[me.suspect] === to) fail('entered last turn');
-      s.tokens[me.suspect] = { room: to };
-      s.entered = to;
-      delete s.summoned[me.suspect];
-      s.phase = 'act';
-      s.canSuggest = true;
-      log({ t: 'passage', p, to });
-      return s;
-    }
     case 'move': {
       if (s.phase !== 'move') fail('cannot move now');
       if (!reachable(s, me.suspect, s.roll).some((r) => samePos(r, a.to))) fail('unreachable');
+      // Not reachable on foot: it went through the tunnel.
+      const tunnelled = !walk(s, me.suspect, s.roll).some((r) => samePos(r, a.to));
       s.tokens[me.suspect] = a.to;
       s.phase = 'act';
       s.canSuggest = inRoom(a.to);
       if (inRoom(a.to)) s.entered = a.to.room;
-      log({ t: 'move', p, to: a.to });
+      log(tunnelled && inRoom(a.to) ? { t: 'passage', p, to: a.to.room } : { t: 'move', p, to: a.to });
       return s;
     }
     case 'suggest': {
@@ -279,6 +283,17 @@ export function forfeit(prev: State, p: number): State {
     return s;
   }
   return s.turn === p && s.phase !== 'refute' ? endTurn(s, p) : s;
+}
+
+/** The game stops early, with no winner. */
+export function terminate(prev: State): State {
+  const s: State = structuredClone(prev);
+  if (s.phase === 'over') return s;
+  s.seq += 1;
+  s.phase = 'over';
+  delete s.suggestion;
+  s.log.push({ t: 'over' });
+  return s;
 }
 
 function endTurn(s: State, p: number): State {

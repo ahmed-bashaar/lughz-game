@@ -1,9 +1,9 @@
 import { COLORS, SUSPECTS, type Suspect } from '../game/data';
 import { identity, saveIdentity, store, type Identity } from '../identity';
-import { getLang, nameOf, t } from '../i18n';
+import { fmt, getLang, nameOf, t } from '../i18n';
 import { auditRoom } from '../net/audit';
 import { Mesh } from '../net/mesh';
-import { Room, type Role } from '../net/room';
+import { MAX_PLAYERS, MIN_PLAYERS, Room, type Role } from '../net/room';
 import { compress, expand } from '../net/sdp';
 import { NetSession } from '../net/session';
 import { wsSignaler } from '../net/ws';
@@ -70,6 +70,7 @@ export async function openRoom(ctx: Ctx, g: { code?: string; online: boolean; ro
     mesh.signaler = wsSignaler(SIGNAL_URL, code, mesh, (ids) => ids.forEach((id) => void mesh.connect(id)));
   }
   remember({ code, online: g.online, role: g.role });
+  const resync = setInterval(() => (live === mesh ? room.resync() : clearInterval(resync)), 5000);
   roomView(ctx, room, mesh, g.online);
 }
 
@@ -153,6 +154,26 @@ function shareBlock(room: Room, online: boolean, mesh: Mesh) {
 
 let current: { room: Room } | undefined;
 
+/** Why the game is held or over, if it is: someone dropped, or too few are left. */
+function roomStatus(room: Room): string {
+  const rs = room.rs;
+  if (rs?.ended === 'few') return t('tooFew');
+  if (!rs?.away?.length) return '';
+  const names = rs.away.map((id) => rs.members.find((m) => m.id === id)?.name ?? '?');
+  return fmt('paused', { n: names.join(getLang() === 'ar' ? '، ' : ', ') });
+}
+
+async function confirmKick(room: Room, id: string) {
+  const rs = room.rs!;
+  const m = rs.members.find((x) => x.id === id);
+  if (!m) return;
+  const ok = await modal<boolean>((close) => h('div', {},
+    h('p', {}, fmt('kickAsk', { n: m.name })),
+    rs.phase !== 'lobby' && rs.seats.includes(id) && h('p', { class: 'warn' }, t('kickCards')),
+    h('div', { class: 'actions' }, h('button', { class: 'danger', onclick: () => close(true) }, t('remove')), h('button', { onclick: () => close(false) }, t('cancel')))));
+  if (ok) room.intent({ t: 'kick', id });
+}
+
 function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
   if (current?.room === room) return;
   current = { room };
@@ -160,6 +181,14 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
   const draw = () => {
     if (current?.room !== room) return;
     const rs = room.rs;
+    if (rs?.kicked?.includes(room.me.id)) {
+      current = undefined;
+      remember(null);
+      mesh.close();
+      ctx.home();
+      void modal<void>((close) => h('div', {}, h('p', {}, t('kickedOut')), h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => close() }, t('ok')))));
+      return;
+    }
     const want = !rs ? 'wait' : rs.phase === 'lobby' ? 'lobby' : room.seat >= 0 ? 'game' : 'display';
     if (want === 'lobby') return lobby(ctx, room, mesh, online);
     if (want === screen) return;
@@ -170,7 +199,8 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
       const sess = new NetSession(room);
       ctx.app.replaceChildren(gameScreen(sess, ctx.images, () => (remember(null), mesh.close(), ctx.home()), {
         extras: () => netExtras(room, mesh, online, ctx),
-        waiting: () => sess.waiting,
+        waiting: () => sess.waiting || !!room.rs?.away?.length,
+        status: () => roomStatus(room),
         controller: () => !!room.rs?.members.some((m) => m.role === 'display' && room.present(m.id)),
       }));
     } else ctx.app.replaceChildren(displayScreen(room, ctx, mesh, online));
@@ -194,7 +224,9 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
   }
   // Each half redraws only when what it shows changed: presence pings and other members' traffic leave it alone.
   redraw(v.side, [online, rs.code, getLang()], () => [shareBlock(room, online, mesh)]);
-  redraw(v.main, [getLang(), room.isHost, ready, rs.host, rs.members.map((m) => [m.id, m.name, m.suspect, m.role, room.online(m.id)])], () => [
+  const kickable = room.kickable();
+  const full = !mine && players.length >= MAX_PLAYERS;
+  redraw(v.main, [getLang(), room.isHost, ready, rs.host, full, kickable, rs.members.map((m) => [m.id, m.name, m.suspect, m.role, room.online(m.id)])], () => [
         h('h2', {}, t('players')),
         h('ul', { class: 'members' },
           rs.members.map((m) =>
@@ -204,7 +236,9 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
               h('b', {}, m.name),
               m.suspect && h('span', {}, ` · ${nameOf(m.suspect)}`),
               m.role === 'display' && h('small', {}, ` · ${t('display')}`),
-              m.id === rs.host && h('small', {}, ` · ${t('host')}`)))),
+              m.id === rs.host && h('small', {}, ` · ${t('host')}`),
+              kickable.includes(m.id) && h('button', { class: 'kick', 'aria-label': `${t('remove')} ${m.name}`, title: t('remove'), onclick: () => confirmKick(room, m.id) }, '✕')))),
+        full && h('p', { class: 'warn' }, t('roomFull')),
         mine?.role === 'player' &&
           h('div', {},
             h('h3', {}, t('pickCharacter')),
@@ -215,7 +249,8 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
                 return cardEl(s, ctx.images, who && !isMine ? undefined : () => room.intent({ t: 'pick', suspect: isMine ? null : s }), isMine ? 'sel' : who ? 'dim' : '');
               }))),
         room.isHost
-          ? h('button', { class: 'primary big', disabled: ready < 2 || undefined, onclick: () => room.intent({ t: 'start' }) }, `${t('start')} (${ready})`)
+          ? [h('button', { class: 'primary big', disabled: ready < MIN_PLAYERS || undefined, onclick: () => room.intent({ t: 'start' }) }, `${t('start')} (${ready})`),
+              ready < MIN_PLAYERS && h('p', { class: 'muted' }, t('needPlayers'))]
           : h('p', { class: 'muted' }, t('waitingHost')),
         h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('cancel')),
   ]);
@@ -239,15 +274,15 @@ function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
   const rs = room.rs!;
   const g = rs.game!;
   const open = Object.keys(rs.revealed).map(Number);
+  const kickable = room.kickable();
   return h('div', { class: 'net-extras' },
     rs.phase === 'deal' && h('p', { class: 'muted' }, t('dealing')),
     auditBlock(room),
     h('ul', { class: 'members small' },
-      rs.members.map((m) =>
+      rs.members.filter((m) => !rs.kicked?.includes(m.id) || rs.seats.includes(m.id)).map((m) =>
         h('li', { class: room.online(m.id) ? 'on' : 'off' },
-          h('span', { class: 'dot' }), m.name, m.suspect && ` · ${nameOf(m.suspect)}`, m.id === rs.host && ` · ${t('host')}`))),
-    room.removable().map((s) =>
-      h('button', { class: 'danger', onclick: () => room.intent({ t: 'remove', seat: s }) }, `${t('remove')} ${nameOf(g.players[s].suspect)} (${t('absentFor')})`)),
+          h('span', { class: 'dot' }), m.name, m.suspect && ` · ${nameOf(m.suspect)}`, m.id === rs.host && ` · ${t('host')}`,
+          kickable.includes(m.id) && h('button', { class: 'kick', 'aria-label': `${t('remove')} ${m.name}`, title: t('remove'), onclick: () => confirmKick(room, m.id) }, '✕')))),
     open.map((s) =>
       h('div', {}, h('h4', {}, `${nameOf(g.players[s].suspect)} · ${t('openHand')}`), h('div', { class: 'cards' }, room.publicHand(s).map((c) => cardEl(c, ctx.images))))),
     !online && addDevicePanel(room, mesh),
@@ -300,7 +335,11 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
         g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
           portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect)))));
     // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
-    redraw(now, [getLang(), rs.phase, g.log.length, g.phase === 'over', Object.keys(rs.revealed).length], () => [
+    const status = roomStatus(room);
+    const kickAway = (rs.away ?? []).filter((id) => room.kickable().includes(id));
+    redraw(now, [getLang(), rs.phase, g.log.length, g.phase === 'over', Object.keys(rs.revealed).length, status, kickAway], () => [
+        status && h('p', { class: 'warn' }, status),
+        kickAway.map((id) => h('button', { class: 'danger', onclick: () => confirmKick(room, id) }, `${t('remove')} ${rs.members.find((m) => m.id === id)?.name ?? ''}`)),
         rs.phase === 'done' || rs.phase === 'audit'
           ? [auditBlock(room), (() => {
               const env = auditRoom(rs).envelope;

@@ -17,7 +17,8 @@ describe('setup', () => {
   });
   it('rejects bad player counts and duplicates', () => {
     expect(() => newGame([{ id: 'a', suspect: 'lulu' }])).toThrow();
-    expect(() => newGame([{ id: 'a', suspect: 'lulu' }, { id: 'b', suspect: 'lulu' }])).toThrow();
+    expect(() => newGame([{ id: 'a', suspect: 'lulu' }, { id: 'b', suspect: 'qurmuz' }])).toThrow(); // 3 at least
+    expect(() => newGame([{ id: 'a', suspect: 'lulu' }, { id: 'b', suspect: 'lulu' }, { id: 'c', suspect: 'qurmuz' }])).toThrow();
   });
 });
 
@@ -138,7 +139,7 @@ describe('turns', () => {
     expect(s.suggestion!.room).toBe('diwan');
   });
 
-  it('secret passage moves to the opposite corner room', () => {
+  it('after the roll, the trapdoor tunnel to the opposite corner room is one of the moves', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'qurmuz', weapon: 'samm' });
     s = apply(apply(s, 1, { t: 'refute', shown: false }), 2, { t: 'refute', shown: false });
     s = apply(s, 0, { t: 'end' });
@@ -146,9 +147,12 @@ describe('turns', () => {
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 2 });
     s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
     s.tokens.qurmuz = { room: 'majlis' };
-    s = apply(s, 0, { t: 'passage' });
+    s = apply(s, 0, { t: 'roll', value: 2 });
+    expect(reachable(s, 'qurmuz', 2)).toContainEqual({ room: 'matbakh' });
+    s = apply(s, 0, { t: 'move', to: { room: 'matbakh' } });
     expect(s.tokens.qurmuz).toEqual({ room: 'matbakh' });
     expect(s.canSuggest).toBe(true);
+    expect(s.log.at(-1)).toEqual({ t: 'passage', p: 0, to: 'matbakh' });
   });
 });
 

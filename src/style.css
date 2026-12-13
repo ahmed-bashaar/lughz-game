@@ -199,6 +199,10 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .members .dot { display: inline-block; width: 0.6em; height: 0.6em; border-radius: 50%; margin-inline-end: 0.5em; background: #6c6; }
 .members .off { opacity: 0.55; }
 .members .off .dot { background: #c66; }
+/* The host's remove control: a quiet mark at the row's end, not a plaque. */
+ul.members button.kick { margin-inline-start: auto; min-width: 0; padding: .1em .45em; font-size: .85rem; line-height: 1; color: #e6b3a8;
+  background: #0005; border: 1px solid #8a622488; border-image: none; border-radius: 6px; box-shadow: none; text-shadow: none; }
+ul.members button.kick:hover { color: #fff; background: #7a1f1f; }
 .code small { display: block; color: var(--muted); }
 .code b { font-size: 2.6rem; letter-spacing: 0.25em; color: var(--gold-hi); font-family: ui-monospace, monospace; }
 .share a { color: var(--muted); word-break: break-all; font-size: 0.8rem; }
