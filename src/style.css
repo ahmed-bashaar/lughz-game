@@ -68,7 +68,8 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
   padding: calc(var(--w) * .5) calc(var(--w) * .2444 + .3rem) 2rem calc(var(--w) * .2033 + .3rem); }
 .menu::-webkit-scrollbar { display: none; }
 /* The same plaque as in the game, at its own proportions: one width for all, centred, never stretched to the doorway. */
-.door .menu button { white-space: nowrap; min-width: 0; width: min(15.5rem, calc(100% + var(--w) * .38)); justify-self: center; padding-inline: .2em; } /* on narrow doors the plaques hang over the jambs */
+.door .menu button { white-space: nowrap; min-width: 0; width: min(18rem, calc(100% + var(--w) * .38)); justify-self: center; padding-inline: .2em; } /* on narrow doors the plaques hang over the jambs */
+.door .menu { z-index: 1; } /* above the frame, so plaques over the jambs show whole */
 @media (max-width: 480px) { .home { padding-inline: .5rem; } .play .actions button { font-size: .95rem; } }
 .home .link-btn { background: none; border: 0; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: .9rem; }
 .home h2 { font-family: var(--display); color: var(--gold); margin-top: 3.5rem; font-size: 1.6rem; text-shadow: 0 2px 6px #000; }
