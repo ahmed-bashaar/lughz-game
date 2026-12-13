@@ -70,6 +70,7 @@ export class BoardView {
       return this.show('2d');
     }
     this.show('2d');
+    this.el.classList.add('loading');
     import('./board3d')
       .then(({ Board3D }) => {
         if (this.forced || this.flatOnly()) return; // the TV came online while it loaded
@@ -79,6 +80,7 @@ export class BoardView {
         this.deep = deep;
         this.show('3d');
       })
-      .catch((e) => console.warn('3D board unavailable', e));
+      .catch((e) => console.warn('3D board unavailable', e))
+      .finally(() => this.el.classList.remove('loading'));
   }
 }

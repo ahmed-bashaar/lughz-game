@@ -6,7 +6,7 @@ import { LocalSession } from './local';
 import { cardEl, gameScreen } from './ui/game';
 import { h } from './ui/dom';
 import { loadImages } from './assets';
-import { audioToggles, music } from './audio';
+import { audioToggles, music, sfx } from './audio';
 import { warmBoard } from './preload';
 import { joinOfflineScreen, joinOnlineScreen, openRoom, savedGame } from './ui/net';
 import { asset } from './asset';
@@ -16,6 +16,19 @@ const images = loadImages(() => {});
 if (!/[?&]room=/.test(location.search)) warmBoard(); // a phone joining by link may only be a TV's controller: the board fetches its own files if it is shown
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
 const ctx = { app, images, home };
+// A new screen fades in; the same screen redrawn (a pick, a language switch) does not.
+let screen = '';
+new MutationObserver(() => {
+  const el = app.firstElementChild;
+  if (!el || el.className === screen) return;
+  screen = el.className;
+  el.classList.add('screen-in');
+}).observe(app, { childList: true });
+// Every button answers with a soft tick; the notebook has its own pen sound.
+document.addEventListener('click', (e) => {
+  const b = (e.target as Element).closest?.('button');
+  if (b && !b.closest('.notebook, .note-pick')) sfx('tick', 0.25);
+});
 
 const langToggle = (redraw: () => void) =>
   h('button', { class: 'lang', onclick: () => (setLang(getLang() === 'ar' ? 'en' : 'ar'), redraw()) }, getLang() === 'ar' ? 'English' : 'العربية');

@@ -64,6 +64,11 @@ export type GameOpts = {
   status?: () => string;
 };
 
+const TAB_ICON = {
+  turn: "<svg viewBox='0 0 24 24' width='1.2em' height='1.2em' fill='none' stroke='currentColor' stroke-width='2' stroke-linejoin='round' aria-hidden='true'><rect x='4' y='4' width='16' height='16' rx='3'/><circle cx='9' cy='9' r='1' fill='currentColor'/><circle cx='15' cy='15' r='1' fill='currentColor'/><circle cx='15' cy='9' r='1' fill='currentColor'/><circle cx='9' cy='15' r='1' fill='currentColor'/></svg>",
+  cards: "<svg viewBox='0 0 24 24' width='1.2em' height='1.2em' fill='none' stroke='currentColor' stroke-width='2' stroke-linejoin='round' aria-hidden='true'><rect x='3' y='6' width='11' height='15' rx='2' transform='rotate(-8 8 13)'/><rect x='10' y='4' width='11' height='15' rx='2' transform='rotate(8 16 11)'/></svg>",
+};
+
 export function gameScreen(sess: Session, images: Images, onExit: () => void, opts: GameOpts = {}): HTMLElement {
   const board = new BoardView(() => sess.state, images, () => !!opts.controller?.());
   warmGame(sess.state.players.map((p) => p.suspect), getLang());
@@ -72,7 +77,9 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const step = h('section', { class: 'step' });
   const handPane = h('section', { class: 'hand-pane', 'aria-label': t('hand') });
   const drawer = h('aside', { class: 'drawer notes-pane' });
-  const stage = h('div', { class: 'stage' }, board.el);
+  // Wide screens have room beside the board: the latest events stand there.
+  const chronicle = h('aside', { class: 'chronicle', 'aria-hidden': 'true' });
+  const stage = h('div', { class: 'stage' }, board.el, chronicle);
   const toggles = audioToggles();
   toggles.prepend(board.toggle);
   const more = opts.extras &&
@@ -82,7 +89,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   type Tab = 'turn' | 'cards';
   const TABS: [Tab, Key][] = [['turn', 'tabTurn'], ['cards', 'tabCards']];
   const tabs = h('nav', { class: 'tabbar', role: 'tablist' }, TABS.map(([k, label]) =>
-    h('button', { role: 'tab', 'data-tab': k, 'aria-selected': String(k === 'turn'), onclick: () => setTab(k) }, t(label))));
+    h('button', { role: 'tab', 'data-tab': k, 'aria-selected': String(k === 'turn'), onclick: () => setTab(k) }, Object.assign(h('i', {}), { innerHTML: TAB_ICON[k] }), t(label))));
   // Always in reach, over pickers too: on phones it slides the notebook in from the side; wider screens show the notebook already.
   const handle = h('button', { class: 'notes-handle', 'aria-label': t('tabNotes'), title: t('tabNotes'), 'aria-expanded': 'false', onclick: () => setNotes(!root.classList.contains('notes-open')) },
     h('img', { src: asset('art/ui-notes-tab.webp'), alt: '' }));
@@ -202,6 +209,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     redraw(seats, [getLang(), s.turn, me, s.players.map((p) => [p.suspect, p.out])], () => s.players.map((p, i) =>
       h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
         portraitEl(images, p.suspect),
+        h('i', { class: 'count', title: t('hand') }, String(handSize(i, s.players.length))),
         h('span', {}, nameOf(p.suspect)))));
 
     const btn = (label: string, on: () => void, cls = '') =>
@@ -258,6 +266,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       h('details', { class: 'log' }, h('summary', {}, t('log')), logList),
     ])) notesDrawn = notesKey;
     else if (notesKey !== notesDrawn) (notesDrawn = notesKey), notesNode?.replaceWith(notesEl()), notesWatch.forEach((fn) => fn());
+    redraw(chronicle, [s.log.length, getLang()], () => [h('h4', {}, t('log')), h('ol', {}, s.log.slice(-7).map((e) => h('li', {}, describe(e, s))))]);
     redraw(logList, [s.log.length, getLang()], () => s.log.slice(-60).reverse().map((e) => h('li', {}, describe(e, s))));
 
     stageScenes();
