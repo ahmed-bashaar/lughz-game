@@ -41,11 +41,17 @@ describe('movement', () => {
     expect(reachable(s, 'qurmuz', 1)).not.toContainEqual({ x: 15, y: 7 });
     expect(reachable(s, 'qurmuz', 2)).toEqual(expect.arrayContaining([{ x: 15, y: 7 }, { x: 14, y: 10 }]));
   });
-  it('is blocked by other tokens', () => {
-    const s = game();
+  it("is blocked by other players' tokens", () => {
+    const s = newGame(['qurmuz', 'lulu', 'zumurrud', 'kahraman'].map((suspect, i) => ({ id: String(i), suspect: suspect as 'lulu' })));
     s.tokens.lulu = { x: 10, y: 10 };
     s.tokens.zumurrud = { x: 11, y: 9 }; // kahraman starts at (12,10)
     expect(reachable(s, 'qurmuz', 6)).toEqual([]);
+  });
+  it('is not blocked by pieces nobody plays', () => {
+    const s = game(); // lulu, zumurrud and kahraman are not playing
+    s.tokens.lulu = { x: 10, y: 10 };
+    s.tokens.zumurrud = { x: 11, y: 9 };
+    expect(reachable(s, 'qurmuz', 1)).toEqual(expect.arrayContaining([{ x: 10, y: 10 }, { x: 11, y: 9 }, { x: 12, y: 10 }]));
   });
   it('leaves a room only through its doors, never straight into the next room', () => {
     const s = game();

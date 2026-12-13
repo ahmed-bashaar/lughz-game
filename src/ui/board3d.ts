@@ -577,7 +577,9 @@ export class Board3D {
     this.seenLog = s.log.length;
 
     const inside = new Map<Room, Suspect[]>();
-    for (const who of SUSPECTS) {
+    const playing = SUSPECTS.filter((w) => s.players.some((pl) => pl.suspect === w));
+    for (const who of SUSPECTS) this.pieces.get(who)!.obj.visible = playing.includes(who); // nobody plays them: no piece
+    for (const who of playing) {
       const p = s.tokens[who];
       const target = inRoom(p) ? suspectSpot(p.room, push(inside, p.room, who)) : at(p.x + 0.5, p.y + 0.5);
       const piece = this.pieces.get(who)!;
@@ -602,7 +604,7 @@ export class Board3D {
       }
       piece.key = key;
     }
-    this.reveal = new Set([...SUSPECTS.map((w) => s.tokens[w]), ...this.highlights].flatMap((p) => (inRoom(p) ? [p.room] : [])));
+    this.reveal = new Set([...playing.map((w) => s.tokens[w]), ...this.highlights].flatMap((p) => (inRoom(p) ? [p.room] : [])));
     const roll = fresh.findLast((e): e is Extract<typeof e, { t: 'roll' }> => e.t === 'roll');
     if (roll && !first) this.throwDie(this.pieces.get(s.players[roll.p].suspect)!.obj.position, roll.value);
     const active = s.players[s.turn];

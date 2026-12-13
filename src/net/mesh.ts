@@ -14,7 +14,6 @@ export interface Signaler {
   send(to: string, data: Sig): void;
   onSignal?: (from: string, data: Sig) => void;
   close?(): void;
-  status?(): string;
 }
 
 export class Mesh implements Net {
@@ -23,7 +22,6 @@ export class Mesh implements Net {
   private peerSubs: ((id: string, up: boolean) => void)[] = [];
   private seenSig = new Set<string>();
   private pendingManual?: Link;
-  private found = { mine: new Set<string>(), theirs: new Set<string>() }; // address kinds seen: host, srflx (STUN), relay (TURN)
   signaler?: Signaler;
 
   private timer: ReturnType<typeof setInterval>;
@@ -37,21 +35,6 @@ export class Mesh implements Net {
     clearInterval(this.timer);
     for (const [id, l] of this.links) this.drop(id, l);
     this.signaler?.close?.();
-  }
-
-  /** Temporary: what the connecting screen shows while online joining is being debugged. */
-  diag() {
-    return [
-      `server: ${this.signaler?.status?.() ?? 'none'}`,
-      `turn servers: ${this.ice.filter((s) => [s.urls].flat().some((u) => u.startsWith('turn'))).length}`,
-      `links: ${[...this.links.values()].map((l) => `${l.pc.connectionState}/${l.pc.iceConnectionState}`).join(', ') || 'none'}`,
-      `this device: ${[...this.found.mine].join(' ') || '-'}`,
-      `other device: ${[...this.found.theirs].join(' ') || '-'}`,
-      this.error && `error: ${this.error}`,
-    ].filter(Boolean).join('\n');
-  }
-  private kinds(sdp: string, into: Set<string>) {
-    for (const m of sdp.matchAll(/ typ (\w+)/g)) into.add(m[1]);
   }
 
   peers() {
@@ -68,13 +51,8 @@ export class Mesh implements Net {
     this.peerSubs.push(cb);
   }
 
-  error = '';
   async connect(id: string) {
-    try {
-      await this.dial(id);
-    } catch (e) {
-      this.error = String(e); // shown on the connecting screen
-    }
+    await this.dial(id).catch((e) => console.warn(e));
   }
   private async dial(id: string) {
     const cur = this.links.get(id);
@@ -116,7 +94,6 @@ export class Mesh implements Net {
   }
 
   async handleSignal(from: string, data: Sig) {
-    this.kinds(data.sdp, this.found.theirs);
     if (data.kind === 'offer') {
       const cur = this.links.get(from);
       // Both sides dialled: the lower id keeps its own offer.
@@ -206,7 +183,6 @@ export class Mesh implements Net {
         }
       });
     });
-    this.kinds(pc.localDescription!.sdp, this.found.mine);
     return pc.localDescription!.sdp;
   }
 }

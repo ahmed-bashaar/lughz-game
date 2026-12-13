@@ -1,7 +1,7 @@
 import './style.css';
 import './fonts';
 import { COLORS, SUSPECTS, type Suspect } from './game/data';
-import { getLang, nameOf, setLang, t } from './i18n';
+import { getLang, nameOf, setLang, t, type Key } from './i18n';
 import { LocalSession } from './local';
 import { cardEl, gameScreen } from './ui/game';
 import { h } from './ui/dom';
@@ -30,18 +30,48 @@ function home() {
       audioToggles(),
       h('h1', {}, h('img', { class: 'logo', src: asset(`art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`), alt: t('title') })),
       h('p', { class: 'tagline' }, t('tagline')),
-      h('div', { class: 'menu' },
+      // One question per screen: start or join, then how.
+      doorway(
         saved && h('button', { class: 'primary', onclick: () => openRoom(ctx, { ...saved, create: false }) }, `${t('rejoin')} · ${saved.code}`),
-        h('button', { class: saved ? '' : 'primary', onclick: localSetup }, t('localGame')),
-        h('h3', {}, t('online')),
-        h('button', { onclick: () => openRoom(ctx, { online: true, role: 'player', create: true }) }, t('hostOnline')),
-        h('button', { onclick: () => openRoom(ctx, { online: true, role: 'display', create: true }) }, t('hostTv')),
-        h('button', { onclick: () => joinOnlineScreen(ctx) }, t('join')),
-        h('h3', {}, t('offline')),
-        h('button', { onclick: () => openRoom(ctx, { online: false, role: 'player', create: true }) }, t('hostOffline')),
-        h('button', { onclick: () => openRoom(ctx, { online: false, role: 'display', create: true }) }, t('hostTv')),
-        h('button', { onclick: () => joinOfflineScreen(ctx) }, t('joinOffline')))),
+        h('button', { class: saved ? '' : 'primary', onclick: startMenu }, t('startGame')),
+        h('button', { onclick: joinMenu }, t('joinGame')))),
   );
+}
+
+/** The menu beyond the carved doorway. */
+const doorway = (...items: (Node | false | null | undefined)[]) =>
+  h('div', { class: 'doorway' }, h('div', { class: 'door' }, h('div', { class: 'menu turn-in' }, items), h('div', { class: 'door-frame', 'aria-hidden': 'true' })));
+
+/** A menu step: a question, one plain button per answer, and Back. */
+function menuStep(redraw: () => void, question: Key, answers: [Key, () => void][], back: () => void, extra?: Node) {
+  app.replaceChildren(
+    h('section', { class: 'home step-menu' },
+      langToggle(redraw),
+      h('h2', {}, t(question)),
+      doorway(...answers.map(([k, go]) => h('button', { onclick: go }, t(k))), h('button', { class: 'back', onclick: back }, t('back')), extra)),
+  );
+}
+
+function startMenu() {
+  menuStep(startMenu, 'howPlay', [
+    ['localGame', localSetup],
+    ['phonesGame', () => openRoom(ctx, { online: true, role: 'player', create: true })],
+    ['tvGame', () => openRoom(ctx, { online: true, role: 'display', create: true })],
+  ], home, h('button', { class: 'link-btn', onclick: offlineMenu }, t('noInternet')));
+}
+
+function offlineMenu() {
+  menuStep(offlineMenu, 'offline', [
+    ['phonesGame', () => openRoom(ctx, { online: false, role: 'player', create: true })],
+    ['tvGame', () => openRoom(ctx, { online: false, role: 'display', create: true })],
+  ], startMenu);
+}
+
+function joinMenu() {
+  menuStep(joinMenu, 'howJoin', [
+    ['joinCode', () => joinOnlineScreen(ctx)],
+    ['joinOffline', () => joinOfflineScreen(ctx)],
+  ], home);
 }
 
 function localSetup() {

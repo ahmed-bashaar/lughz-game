@@ -163,11 +163,8 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
     if (want === 'lobby') return lobby(ctx, room, mesh, online);
     if (want === screen) return;
     screen = want;
-    if (want === 'wait') {
-      const diag = h('pre', { class: 'diag', dir: 'ltr' });
-      const tick = setInterval(() => (screen === 'wait' ? (diag.textContent = mesh.diag()) : clearInterval(tick)), 1000);
-      ctx.app.replaceChildren(h('section', { class: 'setup' }, h('p', {}, t('connecting')), diag, h('button', { onclick: () => (mesh.close(), ctx.home()) }, t('cancel'))));
-    }
+    if (want === 'wait')
+      ctx.app.replaceChildren(h('section', { class: 'setup' }, h('p', {}, t('connecting')), h('button', { onclick: () => (mesh.close(), ctx.home()) }, t('cancel'))));
     else if (want === 'game') {
       const sess = new NetSession(room);
       ctx.app.replaceChildren(gameScreen(sess, ctx.images, () => (remember(null), mesh.close(), ctx.home()), {

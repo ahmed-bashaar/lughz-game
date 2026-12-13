@@ -40,15 +40,27 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 .home::before, .setup::before, .lobby::before { content: ''; position: fixed; inset: 0; z-index: -1;
   background: linear-gradient(90deg, #0e0b1c22, #0e0b1ccc 32%, #0e0b1ce0 50%, #0e0b1ccc 68%, #0e0b1c22), url(/art/ui-home.webp) center / cover; }
 .home h1 { margin: 1.5rem 0 0; line-height: 0; }
-.home h1 .logo { width: min(62vw, 300px); height: auto; filter: drop-shadow(0 6px 14px #000c); }
+.home h1 .logo { width: min(46vw, 230px); height: auto; filter: drop-shadow(0 6px 14px #000c); }
 :lang(en) .home h1 .logo { width: min(84vw, 460px); } /* the Latin wordmark is wide and short */
 .tagline { color: var(--muted); font-size: 1.2rem; }
-/* The menu stands inside a carved arch (painted frame, sliced so only the opening stretches). */
-.menu { --s: .5; display: grid; gap: .55rem; align-content: start; max-width: 540px; margin: 1rem auto;
-  border-style: solid; border-width: calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s));
-  border-image: url(/art/ui-menu-frame.webp) 400 212 117 176 / calc(400px * var(--s)) calc(212px * var(--s)) calc(117px * var(--s)) calc(176px * var(--s)) stretch;
-  padding: .4rem .3rem 1rem; }
-@media (max-width: 480px) { .home { padding-inline: .5rem; } .menu { --s: .28; } :is(.menu, .play .actions) button { font-size: .95rem; } }
+/* The title screen fits the screen; the menu stands beyond a carved doorway that runs off the bottom edge.
+   The doorway is drawn at its painted proportions (never stretched): the arch at the top, then one carved panel of each
+   column repeating downwards. The options scroll in the opening and slide behind the woodwork. */
+.home { height: 100dvh; display: flex; flex-direction: column; align-items: center; overflow: hidden; padding-bottom: 0; }
+.home > :not(.doorway) { flex: none; }
+.doorway { flex: 1; min-height: 0; align-self: stretch; container-type: size; }
+.door { --w: min(100cqw, 80cqh, 520px); position: relative; width: var(--w); height: 100%; margin: 0 auto; }
+.door-frame { position: absolute; inset: 0; pointer-events: none; border: solid transparent;
+  border-width: calc(var(--w) * 1.0444) calc(var(--w) * .2444) 0 calc(var(--w) * .2033);
+  border-image: url(/art/ui-door.webp) 940 220 0 183 / calc(var(--w) * 1.0444) calc(var(--w) * .2444) 0 calc(var(--w) * .2033) stretch round; }
+.menu { position: absolute; inset: 0; display: grid; gap: .55rem; align-content: start; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain;
+  padding: calc(var(--w) * .5) calc(var(--w) * .2444 + .3rem) 2rem calc(var(--w) * .2033 + .3rem); }
+.menu::-webkit-scrollbar { display: none; }
+.door .menu button { white-space: nowrap; min-width: 0; font-size: clamp(.82rem, 3.6cqw, 1.05rem); border-width: 9px 20px; border-image-width: 9px 20px; }
+@media (max-width: 480px) { .home { padding-inline: .5rem; } .play .actions button { font-size: .95rem; } }
+.home .link-btn { background: none; border: 0; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: .9rem; }
+.home h2 { font-family: var(--display); color: var(--gold); margin-top: 3.5rem; font-size: 1.6rem; text-shadow: 0 2px 6px #000; }
+.menu .back { margin-top: .6rem; }
 .menu h3 { font-family: var(--display); color: var(--gold); margin: .5rem 0 0; font-size: 1rem; text-shadow: 0 1px 3px #000, 0 0 10px #000c; }
 /* Painted plaques: enamel field in a brass rim; the rosette ends never stretch. Gold for the one next step,
    oxblood for the accusation, indigo for everything else. */
@@ -62,7 +74,8 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 .audio-toggles { display: inline-flex; gap: .3rem; }
 .audio-toggles .icon { min-width: 2.4rem; padding: .3rem .5rem; line-height: 1; }
 .home > .audio-toggles { position: absolute; inset-inline-start: 1rem; top: 1rem; }
-.play .hud .audio-toggles { margin-inline-start: auto; }
+.play .hud .more { margin-inline-start: auto; min-width: 2.4rem; padding: .3rem .5rem; line-height: 1; font-weight: 700; }
+.play .hud .seats { margin-inline-end: auto; }
 .roster { list-style: none; padding: 0; font-weight: 700; }
 
 .game.display {
@@ -150,7 +163,7 @@ input { font: inherit; padding: 0.6em; border-radius: 10px; border: 1px solid #4
 .muted { color: var(--muted); }
 .lobby { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.5rem; max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem; }
 .lobby h2, .setup h2 { font-family: var(--display); color: #3b2408; text-shadow: 0 1px 0 #fff7; width: fit-content; margin: 0 auto .4rem; font-size: 1.4rem;
-  padding: .3em 2.4em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 6px #000a); white-space: nowrap; }
+  padding: .3em 2.4em .25em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; filter: drop-shadow(0 3px 6px #000a); white-space: nowrap; }
 .lobby .lobby-main > button { align-self: center; min-width: min(100%, 16rem); }
 .members li { display: flex; align-items: center; gap: .3rem; }
 .portrait.sm { width: 30px; box-shadow: 0 0 0 2px var(--c), 0 0 0 3px #c9a24a; margin-inline-end: .3rem; }
@@ -189,7 +202,7 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .display-side header .audio-toggles { position: absolute; top: 0; inset-inline-end: 0; }
 .display-side .turn { display: grid; justify-items: center; gap: .3rem; }
 .display-side .turn strong { margin-top: -1.4rem; position: relative; font-family: var(--display); font-size: 1.5rem; color: #3b2408; text-shadow: 0 1px 0 #fff7;
-  white-space: nowrap; padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 6px #000a); }
+  white-space: nowrap; padding: .3em 2.2em .25em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; filter: drop-shadow(0 3px 6px #000a); }
 .display-side .turn .portrait.big { width: 132px; }
 .display-side .seats { justify-content: center; flex-wrap: wrap; gap: .8rem; padding-top: .3rem; }
 .display-side .seat { font-size: .9rem; }
@@ -248,7 +261,7 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 /* Turn banner: the title on a brass plate, the hint under it. */
 .banner { margin-inline-start: auto; display: flex; flex-direction: column; align-items: center; gap: .15rem; }
 .banner strong { font-family: var(--display); font-size: clamp(1.05rem, 2vw, 1.45rem); color: #3b2408; text-shadow: 0 1px 0 #fff7; line-height: 1.25; font-weight: 700;
-  white-space: nowrap; padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 6px #000a); }
+  white-space: nowrap; padding: .3em 2.2em .25em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; filter: drop-shadow(0 3px 6px #000a); }
 .banner small { color: var(--muted); font-size: .8rem; }
 
 /* Dock: actions on one side, the hand fanned on the other. */
@@ -264,10 +277,18 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 [dir='rtl'] .hand .card { transform: rotate(calc(var(--i) * -5deg)) translateY(max(calc(var(--i) * 5px), calc(var(--i) * -5px))); }
 .hand .card:hover, .hand .card:focus-within { transform: translateY(-16px) scale(1.08); z-index: 1; }
 
-/* Event feed in the board's corner. */
-.feed { position: absolute; inset-inline-start: 1rem; bottom: .5rem; margin: 0; padding: 0; list-style: none; font-size: .85rem; pointer-events: none; max-width: 46ch; }
-.feed li { background: #0e0b1ccc; padding: .2em .7em; border-radius: 6px; margin-top: 3px; opacity: .55; }
-.feed li:last-child { opacity: 1; }
+/* The step card: whose turn, the one thing to do next, then the latest events. */
+.step { display: grid; justify-items: center; align-content: center; gap: .45rem; width: min(100%, 26rem); padding: .7rem 1rem .6rem; border: 1px solid #8a6f2e; border-radius: 14px;
+  background: linear-gradient(#1f1838f0, #140f26f5), url(/art/ui-lattice.webp) 0 0 / 256px; box-shadow: 0 10px 30px #000a; }
+.step.mine { border-color: var(--gold); box-shadow: 0 10px 30px #000a, 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent), 0 0 26px color-mix(in srgb, var(--c) 28%, transparent); }
+.step .banner { margin: 0; text-align: center; }
+.play .step .actions { margin: 0; max-width: none; justify-content: center; }
+.step .solve-row { width: 100%; padding-top: .5rem; border-top: 1px solid #8a6f2e55; }
+.play .step .solve-row button { font-size: .9rem; min-width: 0; }
+.step .feed { margin: 0; padding: 0; list-style: none; width: 100%; font-size: .8rem; text-align: center; color: var(--muted); }
+.step .feed li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .6; }
+.step .feed li:last-child { opacity: 1; color: var(--ink); }
+.tabbar { display: none; }
 
 /* Scenes: public moments played over the board, Marmalade-style. */
 .scene { position: absolute; inset: 0; overflow: hidden; display: grid; place-content: end center; justify-items: center; gap: .6rem; text-align: center; padding: 1rem 1rem 1.2rem;
@@ -287,7 +308,7 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .scene .cards .card:nth-child(3) { animation-delay: .24s; }
 .scene .plaque { display: grid; justify-items: center; gap: .3rem; }
 .scene .plaque b { font-family: var(--display); font-size: clamp(1rem, 2.4vw, 1.5rem); color: #3b2408; text-shadow: 0 1px 0 #fff7; white-space: nowrap;
-  padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 3px 6px #000a); }
+  padding: .3em 2.2em .25em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; filter: drop-shadow(0 3px 6px #000a); }
 .scene .stamp { position: absolute; top: 26%; left: 72%; translate: -50%; rotate: -12deg; font-family: var(--display); font-size: clamp(2rem, 7cqw, 4.5rem); color: #e2483b;
   border: .12em solid currentColor; border-radius: .2em; padding: 0 .35em; text-shadow: 0 0 1px #000; background: #0006; animation: slam .35s .4s cubic-bezier(.3, 1.6, .6, 1) both; }
 .scene .stamp.no { top: 24%; left: 62%; font-size: clamp(2.4rem, 9cqw, 5rem); padding: 0 .25em; }
@@ -318,7 +339,7 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .scene.verdict.wrong.landed { animation: shake .5s; }
 .scene.verdict.wrong .result .pose { filter: grayscale(.5) drop-shadow(0 10px 18px #000c); }
 /* Room entries and passages: a nameplate over the board, not a painting. */
-.scene.toast { inset: .8rem auto auto 50%; translate: -50%; display: block; padding: .45em 2.4em .4em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat;
+.scene.toast { inset: .8rem auto auto 50%; translate: -50%; display: block; padding: .45em 2.4em .4em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch;
   box-shadow: none; filter: drop-shadow(0 4px 10px #000c); animation: drop .3s ease-out; }
 .scene.toast p { font-size: clamp(.95rem, 2.2vw, 1.2rem); color: #3b2408; text-shadow: 0 1px 0 #fff7; white-space: nowrap; max-width: none; }
 @keyframes scene-in { from { opacity: 0; } }
@@ -333,12 +354,13 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 /* Notebook: the detective's own book. A leather spine strap carries the title; the page is painted parchment,
    ruled like a ledger, with marks inked by hand (display face) and the game's certain knowledge stamped. */
 .notebook { --ink-red: #9b2a1f; --ink-green: #2f6b3a; --rule: #8a6f2e40; position: relative; color: var(--ink-dark);
-  border-style: solid; border-width: 34px 36px 36px;
-  border-image: url(/art/ui-notebook.webp) 185 190 190 fill / 34px 36px 36px stretch;
+  /* Rebuilt from parts (art-src/frames.py): corners as painted, leather strips that repeat, a parchment tile beneath. */
+  border: solid transparent; border-width: 34px 36px 36px; background: url(/art/ui-parchment.webp) 0 0 / 220px;
+  border-image: url(/art/ui-notebook-frame.webp) 230 / 42px round;
   padding: 0 .1rem .2rem; filter: drop-shadow(0 10px 18px #000a); }
 /* Title on a brass plate riveted across the top of the cover. */
 .notebook h3 { font-family: var(--display); text-align: center; width: fit-content; white-space: nowrap; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
-  font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; }
+  font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; }
 .notebook table { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .notebook thead th { padding: 2px 1px 5px; vertical-align: top; }
 .notebook .thumb { display: block; flex: none; }
@@ -428,34 +450,52 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .curtain .portrait { margin: .5rem auto; }
 .modal { background: linear-gradient(#251c42ee, #1a1430f5), url(/art/ui-lattice.webp) 0 0 / 256px; border-color: #8a6f2e; box-shadow: 0 30px 80px #000c; }
 .modal h3 { font-family: var(--display); font-size: 1.3rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; width: fit-content; margin: 0 auto .6rem;
-  padding: .3em 2.2em .25em; background: url(/art/ui-nameplate.webp) center / 100% 100% no-repeat; white-space: nowrap; }
+  padding: .3em 2.2em .25em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; white-space: nowrap; }
 /* Long pickers scroll; their confirm/cancel stay in reach. */
 .modal .actions { position: sticky; z-index: 2; bottom: -1.2rem; margin: .8rem -1.2rem -1.2rem; padding: .6rem 0 .8rem; background: linear-gradient(#1a143000, #1a1430f2 30%); }
 .modal h4 { font-family: var(--display); color: var(--gold); margin: .6rem 0 .3rem; }
 
-/* Phones: stack; the notebook goes below. */
+/* Phones: one tab at a time, no page scrolling; only the notebook scrolls. */
 @media (max-width: 860px) {
-  .play { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; grid-template-areas: 'hud' 'stage' 'dock' 'drawer'; height: auto; min-height: 100dvh; overflow: visible; overflow-x: clip; }
-  .play .stage { height: min(100vw, 64dvh); }
-  .play .hud { flex-wrap: wrap; justify-content: center; padding-top: .9rem; }
-  .play .banner { margin: 0; text-align: center; border: 0; padding: 0; width: 100%; }
-  .play .dock { flex-direction: column; align-items: center; gap: .6rem; min-height: 0; }
+  .play { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'hud' 'stage' 'step' 'tabs'; }
+  .play .dock { display: contents; }
+  .play .hud { gap: .4rem; padding: .5rem .5rem .2rem; }
+  .play .seats { gap: .3rem; min-width: 0; }
+  .play .seat { min-width: 0; font-size: .6rem; }
+  .play .seat span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .play .seat .portrait { width: 34px; }
+  .play .seat.on { transform: translateY(1px) scale(1.1); }
+  .play .step { grid-area: step; width: auto; margin: .3rem .5rem .4rem; }
+  .play .hand-pane { grid-area: panel; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: .6rem; }
+  .play .drawer { padding: .5rem; overscroll-behavior: contain; }
+  .play .tabbar { grid-area: tabs; display: flex; gap: .25rem; padding: .3rem .5rem calc(.3rem + env(safe-area-inset-bottom));
+    background: linear-gradient(#17122df2, #0c0918); border-top: 1px solid #8a6f2e; }
+  .tabbar button { flex: 1; position: relative; background: none; border: 0; box-shadow: none; border-radius: 8px; padding: .6rem .2rem; color: var(--muted); font-family: var(--display); font-size: 1rem; }
+  .tabbar button[aria-selected='true'] { color: var(--gold-hi); background: #ffffff0f; }
+  .tabbar button[aria-selected='true']::after { content: ''; position: absolute; top: -.3rem; inset-inline: 28%; height: 3px; border-radius: 2px; background: var(--gold); }
+  .play[data-tab='turn'] .hand-pane { display: none; }
+  .play[data-tab='cards'] { grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: 'hud' 'panel' 'tabs'; }
+  .play[data-tab='cards'] :is(.stage, .step) { display: none; }
+  .play[data-tab='cards'] .hand, .play.controller[data-tab='turn'] .hand { flex-wrap: wrap; gap: .6rem; padding: 0; }
+  .play[data-tab='cards'] .hand .card { width: min(30vw, 130px); margin: 0; transform: none; font-size: .8rem; }
+  .play.controller[data-tab='turn'] .hand .card { width: min(26vw, 104px); margin: 0; transform: none; font-size: .72rem; }
   .hand .card { width: min(70px, calc((100vw - 1rem) / var(--n) + 8px)); margin-inline: -4px; font-size: .68rem; }
-  .play .drawer { border: 0; }
+  /* A shared screen shows the board: the turn tab is the step card with the hand under it. */
+  .play.controller:not(.moving)[data-tab='turn'] { grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: 'hud' 'step' 'panel' 'tabs'; }
+  .play.controller:not(.moving)[data-tab='turn'] .hand-pane { display: grid; }
+  .play.controller[data-tab='turn'] .step { margin-top: 1rem; }
 }
 /* Layout B: phone as controller. The board shows only while picking a move. */
 .play.controller .stage { display: none; }
-.play.controller.moving .stage { display: grid; }
-.play.controller { grid-template-areas: 'hud drawer' 'dock drawer' 'stage drawer'; }
-@media (max-width: 860px) {
-  .play.controller { grid-template-areas: 'hud' 'dock' 'stage' 'drawer'; }
+.play.controller.moving[data-tab='turn'] .stage { display: grid; }
+@media (min-width: 861px) {
+  .play.controller { grid-template-areas: 'hud drawer' 'dock drawer' 'stage drawer'; }
+  .play.controller.moving .stage { display: grid; }
 }
 @media (prefers-reduced-motion: reduce) {
   .play *, .play *::before, .finale * { animation: none !important; transition: none !important; }
 }
 
-/* Temporary: connection readout on the connecting screen */
-.diag { font: 12px/1.5 monospace; text-align: start; white-space: pre-wrap; opacity: 0.75; margin: 1rem auto; max-width: 30rem; }
 
 /* A note that needs no answer (an automatic answer to a suggestion). */
 .note-toast { position: fixed; z-index: 20; left: 50%; bottom: calc(5.5rem + env(safe-area-inset-bottom)); translate: -50%; max-width: min(90vw, 28rem);
@@ -492,7 +532,23 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .stepper.solve .warn { color: #ffb4a8; font-weight: 700; margin: .2rem 0; }
 .stepper.solve .actions { background: linear-gradient(#2a0b1000, #2a0b10f2 30%); }
 /* Hold to confirm: the fill grows while pressed and empties on release. */
-button.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* The notebook drawer. Wide screens: a column, raised over a picker when opened from it. Phones: tucked off the side, slid in by its handle. */
+.notes-handle, .notes-close { display: none; }
+.play.notes-open .drawer { position: relative; z-index: 15; box-shadow: 0 0 40px #000c; }
+.play.notes-open .notes-close { display: block; margin: 0 auto .6rem; }
+@media (max-width: 860px) {
+  .play { --drawer-w: min(100vw - 44px, 440px); }
+  .play .drawer { position: fixed; z-index: 15; inset-block: 0; inset-inline-end: 0; width: var(--drawer-w); overflow-y: auto;
+    transform: translateX(calc(var(--side, 1) * 100%)); visibility: hidden; transition: transform .3s ease, visibility 0s .3s;
+    border-inline-start: 1px solid #8a6f2e; padding-top: calc(.5rem + env(safe-area-inset-top)); }
+  [dir='rtl'] .play .drawer { --side: -1; }
+  .play.notes-open .drawer { position: fixed; transform: none; visibility: visible; transition: transform .3s ease; }
+  .notes-handle { display: grid; place-items: center; position: fixed; z-index: 16; top: 42%; inset-inline-end: 0; width: 40px; height: 64px; padding: 0;
+    border-radius: 0; border-start-start-radius: 12px; border-end-start-radius: 12px; border-inline-end: 0;
+    background: linear-gradient(#f3e3bd, #d9c08a); border-color: #8a6224; box-shadow: -2px 3px 10px #000a; transition: inset-inline-end .3s ease; }
+  .notes-handle img { width: 26px; height: 26px; }
+  .play.notes-open .notes-handle { inset-inline-end: var(--drawer-w); }
+}button.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 button.hold::before { content: ''; position: absolute; left: 14%; right: 14%; bottom: 14%; height: 5px; border-radius: 3px; transform-origin: left; transform: scaleX(var(--p, 0)); background: var(--gold-hi); box-shadow: 0 0 8px var(--gold-hi); pointer-events: none; }
 [dir='rtl'] button.hold::before { transform-origin: right; }
 button.hold span { position: relative; }

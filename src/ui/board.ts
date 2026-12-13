@@ -71,6 +71,7 @@ export class Board {
     // Tokens: hall tokens on their cell; room tokens on the room's open spots.
     const inside: Partial<Record<Room, Suspect[]>> = {};
     for (const who of SUSPECTS) {
+      if (!s.players.some((pl) => pl.suspect === who)) continue; // nobody plays them: no piece
       const p = s.tokens[who];
       if (inRoom(p)) (inside[p.room] ??= []).push(who);
       else this.drawToken(who, (p.x + 0.5) * u, (p.y + 0.5) * u, u * 0.42, s);

@@ -1,13 +1,13 @@
-import { COLORS, PASSAGES, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
+import { COLORS, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
 import { inRoom, matching, reachable, type Event, type State, type Suggestion } from '../game/engine';
-import { fmt, getLang, nameOf, t } from '../i18n';
+import { fmt, getLang, nameOf, t, type Key } from '../i18n';
 import { warmGame } from '../preload';
 import type { Mark, Session } from '../session';
 import type { Images } from './board';
 import { BoardView } from './boardview';
 import { audioToggles, narrate, say, sfx, tension } from '../audio';
 import { crossRest, deduce, handSize } from './deduce';
-import { autoAnswer, autoRefute } from './steps';
+import { autoAnswer, autoRefute, turnStep, type StepAction } from './steps';
 import { pickAccusation, pickSuggestion } from './pickers';
 import { h, modal } from './dom';
 import { asset } from '../asset';
@@ -66,12 +66,35 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const board = new BoardView(() => sess.state, images, () => !!opts.controller?.());
   warmGame(sess.state.players.map((p) => p.suspect), getLang());
   const seats = h('div', { class: 'seats' });
-  const banner = h('div', { class: 'banner', 'aria-live': 'polite' });
-  const dock = h('div', { class: 'dock' });
-  const drawer = h('aside', { class: 'drawer' });
-  const feed = h('ol', { class: 'feed', 'aria-hidden': 'true' });
-  const stage = h('div', { class: 'stage' }, board.el, feed);
-  const root = h('main', { class: 'game play' }, stage, h('header', { class: 'hud' }, seats, banner, audioToggles()), dock, drawer);
+  // The step card: whose turn, what to do next, the buttons for it, and the latest events.
+  const step = h('section', { class: 'step' });
+  const handPane = h('section', { class: 'hand-pane', 'aria-label': t('hand') });
+  const drawer = h('aside', { class: 'drawer notes-pane' });
+  const stage = h('div', { class: 'stage' }, board.el);
+  const more = opts.extras &&
+    h('button', { class: 'icon more', 'aria-label': t('more'), title: t('more'), onclick: () =>
+      modal<void>((close) => h('div', { class: 'more-menu' }, opts.extras!(), h('div', { class: 'actions' }, h('button', { onclick: () => close() }, t('close'))))) }, '⋯');
+  // Phones show one tab at a time; wider screens show both areas. The notebook is a drawer on its own handle.
+  type Tab = 'turn' | 'cards';
+  const TABS: [Tab, Key][] = [['turn', 'tabTurn'], ['cards', 'tabCards']];
+  const tabs = h('nav', { class: 'tabbar', role: 'tablist' }, TABS.map(([k, label]) =>
+    h('button', { role: 'tab', 'data-tab': k, 'aria-selected': String(k === 'turn'), onclick: () => setTab(k) }, t(label))));
+  // Always in reach, over pickers too: on phones it slides the notebook in from the side; wider screens show the notebook already.
+  const handle = h('button', { class: 'notes-handle', 'aria-label': t('tabNotes'), title: t('tabNotes'), 'aria-expanded': 'false', onclick: () => setNotes(!root.classList.contains('notes-open')) },
+    h('img', { src: asset('art/ui-notebook-icon.svg'), alt: '' }));
+  const root = h('main', { class: 'game play', 'data-tab': 'turn' },
+    h('header', { class: 'hud' }, seats, more, audioToggles()), stage, h('div', { class: 'dock' }, step, handPane), drawer, tabs, handle);
+  let notesClosed: (() => void)[] = [];
+  function setNotes(open: boolean) {
+    root.classList.toggle('notes-open', open);
+    handle.setAttribute('aria-expanded', String(open));
+    if (!open) notesClosed.splice(0).forEach((r) => r());
+  }
+  function setTab(next: Tab) {
+    root.dataset.tab = next;
+    for (const b of tabs.querySelectorAll<HTMLElement>('[role=tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === next));
+  }
+  let lastTurn = -1;
 
   const scenes = sceneStage(stage, images, () => !opts.controller?.());
   const stageScenes = () => scenes.push(sess.state);
@@ -124,7 +147,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       await scenesDone();
       board.highlights = [];
       board.draw();
-      dock.replaceChildren();
+      setNotes(false);
+      handle.hidden = true;
+      step.replaceChildren();
+      handPane.replaceChildren();
       drawer.replaceChildren();
       await modal<void>(
         (close) =>
@@ -136,6 +162,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         false,
       );
       curtainFor = me;
+      handle.hidden = false;
       return render();
     }
 
@@ -151,49 +178,48 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         portraitEl(images, p.suspect),
         h('span', {}, nameOf(p.suspect)))));
 
-    const pos = s.tokens[mine.suspect];
-    const btn = (label: string, on: () => void, enabled = true, cls = '') =>
-      h('button', { class: cls, disabled: !enabled || undefined, onclick: () => act(async () => on()) }, label);
-    const canSuggest =
-      inRoom(pos) && ((s.phase === 'act' && s.canSuggest) || (s.phase === 'start' && !!s.summoned[mine.suspect]));
+    const btn = (label: string, on: () => void, cls = '') =>
+      h('button', { class: cls, onclick: () => act(async () => on()) }, label);
+    if (s.turn === me && lastTurn !== s.turn) setTab('turn');
+    lastTurn = s.turn;
 
-    const [title, hint] =
-      s.phase === 'over'
-        ? [s.winner !== undefined ? `${t('winner')}: ${nameOf(s.players[s.winner].suspect)}` : t('noWinner'), '']
-        : myTurn
-          ? [t('yourTurn'), waiting ? t('waiting') : { start: t('rollHint'), move: t('pickMove'), act: t('actHint'), post: t('postHint') }[s.phase as 'start'] ?? '']
-          : [`${t('turnOf')} ${nameOf(s.players[s.turn].suspect)}`, waiting ? t('waiting') : ''];
-    banner.replaceChildren(h('strong', {}, title), hint && h('small', {}, hint));
-    banner.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
+    const next = waiting ? null : turnStep(s, me);
+    const label: Record<StepAction, string> = { roll: t('roll'), passage: t('passage'), suggest: t('suggest'), end: t('end') };
+    const run: Record<StepAction, () => unknown> = { roll: () => sess.send({ t: 'roll' }), passage: () => sess.send({ t: 'passage' }), suggest, end: () => sess.send({ t: 'end' }) };
+    const title = s.phase === 'over'
+      ? s.winner !== undefined ? `${t('winner')}: ${nameOf(s.players[s.winner].suspect)}` : t('noWinner')
+      : myTurn ? t('yourTurn') : `${t('turnOf')} ${nameOf(s.players[s.turn].suspect)}`;
+    const hint = waiting ? t('waiting')
+      : !next ? ''
+      : next.pickSquare ? t('pickMove')
+      : next.primary === 'roll' ? t('rollHint') : next.primary === 'suggest' ? t('actHint') : t('postHint');
+    step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
+    step.classList.toggle('mine', !!next);
+    step.replaceChildren(...([
+      h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), hint && h('small', {}, hint)),
+      next?.pickSquare && h('div', { class: 'die', 'aria-label': String(s.roll) }, pips(s.roll)),
+      next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
+        next.primary && btn(label[next.primary], run[next.primary], 'primary'),
+        next.secondary.map((a) => btn(label[a], run[a]))),
+      next?.solve && h('div', { class: 'actions solve-row' }, btn(t('solveCase'), accuse, 'quiet')),
+      h('ol', { class: 'feed', 'aria-hidden': 'true' }, s.log.slice(-2).map((e) => h('li', {}, describe(e, s)))),
+    ].filter(Boolean) as Node[]));
 
-    const actions = myTurn && s.phase !== 'over' && !waiting
-      ? h('div', { class: 'actions' },
-          s.phase === 'move' && h('div', { class: 'die', 'aria-label': String(s.roll) }, pips(s.roll)),
-          s.phase === 'start' && btn(t('roll'), () => sess.send({ t: 'roll' }), true, 'primary'),
-          s.phase === 'start' && inRoom(pos) && PASSAGES[pos.room] && btn(t('passage'), () => sess.send({ t: 'passage' })),
-          canSuggest && btn(t('suggest'), suggest, true, 'primary'),
-          btn(t('accuse'), accuse, !mine.out, 'danger'),
-          s.phase !== 'start' && btn(t('end'), () => sess.send({ t: 'end' }), s.phase !== 'move'))
-      : null;
     const hand = sess.hand();
-    dock.replaceChildren(...([
-      actions,
-      h('div', { class: 'hand', 'aria-label': t('hand'), style: { '--n': String(hand.length) } },
+    handPane.replaceChildren(
+      h('div', { class: 'hand', style: { '--n': String(hand.length) } },
         hand.map((c, i) => {
           const el = cardEl(c, images);
           el.style.setProperty('--i', String(i - (hand.length - 1) / 2));
           return el;
-        })),
-    ].filter(Boolean) as Node[]));
-
-    feed.replaceChildren(...s.log.slice(-3).map((e) => h('li', {}, describe(e, s))));
+        })));
 
     drawer.replaceChildren(...([
+      h('button', { class: 'notes-close', onclick: () => setNotes(false) }, t('close')),
       notesEl(),
       h('details', { class: 'log' },
         h('summary', {}, t('log')),
         h('ol', {}, s.log.slice(-60).reverse().map((e) => h('li', {}, describe(e, s))))),
-      opts.extras?.(),
     ].filter(Boolean) as Node[]));
 
     stageScenes();
@@ -337,21 +363,26 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     return notesNode;
   }
 
-  const circled = (c: Card) => sess.notes()[c] === 'o';
+  // The pickers open the notebook drawer over themselves, and redraw circled cards once it closes.
+  const help = {
+    circled: (c: Card) => sess.notes()[c] === 'o',
+    notebook: () => new Promise<void>((r) => (notesClosed.push(r), setNotes(true))),
+  };
   async function suggest() {
     const room = (sess.state.tokens[sess.state.players[sess.me].suspect] as { room: Room }).room;
-    const v = await pickSuggestion(images, room, circled);
+    const v = await pickSuggestion(images, room, help);
     if (v) await sess.send({ t: 'suggest', ...v });
   }
 
   async function accuse() {
-    const v = await pickAccusation(images, circled);
+    const v = await pickAccusation(images, help);
     if (v) await sess.send({ t: 'accuse', ...v });
   }
 
   async function refute() {
     const sg = sess.state.suggestion!;
     const can = matching(sess.hand(), sg);
+    setTab('turn');
     const card = await modal<Card | null>(
       (close) =>
         h('div', {},
