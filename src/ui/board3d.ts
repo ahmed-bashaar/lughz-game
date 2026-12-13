@@ -482,7 +482,7 @@ export class Board3D {
   private shells = new Map<Room, { group: THREE.Group; k: number }>();
   private reveal = new Set<Room>();
   private animated: ((t: number) => void)[] = [];
-  private die: { mesh: THREE.Mesh; t0: number; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; axis: THREE.Vector3 } | null = null;
+  private dice: { mesh: THREE.Mesh; t0: number; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; axis: THREE.Vector3 }[] = [];
   private composer?: EffectComposer;
   private tilt: ShaderPass[] = [];
   private overlay = new THREE.Scene();
@@ -606,7 +606,7 @@ export class Board3D {
     }
     this.reveal = new Set([...playing.map((w) => s.tokens[w]), ...this.highlights].flatMap((p) => (inRoom(p) ? [p.room] : [])));
     const roll = fresh.findLast((e): e is Extract<typeof e, { t: 'roll' }> => e.t === 'roll');
-    if (roll && !first) this.throwDie(this.pieces.get(s.players[roll.p].suspect)!.obj.position, roll.value);
+    if (roll && !first) this.throwDice(this.pieces.get(s.players[roll.p].suspect)!.obj.position, roll.dice ?? [Math.ceil(roll.value / 2), Math.floor(roll.value / 2)]);
     const active = s.players[s.turn];
     this.ring.visible = !!active && s.phase !== 'over';
 
@@ -792,11 +792,10 @@ export class Board3D {
         p.land = now;
       }
     }
-    if (this.die) {
-      // Thrown in from the camera side, two bounces, settling with the rolled face up; then it shrinks away.
-      const d = this.die;
+    for (const d of this.dice) {
+      // Thrown in from the camera side, two bounces, settling with the rolled face up; then they shrink away.
       const k = (now - d.t0) / 1000;
-      const f = Math.min(k / 1.1, 1);
+      const f = Math.min(Math.max(k, 0) / 1.1, 1); // the second die leaves a beat later
       const e = 1 - (1 - f) ** 3;
       d.mesh.position.lerpVectors(d.from, d.to, e);
       d.mesh.position.y = d.to.y + 2.6 * (1 - f) ** 2 * Math.abs(Math.cos(2.5 * Math.PI * f));
@@ -805,7 +804,7 @@ export class Board3D {
       d.mesh.scale.setScalar(Math.max(0, 1 - gone));
       if (gone >= 1) {
         this.scene.remove(d.mesh);
-        this.die = null;
+        this.dice = this.dice.filter((x) => x !== d);
       }
       moving = true;
     }
@@ -1215,8 +1214,12 @@ export class Board3D {
   }
 
   /** Roll a die onto the table beside the roller, landing with `value` up. */
-  private throwDie(near: THREE.Vector3, value: number) {
-    if (this.die) this.scene.remove(this.die.mesh);
+  private throwDice(near: THREE.Vector3, values: number[]) {
+    for (const d of this.dice) this.scene.remove(d.mesh);
+    this.dice = values.map((v, i) => this.throwDie(near, v, i));
+  }
+
+  private throwDie(near: THREE.Vector3, value: number, i: number) {
     const S = 0.42;
     const up = new THREE.Vector3(0, 1, 0);
     // Opposite faces sum to seven; material order is +x, -x, +y, -y, +z, -z.
@@ -1224,11 +1227,11 @@ export class Board3D {
     const normals = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), up, new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(S, S, S, 3, 0.06), faces.map((n) => new THREE.MeshStandardMaterial({ map: dieFace(n), roughness: 0.35 })));
     mesh.castShadow = true;
-    const to = near.clone().add(new THREE.Vector3(0.9, S / 2, 0.5));
+    const to = near.clone().add(new THREE.Vector3(0.75 + 0.55 * i, S / 2, 0.35 + 0.3 * i)); // side by side, a little apart
     const q1 = new THREE.Quaternion().setFromUnitVectors(normals[faces.indexOf(value)], up).premultiply(new THREE.Quaternion().setFromAxisAngle(up, Math.random() * Math.PI * 2));
     const q0 = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6));
-    this.die = { mesh, t0: performance.now(), from: to.clone().add(new THREE.Vector3(-1.5, 2.6, 2.2)), to, q0, q1, axis: new THREE.Vector3(1, 0, 0.4).normalize() };
     this.scene.add(mesh);
+    return { mesh, t0: performance.now() + 90 * i, from: to.clone().add(new THREE.Vector3(-1.5, 2.6, 2.2)), to, q0, q1, axis: new THREE.Vector3(1, 0, 0.4 + 0.3 * i).normalize() };
   }
 
   private makeStandee(who: Suspect): Piece {

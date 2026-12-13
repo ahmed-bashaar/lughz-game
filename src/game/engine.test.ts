@@ -75,7 +75,23 @@ describe('turns', () => {
     const r = apply(s, 0, { t: 'roll', value: 2 });
     expect(() => apply(r, 0, { t: 'move', to: { x: 11, y: 6 } })).toThrow('unreachable');
     expect(() => apply(r, 0, { t: 'end' })).toThrow('must move first');
-    expect(() => apply(s, 0, { t: 'roll', value: 7 })).toThrow('bad roll');
+    expect(() => apply(s, 0, { t: 'roll', value: 13 })).toThrow('bad roll');
+    expect(() => apply(s, 0, { t: 'roll', value: 1 })).toThrow('bad roll');
+    expect(() => apply(s, 0, { t: 'roll', value: 7, dice: [3, 3] })).toThrow('bad roll');
+  });
+
+  it('a room entered last turn is closed on the next, unless summoned there', () => {
+    let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'qurmuz', weapon: 'samm' });
+    s = apply(apply(s, 1, { t: 'refute', shown: false }), 2, { t: 'refute', shown: false });
+    s = apply(s, 0, { t: 'end' });
+    expect(s.barred).toEqual({ qurmuz: 'diwan' });
+    s.tokens.qurmuz = { x: 11, y: 7 }; // as if summoned away: the diwan's door square is one step off
+    const nearDoor = { ...s, turn: 0, phase: 'start' as const };
+    expect(reachable(nearDoor, 'qurmuz', 2)).not.toContainEqual({ room: 'diwan' });
+    expect(reachable({ ...nearDoor, barred: {} }, 'qurmuz', 2)).toContainEqual({ room: 'diwan' });
+    // Fayruz suggests Qurmuz in the diwan: summoned there, it is open again.
+    const f = apply({ ...s, tokens: { ...s.tokens, fayruz: { room: 'diwan' } }, turn: 1, phase: 'act', canSuggest: true }, 1, { t: 'suggest', suspect: 'qurmuz', weapon: 'samm' });
+    expect(f.barred).toEqual({});
   });
 
   it('entering a room means suggesting: the turn cannot end first', () => {
@@ -116,7 +132,7 @@ describe('turns', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'banafsaj', weapon: 'samm' });
     s = apply(s, 1, { t: 'refute', shown: true });
     s = apply(s, 0, { t: 'end' }); // fayruz
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 10, y: 13 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 10, y: 13 } });
     s = apply(s, 1, { t: 'end' }); // banafsaj, summoned into diwan
     s = apply(s, 2, { t: 'suggest', suspect: 'qurmuz', weapon: 'sayf' });
     expect(s.suggestion!.room).toBe('diwan');
@@ -126,8 +142,8 @@ describe('turns', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'qurmuz', weapon: 'samm' });
     s = apply(apply(s, 1, { t: 'refute', shown: false }), 2, { t: 'refute', shown: false });
     s = apply(s, 0, { t: 'end' });
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 10, y: 13 } });
-    s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 1 });
+    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 10, y: 13 } });
+    s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 2 });
     s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
     s.tokens.qurmuz = { room: 'majlis' };
     s = apply(s, 0, { t: 'passage' });
@@ -137,12 +153,19 @@ describe('turns', () => {
 });
 
 describe('accusation', () => {
+  const atEnd = (s: State): State => ({ ...s, phase: 'post' }); // a turn's moves done: accusing is open
+
+  it('accusing waits for the end of the turn', () => {
+    expect(() => apply(game(), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false })).toThrow('cannot accuse now');
+    expect(() => apply(toDiwan(), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false })).toThrow('cannot accuse now');
+  });
+
   it('wrong accusation eliminates; eliminated seats are skipped but still refute', () => {
-    let s = apply(game(), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false });
+    let s = apply(atEnd(game()), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false });
     expect(s.players[0].out).toBe(true);
     expect(s.turn).toBe(1);
-    s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 10, y: 13 } });
-    s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 1 });
+    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 10, y: 13 } });
+    s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 2 });
     s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
     expect(s.turn).toBe(1);
     s.tokens.fayruz = { room: 'bustan' };
@@ -154,14 +177,14 @@ describe('accusation', () => {
   });
 
   it('correct accusation wins', () => {
-    const s = apply(game(), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: true });
+    const s = apply(atEnd(game()), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: true });
     expect(s.phase).toBe('over');
     expect(s.winner).toBe(0);
   });
 
   it('game ends with no winner when all are eliminated', () => {
     let s = game();
-    for (const p of [0, 1, 2]) s = apply(s, p, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false });
+    for (const p of [0, 1, 2]) s = apply(atEnd(s), p, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false });
     expect(s.phase).toBe('over');
     expect(s.winner).toBeUndefined();
   });

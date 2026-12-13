@@ -207,7 +207,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       step.classList.toggle('mine', live && !!next);
       step.replaceChildren(...([
         h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), live && hint && h('small', {}, hint)),
-        live && next?.pickSquare && h('div', { class: 'die', 'aria-label': String(s.roll) }, pips(s.roll)),
+        live && next?.pickSquare && diceEl(s),
         live && next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
           next.primary && btn(label[next.primary], run[next.primary], 'primary'),
           next.secondary.map((a) => btn(label[a], run[a]))),
@@ -436,6 +436,13 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   return root;
 }
 
+/** The two dice of the turn's roll (an older roll without faces splits its sum). */
+export function diceEl(s: State) {
+  const r = s.log.findLast((e) => e.t === 'roll') as { value: number; dice?: [number, number] } | undefined;
+  const v = r?.value ?? s.roll;
+  return h('div', { class: 'dice', 'aria-label': String(v) }, (r?.dice ?? [Math.ceil(v / 2), Math.floor(v / 2)]).map((n) => h('div', { class: 'die' }, pips(n))));
+}
+
 /** A die face drawn with pips. */
 export function pips(n: number) {
   const spots: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -501,7 +508,7 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
         const said = () => describe(e, s);
         // A roll the board can't show (flat, or hidden on a phone beside a TV): the die tumbles over the board.
         if (e.t === 'roll' && flatRoll())
-          scene('beat roll', null, by, 1200, [h('div', { class: 'die' }, pips(e.value)), line(said())]);
+          scene('beat roll', null, by, 1200, [diceEl({ ...s, log: s.log.slice(0, s.log.indexOf(e) + 1) }), line(said())]);
         // The turn passes: who plays next, before anything else happens.
         if (e.t === 'end' && s.phase !== 'over') {
           const next = s.players[nextSeat(s, e.p)].suspect;

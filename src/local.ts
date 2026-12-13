@@ -54,7 +54,8 @@ export class LocalSession implements Session {
     const s = this.state;
     switch (i.t) {
       case 'roll':
-        this.state = apply(s, me, { t: 'roll', value: die() });
+        const dice: [number, number] = [die(), die()];
+        this.state = apply(s, me, { t: 'roll', value: dice[0] + dice[1], dice });
         break;
       case 'refute': {
         const can = matching(this.hands[me], s.suggestion!);

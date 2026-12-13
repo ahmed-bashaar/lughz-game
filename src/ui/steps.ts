@@ -1,6 +1,6 @@
 // What a player can do now, and what the game answers for them when there is only one possible answer.
 import { PASSAGES, type Card } from '../game/data';
-import { inRoom, matching, type State, type Suggestion } from '../game/engine';
+import { canAccuse, inRoom, matching, type State, type Suggestion } from '../game/engine';
 import type { Session } from '../session';
 
 export type StepAction = 'roll' | 'passage' | 'suggest' | 'end';
@@ -14,13 +14,13 @@ export function turnStep(s: State, me: number): Step | null {
   switch (s.phase) {
     case 'start':
       step.primary = 'roll';
-      if (inRoom(pos) && PASSAGES[pos.room]) step.secondary.push('passage');
+      if (inRoom(pos) && PASSAGES[pos.room] && s.barred?.[s.players[me].suspect] !== PASSAGES[pos.room]) step.secondary.push('passage');
       if (inRoom(pos) && s.summoned[s.players[me].suspect]) step.secondary.push('suggest');
       break;
     case 'move':
       return { ...step, pickSquare: true };
     case 'act':
-      step.solve = true;
+      step.solve = canAccuse(s);
       step.primary = inRoom(pos) && s.canSuggest ? 'suggest' : 'end'; // entering a room means suggesting
       break;
     case 'post':

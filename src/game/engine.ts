@@ -30,13 +30,15 @@ export type State = {
   canSuggest: boolean;
   tokens: Record<Suspect, Pos>;
   summoned: Partial<Record<Suspect, boolean>>; // moved into a room by another's suggestion
+  entered?: Room; // the room the player on turn entered this turn
+  barred?: Partial<Record<Suspect, Room>>; // the room each entered on their last turn: closed to them on the next, unless summoned there
   suggestion?: Suggestion & { by: number; refuter: number; shownBy?: number };
   winner?: number;
   log: Event[];
 };
 
 export type Event =
-  | { t: 'roll'; p: number; value: number }
+  | { t: 'roll'; p: number; value: number; dice?: [number, number] }
   | { t: 'move'; p: number; to: Pos }
   | { t: 'passage'; p: number; to: Room }
   | { t: 'suggest'; p: number; s: Suggestion }
@@ -48,7 +50,7 @@ export type Event =
   | { t: 'over'; winner?: number };
 
 export type Action =
-  | { t: 'roll'; value: number }
+  | { t: 'roll'; value: number; dice?: [number, number] } // two dice: `value` is their sum
   | { t: 'passage' }
   | { t: 'move'; to: Pos }
   | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
@@ -93,6 +95,9 @@ const neighbours = ({ x, y }: XY): XY[] => [
 /** Positions reachable in up to `steps` steps. A room is one big tile: each move to the next tile costs 1, whether that is a
  * corridor square, a room's door square from inside it, or the room from its door square.
  * Entering a room ends movement; occupied cells block. */
+/** A turn ends with the choice to accuse: once the move is made and any suggestion it called for is done. */
+export const canAccuse = (s: State) => (s.phase === 'act' && !s.canSuggest) || s.phase === 'post';
+
 export function reachable(s: State, who: Suspect, steps: number): Pos[] {
   const from = s.tokens[who];
   const out: Pos[] = [];
@@ -135,7 +140,7 @@ export function reachable(s: State, who: Suspect, steps: number): Pos[] {
     for (const c of next) enter(c, steps);
     frontier = next;
   }
-  for (const r of rooms) out.push({ room: r });
+  for (const r of rooms) if (r !== s.barred?.[who]) out.push({ room: r });
   return out;
 }
 
@@ -184,18 +189,21 @@ export function apply(prev: State, p: number, a: Action): State {
   switch (a.t) {
     case 'roll': {
       if (s.phase !== 'start') fail('cannot roll now');
-      if (!Number.isInteger(a.value) || a.value < 1 || a.value > 6) fail('bad roll');
+      if (!Number.isInteger(a.value) || a.value < 2 || a.value > 12) fail('bad roll');
+      if (a.dice && (a.dice.some((d) => !Number.isInteger(d) || d < 1 || d > 6) || a.dice[0] + a.dice[1] !== a.value)) fail('bad roll');
       s.roll = a.value;
       s.phase = 'move';
       delete s.summoned[me.suspect];
-      log({ t: 'roll', p, value: a.value });
+      log({ t: 'roll', p, value: a.value, ...(a.dice && { dice: a.dice }) });
       if (reachable(s, me.suspect, a.value).length === 0) s.phase = 'act';
       return s;
     }
     case 'passage': {
       if (s.phase !== 'start' || !inRoom(pos) || !PASSAGES[pos.room]) fail('no passage');
       const to = PASSAGES[(pos as { room: Room }).room]!;
+      if (s.barred?.[me.suspect] === to) fail('entered last turn');
       s.tokens[me.suspect] = { room: to };
+      s.entered = to;
       delete s.summoned[me.suspect];
       s.phase = 'act';
       s.canSuggest = true;
@@ -208,6 +216,7 @@ export function apply(prev: State, p: number, a: Action): State {
       s.tokens[me.suspect] = a.to;
       s.phase = 'act';
       s.canSuggest = inRoom(a.to);
+      if (inRoom(a.to)) s.entered = a.to.room;
       log({ t: 'move', p, to: a.to });
       return s;
     }
@@ -222,6 +231,7 @@ export function apply(prev: State, p: number, a: Action): State {
       if (a.suspect !== me.suspect && !samePos(s.tokens[a.suspect], pos)) {
         s.tokens[a.suspect] = { room };
         s.summoned[a.suspect] = true;
+        if (s.barred?.[a.suspect] === room) delete s.barred[a.suspect]; // summoned there: it is theirs to visit
       }
       s.canSuggest = false;
       const sg = { suspect: a.suspect, weapon: a.weapon, room };
@@ -231,6 +241,7 @@ export function apply(prev: State, p: number, a: Action): State {
       return s;
     }
     case 'accuse': {
+      if (!canAccuse(s)) fail('cannot accuse now');
       const sg = { suspect: a.suspect, weapon: a.weapon, room: a.room };
       log({ t: 'accuse', p, s: sg, correct: a.correct });
       if (a.correct) {
@@ -272,6 +283,10 @@ export function forfeit(prev: State, p: number): State {
 
 function endTurn(s: State, p: number): State {
   s.log.push({ t: 'end', p });
+  const barred = (s.barred ??= {});
+  if (s.entered) barred[s.players[p].suspect] = s.entered;
+  else delete barred[s.players[p].suspect];
+  delete s.entered;
   s.turn = nextSeat(s, p);
   s.phase = 'start';
   s.roll = 0;

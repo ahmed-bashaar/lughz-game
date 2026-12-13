@@ -3,7 +3,7 @@
 // dice, accusations, audit) is a "job" that every device derives from RoomState
 // itself, so a new host simply carries on from the last signed state.
 import { ROOMS, SUSPECTS, WEAPONS, isRoom, isSuspect, isWeapon, type Card, type Room as RoomId, type Suspect, type Weapon } from '../game/data';
-import { apply, forfeit, matching, newGame, shuffle, type State } from '../game/engine';
+import { apply, canAccuse, forfeit, matching, newGame, shuffle, type State } from '../game/engine';
 import {
   cardPoint, combine, commit, hexScalar, lock, nonce, pointCard, randInt, randScalar, scalarHex, sign, split, unlock, verify,
 } from './crypto';
@@ -509,7 +509,7 @@ export class Room {
           return this.commitRs(next);
         }
         case 'accuse': {
-          if (g.turn !== seat || g.phase === 'refute' || g.phase === 'over') return;
+          if (g.turn !== seat || !canAccuse(g)) return;
           if (!isSuspect(i.suspect) || !isWeapon(i.weapon) || !isRoom(i.room)) return;
           const order = rs.seats.map((_, s) => s).filter((s) => s !== seat);
           next.accuse = { seat, s: i.suspect, w: i.weapon, r: i.room, order, step: 0, vals: [...rs.deck!.envelope!] };
@@ -638,13 +638,13 @@ export class Room {
         return d.u[j.seat!].map((h, pos) => (this.owner(pos) === j.seat ? h : unlock(unlock(h, k2), k1)));
       }
       case 'dc': {
-        const r1 = randInt(6);
+        const r1 = randInt(36); // both dice at once: 36 outcomes
         const n = nonce();
         this.priv.answered[`${j.key}:secret`] = { r1, n };
         return commit(String(r1), n);
       }
       case 'dp':
-        return randInt(6);
+        return randInt(36);
       case 'dr':
         return this.priv.answered[j.key.replace(/:r$/, ':c:secret')];
       case 'au':
@@ -702,14 +702,15 @@ export class Room {
           next.dice!.c = data;
           break;
         case 'dp':
-          if (!Number.isInteger(data) || data < 0 || data > 5) return;
+          if (!Number.isInteger(data) || data < 0 || data > 35) return;
           next.dice!.r2 = data;
           break;
         case 'dr': {
           const { r1, n: nn } = data ?? {};
-          if (!Number.isInteger(r1) || r1 < 0 || r1 > 5 || commit(String(r1), nn) !== rs.dice!.c) return;
-          const value = ((r1 + rs.dice!.r2!) % 6) + 1;
-          next.game = apply(rs.game!, rs.dice!.seat, { t: 'roll', value });
+          if (!Number.isInteger(r1) || r1 < 0 || r1 > 35 || commit(String(r1), nn) !== rs.dice!.c) return;
+          const v = (r1 + rs.dice!.r2!) % 36;
+          const dice: [number, number] = [(v % 6) + 1, Math.floor(v / 6) + 1];
+          next.game = apply(rs.game!, rs.dice!.seat, { t: 'roll', value: dice[0] + dice[1], dice });
           delete next.dice;
           break;
         }

@@ -69,8 +69,9 @@ it('plays dice, private refute, accusation and a clean audit', async () => {
   await drain();
   const g = a.rs!.game!;
   expect(g.phase === 'move' || g.phase === 'act').toBe(true);
-  expect(g.roll).toBeGreaterThanOrEqual(1);
-  expect(g.roll).toBeLessThanOrEqual(6);
+  const roll = g.log.findLast((e) => e.t === 'roll') as { value: number; dice: [number, number] };
+  expect(roll.dice.every((d) => d >= 1 && d <= 6)).toBe(true);
+  expect(g.roll).toBe(roll.dice[0] + roll.dice[1]);
 
   hostEdit(a, (rs) => {
     rs.game!.tokens.qurmuz = { room: 'diwan' };
@@ -134,7 +135,11 @@ it('flags a player who passes while holding a match', async () => {
     if (g.phase === 'refute') {
       const r = bySeat(rooms, a, g.suggestion!.refuter);
       r.refute(matching(r.priv.hand, g.suggestion!)[0] ?? null);
-    } else bySeat(rooms, a, g.turn).intent({ t: 'accuse', suspect: 'lulu', weapon: 'sayf', room: 'sahn' });
+    } else {
+      hostEdit(a, (rs) => void (rs.game!.phase = 'post')); // accusing ends a turn
+      await drain();
+      bySeat(rooms, a, a.rs!.game!.turn).intent({ t: 'accuse', suspect: 'lulu', weapon: 'sayf', room: 'sahn' });
+    }
     await drain();
   }
   expect(a.rs!.phase).toBe('done');

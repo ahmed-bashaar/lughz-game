@@ -10,7 +10,7 @@ import { wsSignaler } from '../net/ws';
 import type { Images } from './board';
 import { BoardView } from './boardview';
 import { h, modal } from './dom';
-import { cardEl, describe, gameScreen, pips, portraitEl, sceneStage } from './game';
+import { cardEl, describe, diceEl, gameScreen, portraitEl, sceneStage } from './game';
 import { qrEl, scanner } from './qr';
 import { audioToggles, narrate } from '../audio';
 import { asset } from '../asset';
@@ -287,7 +287,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
         h('strong', {}, g.phase === 'over'
           ? g.winner !== undefined ? `${t('winner')}: ${nameOf(lead.suspect)}` : t('noWinner')
           : `${t('turnOf')} ${nameOf(lead.suspect)}`),
-        g.phase === 'move' && g.roll ? h('div', { class: 'die', 'aria-label': String(g.roll) }, pips(g.roll)) : null),
+        g.phase === 'move' && g.roll ? diceEl(g) : null),
       h('div', { class: 'seats' },
         g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
           portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect))))),
