@@ -1,5 +1,5 @@
 import {
-  COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, roomAt, roomCentre, wallEdges,
+  COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, isOpening, roomAt, roomCentre,
   type Room, type Suspect, type XY,
 } from '../game/data';
 import { inRoom, type Pos, type State } from '../game/engine';
@@ -19,6 +19,7 @@ export class Board {
   onPick?: (p: Pos) => void;
   images: Images = {};
   private drawn = ''; // what the canvas last showed: the same again isn't repainted
+  private burst?: { at: Pos; t0: number }; // the ring of light where a choice was tapped
 
   constructor(private getState: () => State) {
     this.canvas.className = 'board';
@@ -31,7 +32,9 @@ export class Board {
     };
     this.canvas.addEventListener('click', (e) => {
       const hit = hitAt(e);
-      if (hit) this.onPick?.(hit);
+      if (!hit) return;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.flash(hit);
+      this.onPick?.(hit);
     });
     const hover = (p?: Pos) => {
       if (JSON.stringify(p) === JSON.stringify(this.hover)) return;
@@ -75,39 +78,36 @@ export class Board {
 
     for (const room of ROOMS) this.drawRoom(room);
 
-    c.strokeStyle = '#d4a63c';
-    c.lineWidth = Math.max(1, u * 0.12);
-    c.lineCap = 'round';
-    c.beginPath();
-    for (const { a, b } of wallEdges()) {
-      if (a.x !== b.x) c.moveTo(b.x * u, b.y * u), c.lineTo(b.x * u, (b.y + 1) * u);
-      else c.moveTo(b.x * u, b.y * u), c.lineTo((b.x + 1) * u, b.y * u);
+    // Each room framed like a picture: a brass band just inside its edge, broken at its doors, with a dark line inside it.
+    for (const room of ROOMS) {
+      const cells = ROOM_CELLS[room];
+      const walls = this.edges(cells, (p, q) => !isOpening(p, q));
+      this.band(cells, walls, u * 0.11, 'rgba(20,12,36,0.7)');
+      this.band(cells, walls, u * 0.08, '#d4a63c');
     }
-    c.stroke();
 
-    // Gold like the 3D board's: a square is one tile, a room one unbroken fill; brighter under the pointer, red once chosen.
+    // Gold like the 3D board's, brighter under the pointer, red once chosen. A square is a rounded tile with a fine rim;
+    // a room is one unbroken fill, framed by a band inside its whole edge, doors included.
     for (const h of this.highlights) {
       const k = JSON.stringify(h);
-      c.fillStyle = k === JSON.stringify(this.selected) ? 'rgba(230,30,45,0.38)' : k === JSON.stringify(this.hover) ? 'rgba(255,214,107,0.75)' : 'rgba(255,190,60,0.42)';
-      c.beginPath();
-      if (inRoom(h)) for (const p of ROOM_CELLS[h.room]) c.rect(p.x * u, p.y * u, u + 0.5, u + 0.5);
-      else c.rect(h.x * u + 1, h.y * u + 1, u - 2, u - 2);
-      c.fill();
-      // And an outline round the whole of it, as on the 3D board.
-      const cells = inRoom(h) ? ROOM_CELLS[h.room] : [h];
-      const has = (x: number, y: number) => cells.some((p) => p.x === x && p.y === y);
-      const d = u * 0.06; // drawn just inside the edge
-      c.beginPath();
-      for (const { x, y } of cells) {
-        if (!has(x, y - 1)) (c.moveTo(x * u, y * u + d), c.lineTo((x + 1) * u, y * u + d));
-        if (!has(x, y + 1)) (c.moveTo(x * u, (y + 1) * u - d), c.lineTo((x + 1) * u, (y + 1) * u - d));
-        if (!has(x - 1, y)) (c.moveTo(x * u + d, y * u), c.lineTo(x * u + d, (y + 1) * u));
-        if (!has(x + 1, y)) (c.moveTo((x + 1) * u - d, y * u), c.lineTo((x + 1) * u - d, (y + 1) * u));
+      const [fill, rim] = k === JSON.stringify(this.selected) ? ['rgba(230,30,45,0.38)', '#ff2a2a']
+        : k === JSON.stringify(this.hover) ? ['rgba(255,214,107,0.75)', '#fff0c0'] : ['rgba(255,190,60,0.42)', '#ffd66b'];
+      c.fillStyle = fill;
+      if (inRoom(h)) {
+        const cells = ROOM_CELLS[h.room];
+        c.beginPath();
+        for (const p of cells) c.rect(p.x * u, p.y * u, u + 0.5, u + 0.5);
+        c.fill();
+        this.band(cells, this.edges(cells, () => true), u * 0.1, rim);
+      } else {
+        const i = u * 0.08;
+        c.beginPath();
+        c.roundRect(h.x * u + i, h.y * u + i, u - 2 * i, u - 2 * i, u * 0.14);
+        c.fill();
+        c.lineWidth = Math.max(1, u * 0.05);
+        c.strokeStyle = rim;
+        c.stroke();
       }
-      c.lineWidth = u * 0.12;
-      c.lineCap = 'square';
-      c.strokeStyle = k === JSON.stringify(this.selected) ? '#ff2a2a' : k === JSON.stringify(this.hover) ? '#fff0c0' : '#ffd66b';
-      c.stroke();
     }
     const sel = this.selected && this.highlights.find((h) => JSON.stringify(h) === JSON.stringify(this.selected));
     for (const room of ROOMS) this.drawLabel(room); // over the highlight tint, so it stays readable
@@ -126,6 +126,43 @@ export class Board {
         this.drawToken(who, (p.x + 0.5) * u, (p.y + 0.5) * u, u * 0.48, s);
       });
     if (sel && !inRoom(sel)) this.drawGem(sel);
+    if (this.burst) this.drawBurst(this.burst.at, (performance.now() - this.burst.t0) / 550);
+  }
+
+  /** As on the 3D board: a ring of gold light bursts outward from the tapped choice and fades, in about half a second. */
+  private flash(at: Pos) {
+    const first = !this.burst;
+    this.burst = { at, t0: performance.now() };
+    if (!first) return;
+    const frame = () => {
+      if (this.burst && performance.now() - this.burst.t0 >= 550) this.burst = undefined;
+      this.drawn = ''; // the ring spills over its neighbours: repaint the board each frame while it lasts
+      this.draw();
+      if (this.burst) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  private drawBurst(at: Pos, t: number) {
+    const c = this.ctx;
+    const u = this.cell;
+    const cells = inRoom(at) ? ROOM_CELLS[at.room] : [at];
+    const xs = cells.map((p) => p.x), ys = cells.map((p) => p.y);
+    const [cx, cy] = [((Math.min(...xs) + Math.max(...xs) + 1) / 2) * u, ((Math.min(...ys) + Math.max(...ys) + 1) / 2) * u];
+    const k = 1 + t * 0.5;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = Math.max(0, 1 - t);
+    c.beginPath();
+    for (const [x1, y1, x2, y2] of this.edges(cells, () => true))
+      (c.moveTo(cx + (x1 * u - cx) * k, cy + (y1 * u - cy) * k), c.lineTo(cx + (x2 * u - cx) * k, cy + (y2 * u - cy) * k));
+    c.lineWidth = u * 0.14;
+    c.lineCap = 'square';
+    c.strokeStyle = '#ffd66b';
+    c.shadowColor = '#ffb020';
+    c.shadowBlur = u * 0.4;
+    c.stroke();
+    c.restore();
   }
 
   private drawRoom(room: Room) {
@@ -154,6 +191,34 @@ export class Board {
       c.font = `${u * 0.7}px system-ui, sans-serif`;
       c.fillText('⤡', (p.x + 0.5) * u, (p.y + 0.5) * u);
     }
+  }
+
+  /** The outer edges of a set of cells, as [x1, y1, x2, y2] in cells, kept where `keep` says so (p inside, q outside). */
+  private edges(cells: XY[], keep: (p: XY, q: XY) => boolean) {
+    const has = (x: number, y: number) => cells.some((p) => p.x === x && p.y === y);
+    const out: number[][] = [];
+    for (const p of cells)
+      for (const [dx, dy, e] of [[0, -1, [0, 0, 1, 0]], [0, 1, [0, 1, 1, 1]], [-1, 0, [0, 0, 0, 1]], [1, 0, [1, 0, 1, 1]]] as const)
+        if (!has(p.x + dx, p.y + dy) && keep(p, { x: p.x + dx, y: p.y + dy })) out.push([p.x + e[0], p.y + e[1], p.x + e[2], p.y + e[3]]);
+    return out;
+  }
+
+  /** A band of the given width just inside the cells along those edges: stroked twice as wide on the edge, clipped to the cells,
+   *  so its corners, inner ones included, meet cleanly. */
+  private band(cells: XY[], edges: number[][], width: number, color: string) {
+    const c = this.ctx;
+    const u = this.cell;
+    c.save();
+    c.beginPath();
+    for (const p of cells) c.rect(p.x * u, p.y * u, u + 0.5, u + 0.5);
+    c.clip();
+    c.beginPath();
+    for (const [x1, y1, x2, y2] of edges) (c.moveTo(x1 * u, y1 * u), c.lineTo(x2 * u, y2 * u));
+    c.lineWidth = width * 2;
+    c.lineCap = 'butt'; // ends square at a doorway
+    c.strokeStyle = color;
+    c.stroke();
+    c.restore();
   }
 
   /** A room's name, as large as fits across its box. */
