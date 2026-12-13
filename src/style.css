@@ -800,13 +800,7 @@ input { border-color: #c9a24a88; background: #0e0b1ccc; box-shadow: inset 0 2px 
     background: linear-gradient(90deg, #fff, #ffe9ae88 30%, transparent); rotate: 152deg; animation: star 11s ease-in 3s infinite; }
   @keyframes star { 0% { opacity: 0; translate: 0 0; } 2% { opacity: 1; } 7% { opacity: 0; translate: -38vw 20vh; } 100% { opacity: 0; translate: -38vw 20vh; } }
 }
-/* A touch of cinema, no more: painted scenes play between two black bars, and the board's corners fall into shadow.
-   The frame, the dice and the cards stay a board game's. */
-.scene:not(.toast, .beat) { padding-bottom: calc(6cqh + .9rem); }
-.scene:not(.toast, .beat)::before { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none;
-  background: linear-gradient(#000 0 0) top / 100% 6cqh no-repeat, linear-gradient(#000 0 0) bottom / 100% 6cqh no-repeat; animation: bars .45s ease-out; }
-@keyframes bars { from { background-size: 100% 0; } }
-.scene:not(.toast, .beat, .verdict) .cards { top: calc(6cqh + .6rem); }
+/* A touch of cinema, no more: the board's corners fall into shadow. */
 .scene .skip { position: relative; z-index: 6; }
 .play .board-box::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 10px; background: radial-gradient(ellipse at 50% 50%, transparent 58%, #05030c8c 100%); }
 
@@ -844,7 +838,7 @@ input { border-color: #c9a24a88; background: #0e0b1ccc; box-shadow: inset 0 2px 
 .scene.norefute::after { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; background: #000; animation: dip 1.5s ease-in-out both; }
 @keyframes dip { 0% { opacity: 0; } 20%, 75% { opacity: .85; } 100% { opacity: 0; } }
 .scene.norefute .alarm, .scene.norefute .portrait { animation: slam .35s 1.2s cubic-bezier(.3, 1.6, .6, 1) both; }
-.scene.norefute .portrait { position: absolute; top: calc(6cqh + .9rem); inset-inline-start: 1rem; width: clamp(84px, 17cqw, 150px); }
+.scene.norefute .portrait { position: absolute; top: .9rem; inset-inline-start: 1rem; width: clamp(84px, 17cqw, 150px); }
 
 /* The case file: the night again in a strip of small paintings, dealt in order. */
 .finale { overflow: auto; }
