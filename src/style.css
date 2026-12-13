@@ -432,10 +432,10 @@ button:active:not(:disabled) { scale: .96; }
 .notebook tr.cat-room span::before { background-image: url(/art/ui-cat-room.webp); }
 /* The silk bookmark comes out from between the pages, over the cover's top edge, its tail tucked under the title plate's end.
    The case's wax seal is pressed on the page's top corner, in the space beside the players' heads. */
-.notebook::before, .notebook::after { content: ''; position: absolute; pointer-events: none; background: center / 100% 100% no-repeat; }
-.notebook::before { z-index: 0; top: -46px; inset-inline-end: 12%; width: 20px; height: 64px; background-image: url(/art/ui-ribbon.webp); background-position: bottom; background-size: 100% auto; rotate: 180deg; filter: drop-shadow(-1px -2px 2px #0008); }
-.notebook::after { z-index: 1; top: 4px; inset-inline-start: 6px; width: 46px; height: 46px; background-image: url(/art/ui-seal.webp); rotate: -12deg; filter: drop-shadow(0 2px 3px #0009); opacity: .95; }
-.notebook h3 { position: relative; z-index: 1; }
+.notebook::after { content: ''; position: absolute; pointer-events: none; background: center / 100% 100% no-repeat; }
+.notebook::after { z-index: 2; top: 4px; inset-inline-start: 6px; width: 46px; height: 46px; background-image: url(/art/ui-seal.webp); rotate: -12deg; filter: drop-shadow(0 2px 3px #0009); opacity: .95; }
+.notebook h3 { position: relative; z-index: 2; inset-inline-start: 50%; translate: -50% 0; margin-inline: 0; } /* centred even when wider than the page between the frame's sides */
+[dir='rtl'] .notebook h3 { translate: 50% 0; }
 .notebook tr.cat span::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, #8a6f2e, #8a6f2e00); }
 [dir=rtl] .notebook tr.cat span::after { background: linear-gradient(-90deg, #8a6f2e, #8a6f2e00); }
 .notebook tbody tr:not(.cat) { border-bottom: 1px solid var(--rule); }
@@ -449,6 +449,13 @@ button:active:not(:disabled) { scale: .96; }
 .notebook th .name:focus-visible { outline: 2px solid var(--ink-red); outline-offset: 2px; }
 .notebook th .name:disabled { cursor: inherit; }
 .notebook tr.struck { position: relative; }
+/* Rooms the move on offer can reach: a gold wash and an inked pointer at the name. */
+.notebook tr.reach th { background: linear-gradient(90deg, #f0c45a55, #f0c45a10); box-shadow: inset 3px 0 0 var(--gold); animation: reach-glow 1.6s ease-in-out infinite alternate; }
+[dir=rtl] .notebook tr.reach th { background: linear-gradient(270deg, #f0c45a55, #f0c45a10); box-shadow: inset -3px 0 0 var(--gold); }
+@keyframes reach-glow { to { background-color: #f0c45a22; } }
+.notebook tr.reach.hot th { background: #f0c45a99; box-shadow: inset 5px 0 0 var(--gold-hi); animation: none; }
+[dir=rtl] .notebook tr.reach.hot th { box-shadow: inset -5px 0 0 var(--gold-hi); }
+@media (prefers-reduced-motion: reduce) { .notebook tr.reach th { animation: none; } }
 .notebook tr.struck::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 10px; margin-top: -5px; background: var(--ink-red); mask: url(/art/ink-strike.svg) center / 100% 100% no-repeat; opacity: .9; pointer-events: none; z-index: 1; }
 .notebook tr.struck th { color: #2b1f1499; }
 .notebook tr.struck .thumb { filter: grayscale(1) sepia(.4); opacity: .55; }
@@ -516,11 +523,16 @@ button:active:not(:disabled) { scale: .96; }
 .curtain h2, .reveal p { font-family: var(--display); }
 .curtain .portrait { margin: .5rem auto; }
 .modal { background: linear-gradient(#251c42ee, #1a1430f5), url(/art/ui-lattice.webp) 0 0 / 256px; border-color: #8a6f2e; box-shadow: 0 30px 80px #000c; }
-.modal h3 { font-family: var(--display); font-size: 1.3rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; width: fit-content; margin: 0 auto .6rem;
+:is(.modal, .stepper.docked) h3 { font-family: var(--display); font-size: 1.3rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; width: fit-content; margin: 0 auto .6rem;
   padding: .3em 2.2em .25em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; white-space: nowrap; }
 /* Long pickers scroll; their confirm/cancel stay in reach. */
 .modal .actions { position: sticky; z-index: 2; bottom: -1.2rem; margin: .8rem -1.2rem -1.2rem; padding: .6rem 0 .8rem; background: linear-gradient(#1a143000, #1a1430f2 30%); }
-.modal h4 { font-family: var(--display); color: var(--gold); margin: .6rem 0 .3rem; }
+:is(.modal, .stepper.docked) h4 { font-family: var(--display); color: var(--gold); margin: .6rem 0 .3rem; }
+/* The suggestion and accusation pickers stand in for the board, so the notebook stays in view. */
+.play .stage > .stepper.docked { position: absolute; inset: .4rem; z-index: 6; overflow-y: auto; align-content: center; padding: 1rem; text-align: center;
+  background: linear-gradient(#251c42f2, #1a1430fa), url(/art/ui-lattice.webp) 0 0 / 256px; border: 2px solid #8a6f2e; border-radius: 14px; box-shadow: 0 30px 80px #000c; }
+.play .stage > .stepper.docked h3 { white-space: normal; max-width: 100%; }
+.stepper.docked .actions { margin-top: .6rem; display: flex; gap: .6rem; justify-content: center; }
 
 /* Phones: one tab at a time, no page scrolling; only the notebook scrolls. */
 @media (max-width: 860px) {
@@ -597,9 +609,7 @@ button:active:not(:disabled) { scale: .96; }
 @keyframes turn-in { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 14px)); } }
 [dir='rtl'] .turn-in { --dir: -1; }
 /* Solving the case is not like anything else: a full dark-red sheet. */
-.modal:has(> .stepper.solve) { max-width: none; width: 100%; height: 100%; max-height: none; border-radius: 0; border: 0;
-  background: radial-gradient(120% 70% at 50% 0%, #5a1a1a, #2a0b10 60%, #14060a), url(/art/ui-lattice.webp) 0 0 / 256px; display: grid; align-content: center; }
-.modal-back:has(.stepper.solve) { padding: 0; }
+.play .stage > .stepper.docked.solve { background: radial-gradient(120% 70% at 50% 0%, #5a1a1a, #2a0b10 60%, #14060a), url(/art/ui-lattice.webp) 0 0 / 256px; border-color: #7a2a2a; }
 .stepper.solve h3 { filter: hue-rotate(-30deg) saturate(1.3); }
 .stepper.solve .actions { background: none; } /* the indigo fade shows as a box on the wine backdrop */
 .stepper.solve .warn { color: #ffb4a8; font-weight: 700; margin: .2rem 0; }
@@ -625,9 +635,16 @@ button:active:not(:disabled) { scale: .96; }
   .play.notes-open .notes-close { display: none; } /* the side tab closes it */
   [dir='rtl'] .notes-handle img { transform: scaleX(-1); }
   .notes-handle:hover { filter: drop-shadow(-2px 3px 6px #000a) brightness(1.12); }
-  .stepper .open-notes { display: none; } /* the handle on the side opens it */
   .play.notes-open .notes-handle { inset-inline-end: var(--drawer-w); }
-}button.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  /* Picking a suggestion or accusation: the picker in the board's place; the notebook's tab still opens it over the picker. */
+  .play.picking .stage > .stepper.docked { inset: .3rem; padding: .6rem; }
+  .play.picking .stage > .stepper.docked h3 { font-size: .9rem; } /* the title plate on one line where it can */
+  /* A shared screen's controller hides the board: it shows while picking, with the step card under it. */
+  .play.controller.picking[data-tab='turn'] { grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: 'hud' 'stage' 'step' 'tabs'; }
+  .play.controller.picking[data-tab='turn'] .hand-pane { display: none; }
+}
+.play.controller.picking .stage { display: grid; }
+button.hold { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 button.hold::before { content: ''; position: absolute; left: 14%; right: 14%; bottom: 14%; height: 5px; border-radius: 3px; transform-origin: left; transform: scaleX(var(--p, 0)); background: var(--gold-hi); box-shadow: 0 0 8px var(--gold-hi); pointer-events: none; }
 [dir='rtl'] button.hold::before { transform-origin: right; }
 button.hold span { position: relative; }

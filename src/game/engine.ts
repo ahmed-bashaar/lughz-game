@@ -14,7 +14,7 @@ export type Player = { id: string; suspect: Suspect; out: boolean };
 export type Suggestion = { suspect: Suspect; weapon: Weapon; room: Room };
 
 export type Phase =
-  | 'start' // may roll, suggest if summoned
+  | 'start' // may roll
   | 'move' // rolled: must move (a room's trapdoor tunnel is one of the moves)
   | 'act' // moved: may suggest (if entered a room), accuse, end
   | 'refute' // waiting on refuters
@@ -29,7 +29,7 @@ export type State = {
   roll: number;
   canSuggest: boolean;
   tokens: Record<Suspect, Pos>;
-  summoned: Partial<Record<Suspect, boolean>>; // moved into a room by another's suggestion
+  summoned: Partial<Record<Suspect, boolean>>; // moved into a room by another's suggestion: after their roll, staying there counts as entering it
   entered?: Room; // the room the player on turn entered this turn
   barred?: Partial<Record<Suspect, Room>>; // the room each entered on their last turn: closed to them on the next, unless summoned there
   suggestion?: Suggestion & { by: number; refuter: number; shownBy?: number };
@@ -109,6 +109,8 @@ export function reachable(s: State, who: Suspect, steps: number, withTunnel = tr
   const out = walk(s, who, steps);
   const to = withTunnel && tunnel(s, who);
   if (to && !out.some((p) => inRoom(p) && p.room === to)) out.push({ room: to });
+  const here = s.tokens[who];
+  if (s.summoned[who] && inRoom(here)) out.push(here); // summoned there: they may enter it again where they stand
   return out;
 }
 
@@ -207,7 +209,6 @@ export function apply(prev: State, p: number, a: Action): State {
       if (a.dice && (a.dice.some((d) => !Number.isInteger(d) || d < 1 || d > 6) || a.dice[0] + a.dice[1] !== a.value)) fail('bad roll');
       s.roll = a.value;
       s.phase = 'move';
-      delete s.summoned[me.suspect];
       log({ t: 'roll', p, value: a.value, ...(a.dice && { dice: a.dice }) });
       if (reachable(s, me.suspect, a.value).length === 0) s.phase = 'act';
       return s;
@@ -216,7 +217,8 @@ export function apply(prev: State, p: number, a: Action): State {
       if (s.phase !== 'move') fail('cannot move now');
       if (!reachable(s, me.suspect, s.roll).some((r) => samePos(r, a.to))) fail('unreachable');
       // Not reachable on foot: it went through the tunnel.
-      const tunnelled = !walk(s, me.suspect, s.roll).some((r) => samePos(r, a.to));
+      const tunnelled = !samePos(a.to, pos) && !walk(s, me.suspect, s.roll).some((r) => samePos(r, a.to));
+      delete s.summoned[me.suspect];
       s.tokens[me.suspect] = a.to;
       s.phase = 'act';
       s.canSuggest = inRoom(a.to);
@@ -226,8 +228,7 @@ export function apply(prev: State, p: number, a: Action): State {
     }
     case 'suggest': {
       const ok =
-        inRoom(pos) &&
-        ((s.phase === 'act' && s.canSuggest) || (s.phase === 'start' && s.summoned[me.suspect]));
+        inRoom(pos) && s.phase === 'act' && s.canSuggest;
       if (!ok) fail('cannot suggest now');
       if (!SUSPECTS.includes(a.suspect) || !WEAPONS.includes(a.weapon)) fail('bad suggestion');
       const room = (pos as { room: Room }).room;

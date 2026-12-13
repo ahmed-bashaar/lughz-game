@@ -11,6 +11,7 @@ export class BoardView {
   readonly el: HTMLElement;
   highlights: Pos[] = [];
   onPick?: (p: Pos) => void;
+  onHover?: (p?: Pos) => void;
   private flat: Board;
   private deep?: Board3D;
   private btn: HTMLButtonElement;
@@ -21,6 +22,7 @@ export class BoardView {
     this.flat.images = images;
     for (const i of Object.values(images)) if (i && !i.complete) i.addEventListener('load', () => this.flat.draw(), { once: true });
     this.flat.onPick = (p) => this.onPick?.(p);
+    this.flat.onHover = (p) => this.onHover?.(p);
     this.btn = h('button', { class: 'board-toggle', onclick: () => this.use(this.deep ? '2d' : '3d') }) as HTMLButtonElement;
     this.el = h('div', { class: 'board-box' }, this.flat.canvas, this.btn);
     this.forced = this.flatOnly(); // a TV's controller never builds the 3D board: compiling it stalls the phone mid-deal
@@ -29,6 +31,11 @@ export class BoardView {
 
   is3D() {
     return !!this.deep;
+  }
+
+  /** Resolves once the 3D board's pieces have stopped (at once on the flat board). */
+  idle() {
+    return this.deep?.idle() ?? Promise.resolve();
   }
 
   draw() {
@@ -60,6 +67,7 @@ export class BoardView {
         if (this.forced || this.flatOnly()) return; // the TV came online while it loaded
         const deep = new Board3D(this.getState, this.images);
         deep.onPick = (p) => this.onPick?.(p);
+        deep.onHover = (p) => this.onHover?.(p);
         this.deep = deep;
         this.show('3d');
       })

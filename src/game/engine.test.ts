@@ -129,14 +129,20 @@ describe('turns', () => {
     expect(() => apply(s, 0, { t: 'suggest', suspect: 'lulu', weapon: 'sayf' })).toThrow();
   });
 
-  it('a summoned player may suggest at the start of their turn', () => {
+  it('a summoned player rolls, then may enter the room they stand in and suggest there', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'banafsaj', weapon: 'samm' });
     s = apply(s, 1, { t: 'refute', shown: true });
     s = apply(s, 0, { t: 'end' }); // fayruz
     s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 10, y: 13 } });
     s = apply(s, 1, { t: 'end' }); // banafsaj, summoned into diwan
+    expect(() => apply(s, 2, { t: 'suggest', suspect: 'qurmuz', weapon: 'sayf' })).toThrow(); // not before the roll
+    s = apply(s, 2, { t: 'roll', value: 2 });
+    expect(reachable(s, 'banafsaj', 2)).toContainEqual({ room: 'diwan' });
+    s = apply(s, 2, { t: 'move', to: { room: 'diwan' } });
+    expect(s.log.at(-1)).toMatchObject({ t: 'move' });
     s = apply(s, 2, { t: 'suggest', suspect: 'qurmuz', weapon: 'sayf' });
     expect(s.suggestion!.room).toBe('diwan');
+    expect(s.summoned.banafsaj).toBeUndefined();
   });
 
   it('after the roll, the trapdoor tunnel to the opposite corner room is one of the moves', () => {

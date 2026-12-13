@@ -15,11 +15,11 @@ describe('turnStep', () => {
     s.tokens.qurmuz = { room: 'maktaba' };
     expect(turnStep(s, 0)).toEqual({ primary: 'roll', secondary: [], solve: false, pickSquare: false });
   });
-  it('offers a suggestion to a player summoned into a room', () => {
+  it('offers no suggestion before the roll, even when summoned into a room', () => {
     const s = game();
     s.tokens.qurmuz = { room: 'diwan' };
     s.summoned.qurmuz = true;
-    expect(turnStep(s, 0)!.secondary).toContain('suggest');
+    expect(turnStep(s, 0)).toEqual({ primary: 'roll', secondary: [], solve: false, pickSquare: false });
   });
   it('asks for a square after the roll, with nothing else on offer', () => {
     const s = apply(game(), 0, { t: 'roll', value: 3 });
@@ -29,7 +29,7 @@ describe('turnStep', () => {
   it('offers the suggestion first after entering a room', () => {
     let s: State = apply(game(), 0, { t: 'roll', value: 5 });
     s = apply(s, 0, { t: 'move', to: { room: 'diwan' } });
-    expect(turnStep(s, 0)).toEqual({ primary: 'suggest', secondary: [], solve: false, pickSquare: false });
+    expect(turnStep(s, 0)).toEqual({ secondary: [], solve: false, pickSquare: false }); // no button: the picker opens by itself
   });
   it('offers the end of the turn, or solving the case, after a move into the hall', () => {
     let s: State = apply(game(), 0, { t: 'roll', value: 2 });

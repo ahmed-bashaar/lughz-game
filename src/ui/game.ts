@@ -86,11 +86,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     h('img', { src: asset('art/ui-notes-tab.webp'), alt: '' }));
   const root = h('main', { class: 'game play', 'data-tab': 'turn' },
     h('header', { class: 'hud' }, seats, more, audioToggles()), stage, h('div', { class: 'dock' }, step, handPane), drawer, tabs, handle);
-  let notesClosed: (() => void)[] = [];
+  const notesWatch = new Set<() => void>(); // open pickers, redrawn when the notebook changes
   function setNotes(open: boolean) {
     root.classList.toggle('notes-open', open);
     handle.setAttribute('aria-expanded', String(open));
-    if (!open) notesClosed.splice(0).forEach((r) => r());
   }
   // A tap anywhere outside the notebook (and its tab) closes it.
   document.addEventListener('pointerdown', (e) => {
@@ -130,6 +129,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   };
 
   board.onPick = (to) => act(() => sess.send({ t: 'move', to }));
+  // The room under the pointer lights its notebook row too.
+  board.onHover = (p) => drawer.querySelectorAll('tr.reach').forEach((tr) => tr.classList.toggle('hot', !!p && inRoom(p) && tr.getAttribute('data-card') === p.room));
 
   /** A short note that needs no answer. */
   function toast(text: string) {
@@ -202,8 +203,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     lastTurn = s.turn;
 
     const next = waiting ? null : turnStep(s, me);
-    const label: Record<StepAction, string> = { roll: t('roll'), suggest: t('suggest'), end: t('end') };
-    const run: Record<StepAction, () => unknown> = { roll: () => sess.send({ t: 'roll' }), suggest, end: () => sess.send({ t: 'end' }) };
+    const label: Record<StepAction, string> = { roll: t('roll'), end: t('end') };
+    const run: Record<StepAction, () => unknown> = { roll: () => sess.send({ t: 'roll' }), end: () => sess.send({ t: 'end' }) };
     const title = s.phase === 'over'
       ? s.winner !== undefined ? `${t('winner')}: ${nameOf(s.players[s.winner].suspect)}` : t('noWinner')
       : myTurn ? t('yourTurn') : `${t('turnOf')} ${nameOf(s.players[s.turn].suspect)}`;
@@ -211,7 +212,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const hint = status || waiting ? status || t('waiting')
       : !next ? ''
       : next.pickSquare ? t('pickMove')
-      : next.primary === 'roll' ? t('rollHint') : next.primary === 'suggest' ? t('actHint') : t('postHint');
+      : next.primary === 'roll' ? t('rollHint') : s.phase === 'act' && s.canSuggest ? t('actHint') : t('postHint');
     // The step card. While a scene plays it shows only whose turn it is; its buttons arrive once the scene is over.
     const drawStep = (live: boolean) => {
       const key = `${title}|${(live || status) && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
@@ -240,13 +241,13 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
             return el;
           }))])) dealt ||= hand.length > 0;
 
-    const notesKey = JSON.stringify([s.log.length, s.players.map((p) => p.out), sess.notes(), sess.shown().length, hand]);
+    const notesKey = JSON.stringify([s.log.length, s.players.map((p) => p.out), sess.notes(), sess.shown().length, hand, board.highlights]);
     if (redraw(drawer, [getLang(), me], () => [
       h('button', { class: 'notes-close', onclick: () => setNotes(false) }, t('close')),
       notesEl(),
       h('details', { class: 'log' }, h('summary', {}, t('log')), logList),
     ])) notesDrawn = notesKey;
-    else if (notesKey !== notesDrawn) (notesDrawn = notesKey), notesNode?.replaceWith(notesEl());
+    else if (notesKey !== notesDrawn) (notesDrawn = notesKey), notesNode?.replaceWith(notesEl()), notesWatch.forEach((fn) => fn());
     redraw(logList, [s.log.length, getLang()], () => s.log.slice(-60).reverse().map((e) => h('li', {}, describe(e, s))));
 
     stageScenes();
@@ -285,6 +286,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       autoPicked = s.seq;
       stageScenes();
       await scenesDone();
+      await board.idle(); // let the walk in, and the tap's flash, finish before the picker covers the board
       if (sess.state === s) await act(suggest);
       return;
     }
@@ -309,6 +311,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       return h('i', { class: `thumb ${kind}`, style: { '--c': COLORS[c as Suspect] ?? 'var(--gold)', '--img': `url("${asset(`art/${kind}-${c}.webp`)}")` } });
     };
     const hand = sess.hand();
+    const reach = board.highlights.flatMap((p) => (inRoom(p) ? [p.room] : [])); // rooms the move on offer can reach
     // Under each player: a coloured dot per card I know they hold, grey for the rest.
     const others = s.players.map((_, i) => i).filter((i) => i !== sess.me); // my own column is my hand: struck rows say it
     const known = (i: number) => [...grid].filter(([c, row]) => row[i] === 'has' || (!row[i] && n[`${c}@${i}`] === 'v')).length;
@@ -352,7 +355,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         const half = !mine && !look && (shownMe || myCheck); // my own line or circle takes its place, never both
         // Tap a card's name: line, then circle, then nothing.
         const next = () => (sfx('note', 0.5), sess.setNote(c, look === '' ? 's' : look === 's' ? 'o' : ''));
-        return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${half ? 'half' : ''}` },
+        return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${half ? 'half' : ''} ${reach.includes(c as Room) ? 'reach' : ''}`, 'data-card': c },
           h('th', {}, h('button', { class: 'name', disabled: locked, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : shownMe ? t('noteAuto') : t('noteName'), onclick: next },
             thumb(c), h('span', {}, nameOf(c)))),
           others.map((i) => {
@@ -405,20 +408,29 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     return notesNode;
   }
 
-  // The pickers open the notebook drawer over themselves, and redraw circled cards once it closes.
+  // The pickers take the board's place, so the notebook stays in view on wide screens and its drawer opens on phones; they mark circled cards as they change.
   const help = {
+    host: stage,
     circled: (c: Card) => sess.notes()[c] === 'o',
-    notebook: () => setNotes(true),
-    notesClosed: () => new Promise<void>((r) => notesClosed.push(r)),
+    watch: (fn: () => void) => (notesWatch.add(fn), () => notesWatch.delete(fn)),
   };
+  async function picking<T>(pick: Promise<T>) {
+    setTab('turn');
+    root.classList.add('picking');
+    try {
+      return await pick;
+    } finally {
+      root.classList.remove('picking');
+    }
+  }
   async function suggest() {
     const room = (sess.state.tokens[sess.state.players[sess.me].suspect] as { room: Room }).room;
-    const v = await pickSuggestion(images, room, help);
+    const v = await picking(pickSuggestion(images, room, help));
     if (v) await sess.send({ t: 'suggest', ...v });
   }
 
   async function accuse() {
-    const v = await pickAccusation(images, help);
+    const v = await picking(pickAccusation(images, help));
     if (v) await sess.send({ t: 'accuse', ...v });
   }
 

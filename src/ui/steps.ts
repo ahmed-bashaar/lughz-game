@@ -3,7 +3,7 @@ import type { Card } from '../game/data';
 import { canAccuse, inRoom, matching, type State, type Suggestion } from '../game/engine';
 import type { Session } from '../session';
 
-export type StepAction = 'roll' | 'suggest' | 'end';
+export type StepAction = 'roll' | 'end';
 /** One primary action per step; `solve` is the accusation, kept apart and offered only at the end of a turn. */
 export type Step = { primary?: StepAction; secondary: StepAction[]; solve: boolean; pickSquare: boolean };
 
@@ -14,13 +14,12 @@ export function turnStep(s: State, me: number): Step | null {
   switch (s.phase) {
     case 'start':
       step.primary = 'roll';
-      if (inRoom(pos) && s.summoned[s.players[me].suspect]) step.secondary.push('suggest');
       break;
     case 'move':
       return { ...step, pickSquare: true };
     case 'act':
       step.solve = canAccuse(s);
-      step.primary = inRoom(pos) && s.canSuggest ? 'suggest' : 'end'; // entering a room means suggesting
+      if (!(inRoom(pos) && s.canSuggest)) step.primary = 'end'; // entering a room means suggesting: its picker opens by itself, no button
       break;
     case 'post':
       step.solve = true;

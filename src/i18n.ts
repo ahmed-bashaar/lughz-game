@@ -76,7 +76,7 @@ const T = {
   noteMaybe: ['ربما', 'Maybe'],
   noteSure: ['مهم', 'Important'],
   rollHint: ['ارمِ النرد لتتحرّك', 'Roll the dice to move'],
-  actHint: ['اقترح من وبماذا، أو أنهِ دورك', 'Make a suggestion, or end your turn'],
+  actHint: ['اختر من وبماذا', 'Choose who, and with what'],
   postHint: ['أنهِ دورك، أو حلّ اللغز إن كنت واثقًا', 'End your turn, or solve the case if you are sure'],
   tabTurn: ['الدور', 'Turn'],
   tabCards: ['أوراقي', 'My cards'],

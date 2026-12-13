@@ -46,11 +46,14 @@ const inFront = (room: Room) => {
 };
 /** Gateways in from the grounds, at the west and east walks: the line x of the vertical edge, its row, and which way is in. */
 const GATES = [{ x: 0, y: 12, inward: 1 }, { x: SIZE, y: 12, inward: -1 }];
-const OVERVIEW_POS = new THREE.Vector3(0, 36.4, 21); // looks down at 60°, steep enough that the far rooms don't crowd
+const tilt = (deg: number) => new THREE.Vector3(0, Math.sin(THREE.MathUtils.degToRad(deg)), Math.cos(THREE.MathUtils.degToRad(deg)));
+// The camera tilts with the moment, always from the south: 60° over the whole board, 72° to choose a move, 45° up close.
+const OVERVIEW_DIR = tilt(60);
+const CHOOSE_DIR = tilt(72);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 // Corners of the house, roofs and dome included: the overview keeps them all in frame.
 const HOUSE = [-HALF, HALF].flatMap((x) => [-HALF, HALF].flatMap((z) => [0, 2.1].map((y) => new THREE.Vector3(x, y, z))));
-const VIEW_DIR = new THREE.Vector3(0, 0.78, 0.62).normalize(); // close-ups look in from the south
+const VIEW_DIR = tilt(45);
 const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
 /** A strip of zellige, wrapped round a wall's foot; the pattern repeats every 0.4 along its length. */
@@ -398,7 +401,7 @@ function plaquePath(g: CanvasRenderingContext2D, x: number, y: number, w: number
 }
 
 /** A room's name on an indigo plaque with a gold rim, in the heading face. */
-function labelTexture(text: string) {
+function labelTexture(text: string, lit = false) {
   const px = 52;
   const font = `700 ${px}px "Reem Kufi", Cinzel, serif`;
   const c = document.createElement('canvas');
@@ -415,8 +418,8 @@ function labelTexture(text: string) {
   g.shadowBlur = 10;
   g.shadowOffsetY = 4;
   const fill = g.createLinearGradient(0, y, 0, y + H);
-  fill.addColorStop(0, '#30265a');
-  fill.addColorStop(1, '#171029');
+  fill.addColorStop(0, lit ? '#ffe7a0' : '#30265a');
+  fill.addColorStop(1, lit ? '#c4932f' : '#171029');
   g.fillStyle = fill;
   plaquePath(g, x, y, W, H, 18, 12);
   g.fill();
@@ -442,9 +445,9 @@ function labelTexture(text: string) {
   g.font = font;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(0,0,0,0.55)';
+  g.fillStyle = lit ? 'rgba(255,248,220,0.6)' : 'rgba(0,0,0,0.55)';
   g.fillText(text, c.width / 2, y + H / 2 + 3);
-  g.fillStyle = '#f6ecd2';
+  g.fillStyle = lit ? '#2a1d4a' : '#f6ecd2';
   g.fillText(text, c.width / 2, y + H / 2 + 1);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -458,6 +461,11 @@ export class Board3D {
   readonly canvas = document.createElement('canvas');
   highlights: Pos[] = [];
   onPick?: (p: Pos) => void;
+  onHover?: (p?: Pos) => void;
+  private hover?: Pos; // the choice under the pointer
+  private idlers: (() => void)[] = []; // waiting for every piece to stop and the tap flash to fade
+  private hot = new THREE.Group(); // its brighter mark
+  private burst?: { obj: THREE.Object3D; t: number }; // the flash where a choice was tapped
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -474,7 +482,9 @@ export class Board3D {
   private dirty = true;
   private wasConnected = false;
   private textures = new Map<string, THREE.Texture>();
-  private atOverview = true;
+  private wide: THREE.Vector3 | null = OVERVIEW_DIR; // the tilt of the whole-board view the camera is in, if it is
+  private look = OVERVIEW_DIR; // the camera's current tilt
+  private focus: Room | null = null; // the room the camera has come in to see
   private fly: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; k: number; dur: number } | null = null;
   private lastTurn = -1;
   private lastChoices = '';
@@ -536,10 +546,10 @@ export class Board3D {
       }
       this.composer.addPass(new OutputPass());
     }
-    this.scene.add(moon, this.marks);
+    this.scene.add(moon, this.marks, this.hot);
     this.overlay.add(this.labels); // drawn after post-processing, so names stay crisp
 
-    this.camera.position.copy(OVERVIEW_POS);
+    this.camera.position.copy(OVERVIEW_AT).addScaledVector(OVERVIEW_DIR, 42);
     this.controls = new OrbitControls(this.camera, this.canvas);
     // The camera is directed, not steered: it shows what's happening or the whole board.
     Object.assign(this.controls, { enabled: false, enableDamping: true, minDistance: 8, maxDistance: 200, minPolarAngle: 0.1, maxPolarAngle: 1.2 });
@@ -564,7 +574,8 @@ export class Board3D {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) this.pick(e);
       down = null;
     });
-    this.canvas.addEventListener('mousemove', (e) => this.canvas.classList.toggle('can-pick', !e.buttons && !!this.hitAt(e)));
+    this.canvas.addEventListener('mousemove', (e) => this.setHover(e.buttons ? undefined : this.hitAt(e)));
+    this.canvas.addEventListener('mouseleave', () => this.setHover(undefined));
     // Props that move on their own (fountain spray) carry userData.animate.
     this.scene.traverse((o) => o.userData.animate && this.animated.push(o.userData.animate));
     this.renderer.setAnimationLoop(() => this.tick());
@@ -572,7 +583,7 @@ export class Board3D {
 
   draw() {
     const s = this.getState();
-    if (!this.highlights.length) this.canvas.classList.remove('can-pick');
+    if (this.hover && !this.highlights.some((p) => JSON.stringify(p) === JSON.stringify(this.hover))) this.setHover(undefined);
     this.drawMarks();
     if (this.labelLang !== nameOf('maktaba')) this.buildLabels();
 
@@ -610,7 +621,6 @@ export class Board3D {
       }
       piece.key = key;
     }
-    this.reveal = new Set([...playing.map((w) => s.tokens[w]), ...this.highlights].flatMap((p) => (inRoom(p) ? [p.room] : [])));
     const roll = fresh.findLast((e): e is Extract<typeof e, { t: 'roll' }> => e.t === 'roll');
     if (roll && !first) this.throwDice(this.pieces.get(s.players[roll.p].suspect)!.obj.position, roll.dice ?? [Math.ceil(roll.value / 2), Math.floor(roll.value / 2)]);
     const active = s.players[s.turn];
@@ -626,19 +636,30 @@ export class Board3D {
       if (inRoom(p)) {
         const q = ROOM_RECTS[p.room];
         this.flyTo(at(q.x + q.w / 2, q.y + q.h / 2 - 0.4, 0.5), 9 + Math.max(q.w, q.h) * 0.6, 1.2);
+        this.focus = p.room;
       }
     } else if (mover && this.pieces.get(mover)!.path.length) {
       this.fly = null;
-      this.atOverview = false;
+      this.wide = null;
+      this.look = VIEW_DIR;
       this.follow = { piece: this.pieces.get(mover)!, dist: tunnelled.has(mover) ? 10 : 15 };
-    } else if (!first && s.turn !== this.lastTurn) this.flyTo(OVERVIEW_AT, 0, 1.2);
+      const to = s.tokens[mover as Suspect];
+      this.focus = inRoom(to) ? to.room : null;
+    } else if (!first && s.turn !== this.lastTurn) (this.flyTo(OVERVIEW_AT, 0, 1.2, OVERVIEW_DIR), (this.focus = null));
     else if (choices !== this.lastChoices && this.highlights.length) this.frameChoices();
+    // Roofs stay on over the whole board; every roof lifts while choosing a move, and the one over the room the camera came in to see.
+    const offered = this.highlights.flatMap((p) => (inRoom(p) ? [p.room] : []));
+    this.reveal = new Set(this.highlights.length ? ROOMS : this.focus ? [this.focus] : []);
+    for (const sp of this.labels.children as THREE.Sprite[]) {
+      const on = !this.highlights.length ? undefined : offered.includes(sp.userData.room);
+      sp.material.map = on ? sp.userData.lit : sp.userData.base;
+      sp.material.opacity = on === false ? 0.45 : 1;
+    }
     this.lastTurn = s.turn;
     this.lastChoices = choices;
     this.dirty = true;
   }
 
-  /** Glide the camera to look at `target` from `dist` away (0 = the overview). */
   /** Frame the squares and rooms on offer, close enough to tap; the whole board when they spread wide. */
   private frameChoices() {
     const box = new THREE.Box2();
@@ -648,16 +669,16 @@ export class Board3D {
     }
     const size = box.getSize(new THREE.Vector2());
     const span = Math.max(size.x, size.y * 1.3);
-    if (span > 16) return this.flyTo(OVERVIEW_AT, 0, 1.0);
+    if (span > 16) return this.flyTo(OVERVIEW_AT, 0, 1.0, CHOOSE_DIR);
     const c = box.getCenter(new THREE.Vector2());
-    this.flyTo(at(c.x, c.y), Math.min(28, 10 + span * 1.1), 1.0);
+    this.flyTo(at(c.x, c.y), Math.min(28, 10 + span * 1.1), 1.0, CHOOSE_DIR);
   }
 
   /** Fades each shell toward hidden when its room must be seen (someone inside, a choice there, a tunnel trip through it). True while any is moving. */
   private fadeShells(dt: number) {
     const open = new Set(this.reveal);
     for (const p of this.pieces.values()) if (p.tunnel && p.path.length) p.tunnel.forEach((r) => open.add(r));
-    for (const r of [...open]) inFront(r).forEach((f) => open.add(f));
+    if (this.look !== CHOOSE_DIR) for (const r of [...open]) inFront(r).forEach((f) => open.add(f)); // seen steeply, rooms to the south hide nothing
     let busy = false;
     for (const [room, sh] of this.shells) {
       const want = open.has(room) ? 0 : 1;
@@ -681,13 +702,15 @@ export class Board3D {
     return busy;
   }
 
-  private flyTo(target: THREE.Vector3, dist: number, dur: number) {
+  /** Glide to look at `target` from `dist` away along `dir`; a `dist` of 0 frames the whole board. */
+  private flyTo(target: THREE.Vector3, dist: number, dur: number, dir = VIEW_DIR) {
     this.follow = null;
-    this.atOverview = !dist;
+    this.wide = dist ? null : dir;
+    this.look = dir;
     this.fly = {
       p0: this.camera.position.clone(),
       t0: this.controls.target.clone(),
-      p1: dist ? target.clone().addScaledVector(VIEW_DIR, dist) : this.overviewPos(),
+      p1: dist ? target.clone().addScaledVector(dir, dist) : this.overviewPos(dir),
       t1: target.clone(),
       k: 0,
       dur,
@@ -695,8 +718,7 @@ export class Board3D {
   }
 
   /** Where the overview stands for this canvas's shape: as close as it can with every room in frame. */
-  private overviewPos() {
-    const dir = OVERVIEW_POS.clone().sub(OVERVIEW_AT).normalize();
+  private overviewPos(dir: THREE.Vector3) {
     const cam = this.camera.clone();
     cam.updateProjectionMatrix();
     const fits = (d: number) => {
@@ -738,6 +760,7 @@ export class Board3D {
 
   private tick() {
     if (!this.canvas.isConnected) {
+      this.idlers.splice(0).forEach((r) => r()); // off the page: nobody waits on it
       if (this.wasConnected) this.dispose();
       return;
     }
@@ -755,8 +778,8 @@ export class Board3D {
       this.composer?.setSize(w, h);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      if (this.atOverview) {
-        const p = this.overviewPos(); // a new shape needs a new distance to keep every room in frame
+      if (this.wide) {
+        const p = this.overviewPos(this.wide); // a new shape needs a new distance to keep every room in frame
         if (this.fly) this.fly.p1 = p;
         else this.camera.position.copy(p);
       }
@@ -788,22 +811,42 @@ export class Board3D {
     // Plaques keep one size on screen whatever the zoom, so they never shrink out of reach.
     const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
     const px = Math.max(LABEL_PX, h * 0.07);
-    // Where plaques would touch on screen, all shrink together just enough to part, but no smaller than legible.
+    // Plaques never touch: where they would, all shrink together to part with a clear gap; past the least legible size,
+    // the ones still touching are nudged apart up and down the screen.
+    const GAP = 6;
+    const lit = this.hover && inRoom(this.hover) ? this.hover.room : null;
+    this.camera.updateMatrixWorld();
     const rects = this.labels.children.map((sp) => {
-      const q = sp.position.clone().project(this.camera);
-      return { x: q.x * w * 0.5, y: q.y * h * 0.5, hw: (px * (sp.scale.x / sp.scale.y) * 0.5 - px * 0.12) * 1.04, hh: px * 0.38 * 1.04 }; // the plaque inside the texture's shadow margin
+      const q = (sp.userData.home as THREE.Vector3).clone().project(this.camera);
+      // The plaque inside the texture's shadow margin.
+      return { x: q.x * w * 0.5, y: q.y * h * 0.5, dy: 0, hw: px * (sp.scale.x / sp.scale.y) * 0.5 - px * 0.12, hh: px * 0.38 };
     });
     let f = 1;
     for (let i = 0; i < rects.length; i++)
       for (let j = i + 1; j < rects.length; j++) {
         const [a, b] = [rects[i], rects[j]];
-        f = Math.min(f, Math.max(Math.abs(a.x - b.x) / (a.hw + b.hw), Math.abs(a.y - b.y) / (a.hh + b.hh)));
+        f = Math.min(f, Math.max((Math.abs(a.x - b.x) - GAP) / (a.hw + b.hw), (Math.abs(a.y - b.y) - GAP) / (a.hh + b.hh)));
       }
     f = Math.max(f, 0.6, 22 / px);
-    for (const sp of this.labels.children) {
-      const k = (f * px * sp.position.distanceTo(this.camera.position)) / perUnit;
+    for (let pass = 0; pass < 6; pass++)
+      for (let i = 0; i < rects.length; i++)
+        for (let j = i + 1; j < rects.length; j++) {
+          const [a, b] = [rects[i], rects[j]];
+          const over = f * (a.hh + b.hh) + GAP - Math.abs(a.y + a.dy - (b.y + b.dy));
+          if (over <= 0 || Math.abs(a.x - b.x) >= f * (a.hw + b.hw) + GAP) continue;
+          const up = a.y + a.dy >= b.y + b.dy ? 1 : -1;
+          a.dy += (up * over) / 2;
+          b.dy -= (up * over) / 2;
+        }
+    const screenUp = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    this.labels.children.forEach((sp, i) => {
+      const home = sp.userData.home as THREE.Vector3;
+      const d = home.distanceTo(this.camera.position);
+      const want = home.clone().addScaledVector(screenUp, (rects[i].dy * d) / perUnit);
+      if (sp.position.distanceToSquared(want) > 1e-6) (sp.position.copy(want), (this.dirty = true));
+      const k = ((sp.userData.room === lit ? 1.15 : 1) * f * px * d) / perUnit; // the plaque of the room under the pointer lifts
       if (Math.abs(sp.scale.y - k) > 0.005) (sp.scale.set((k * sp.scale.x) / sp.scale.y, k, 1), (this.dirty = true));
-    }
+    });
     if (this.tilt.length) {
       // Depth of field only for close-ups: none on the full board or when the camera frames a wide area.
       const k = 1 - THREE.MathUtils.smoothstep(this.camera.position.distanceTo(this.controls.target), 14, 24);
@@ -879,8 +922,18 @@ export class Board3D {
       }
     }
     // Pulse the highlighted squares so the choices read at a glance.
-    const pulse = 0.85 + 0.15 * Math.sin(now / 500);
-    for (const m of this.marks.children) ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = pulse;
+    if (this.burst) {
+      const b = this.burst;
+      b.t += dt / 0.55;
+      b.obj.scale.setScalar(1 + b.t * 0.5);
+      ((b.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 1 - b.t;
+      if (b.t >= 1) (this.scene.remove(b.obj), clear(b.obj), (this.burst = undefined));
+      moving = true;
+    }
+    if (this.idlers.length && !this.burst && ![...this.pieces.values()].some((p) => p.path.length)) this.idlers.splice(0).forEach((r) => r());
+    const pulse = 0.75 + 0.25 * Math.sin(now / 400);
+    const [line, wash] = this.marks.children as THREE.Mesh[];
+    if (line) ((line.material as THREE.MeshBasicMaterial).opacity = pulse, ((wash.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.14 * pulse));
 
     const s = this.getState();
     const active = s.players[s.turn];
@@ -906,7 +959,42 @@ export class Board3D {
 
   private pick(e: PointerEvent) {
     const hit = this.hitAt(e);
-    if (hit) this.onPick?.(hit);
+    if (!hit) return;
+    // A ring of light bursts outward from the choice as the move starts.
+    const g = inRoom(hit) ? outline(ROOM_CELLS[hit.room], 0.22, 0.3) : outline([hit], 0.05, 0.3);
+    g.computeBoundingBox();
+    const c = g.boundingBox!.getCenter(new THREE.Vector3());
+    g.translate(-c.x, 0, -c.z);
+    const obj = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: glowLine(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+    obj.position.set(c.x, 0.06, c.z);
+    if (this.burst) (this.scene.remove(this.burst.obj), clear(this.burst.obj));
+    this.burst = { obj, t: 0 };
+    this.scene.add(obj);
+    this.onPick?.(hit);
+  }
+
+  /** Resolves once every piece has stopped and the tap flash has faded. */
+  idle() {
+    return new Promise<void>((r) => this.idlers.push(r));
+  }
+
+  private setHover(p?: Pos) {
+    if (JSON.stringify(p) === JSON.stringify(this.hover)) return;
+    this.hover = p;
+    this.canvas.classList.toggle('can-pick', !!p);
+    clear(this.hot);
+    if (p) {
+      // The choice under the pointer: a brighter, wider rim and a stronger wash.
+      const rim = new THREE.Mesh(inRoom(p) ? outline(ROOM_CELLS[p.room], 0.2, 0.3) : outline([p], 0.06, 0.26),
+        new THREE.MeshBasicMaterial({ map: glowLine(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
+      const wash = new THREE.Mesh(inRoom(p) ? cellsGeometry(ROOM_CELLS[p.room]) : cellsGeometry([p], undefined, 0.12),
+        new THREE.MeshBasicMaterial({ color: '#fff0c0', transparent: true, opacity: inRoom(p) ? 0.22 : 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      rim.position.y = 0.04;
+      wash.position.y = 0.032;
+      this.hot.add(rim, wash);
+    }
+    this.onHover?.(p);
+    this.dirty = true;
   }
 
   /** The highlighted square under the pointer, if any. */
@@ -914,6 +1002,11 @@ export class Board3D {
     const r = this.canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+    // A lit room plaque picks its room.
+    for (const { object } of ray.intersectObjects(this.labels.children)) {
+      const choice = this.highlights.find((h) => inRoom(h) && h.room === object.userData.room);
+      if (choice) return choice;
+    }
     const hitAt = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     if (!hitAt) return;
     const x = Math.floor(hitAt.x + HALF);
@@ -1231,9 +1324,11 @@ export class Board3D {
         for (const room of ROOMS) {
           const m = roomCentre(room);
           const { t, aspect } = labelTexture(nameOf(room));
-          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false }));
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false, transparent: true }));
+          sp.userData = { room, base: t, lit: labelTexture(nameOf(room), true).t };
           sp.scale.set(0.8 * aspect, 0.8, 1);
           sp.position.copy(at(m.x, m.y + (room === 'diwan' ? 0.9 : -0.6), OPEN_AIR.includes(room) ? 1.9 : roomH(room) + 0.2)); // in front of the diwan's dome
+          sp.userData.home = sp.position.clone(); // where it stands unless it must step aside for a neighbour
           sp.renderOrder = 2;
           this.labels.add(sp);
         }
@@ -1329,7 +1424,7 @@ export class Board3D {
   }
 
   private drawMarks() {
-    this.marks.clear();
+    clear(this.marks);
     if (!this.highlights.length) return;
     // A soft gold outline round each square on offer, and round the whole of each room (a room is one tile).
     const m = new THREE.Mesh(
@@ -1337,7 +1432,12 @@ export class Board3D {
       new THREE.MeshBasicMaterial({ map: glowLine(), transparent: true, depthWrite: false, side: THREE.DoubleSide }),
     );
     m.position.y = 0.035;
-    this.marks.add(m);
+    const wash = new THREE.Mesh(
+      mergeGeometries(this.highlights.map((h) => (inRoom(h) ? cellsGeometry(ROOM_CELLS[h.room]) : cellsGeometry([h], undefined, 0.12))))!,
+      new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
+    );
+    wash.position.y = 0.03;
+    this.marks.add(m, wash);
   }
 
   private dispose() {
@@ -1352,6 +1452,15 @@ export class Board3D {
     this.composer?.dispose();
     this.renderer.dispose();
   }
+}
+
+/** Empties a group of throwaway marks and frees their geometry and materials (shared textures stay). */
+function clear(g: THREE.Object3D) {
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) (m.geometry.dispose(), [m.material].flat().forEach((x) => x.dispose()));
+  });
+  g.clear();
 }
 
 function push<K, V>(m: Map<K, V[]>, k: K, v: V) {
