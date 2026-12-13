@@ -181,6 +181,29 @@ const storeshelf = piece('storeshelf', { h: 1.7 });
 const bench = piece('bench', { w: 1.6 });
 const brazier = piece('brazier', { w: 0.6 });
 const armchair = piece('armchair', { h: 1.0 });
+const lectern = piece('lectern', { h: 1.1 });
+const tray = (g: G, x: number, z: number, w = 0.6) => glb(g, 'traytable', x, z, { w }, (s) => cyl(s, w / 2, w / 2, 0.3, C.brass, x, 0, z, 16));
+/** A small jar standing on a surface `y` high. */
+const pot = (g: G, x: number, z: number, y: number, h = 0.3, rot = 0) => glb(g, 'jar', x, z, { h }, (s) => jar(s, x, z, h * 1.35, C.copper, y), rot, y);
+/** A globe on a turned wooden stand. */
+function globe(g: G, x: number, z: number) {
+  cyl(g, 0.16, 0.2, 0.04, C.darkWood, x, 0, z, 16);
+  cyl(g, 0.03, 0.04, 0.6, C.darkWood, x, 0.04, z, 8);
+  ball(g, 0.22, C.blue, x, 0.6, z);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.012, 6, 32), mat(C.brass));
+  ring.position.set(x, 0.82, z);
+  ring.rotation.set(0.4, 0, 0.2);
+  g.add(ring);
+}
+/** A stack of books on the floor. */
+function books(g: G, x: number, z: number, n = 4) {
+  for (let i = 0; i < n; i++) box(g, 0.34 - (i % 2) * 0.05, 0.07, 0.24, [C.red, C.indigo, C.green, C.deepRed][i % 4], x + (i % 2) * 0.02, i * 0.07, z).rotation.y = i * 0.35;
+}
+/** A lamp on a stone post, for walks and terraces. */
+function bollard(g: G, x: number, z: number) {
+  cyl(g, 0.09, 0.12, 0.6, C.cream, x, 0, z, 8);
+  lantern(g, x, 0.6, z);
+}
 
 /** Furniture for one room, plus the spots its lanterns light.
  * Room sizes come from the board map; pieces use the south-west (suspects) and east (weapons),
@@ -196,6 +219,10 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       armchair(g, w - 1.3, 1.6, E);
       rug(g, 2.6, 1.46, 'rug-wine', 2.6, 2.2, C.deepRed);
       armchair(g, 3.0, h - 0.4, N);
+      lectern(g, w - 0.6, h - 0.6, -E - 0.5);
+      globe(g, w - 1.6, 0.5);
+      books(g, 1.25, h - 0.35); books(g, 3.9, 0.85, 3);
+      lantern(g, w - 0.45, 0, 0.45);
       lights.push(lantern(g, 0.4, 0, h - 0.4));
       break;
     case 'majlis': // 6x4 sitting room: floor seats round two walls, coffee on the brazier
@@ -204,6 +231,10 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       rug(g, 3.0, 2.2, 'rug-majlis', 3.3, 2.0);
       glb(g, 'traytable', 3.9, 1.3, { w: 0.8 }, () => {});
       brazier(g, 0.5, 1.4);
+      urn(g, w - 0.45, 0.45, 0.85);
+      plant(g, 0.5, h - 0.5);
+      tray(g, w - 1.3, 3.4, 0.5);
+      lantern(g, w - 0.45, 0, h - 0.45);
       lights.push(lantern(g, 1.5, 0, 0.4));
       break;
     case 'diwan': // 10x6 reception hall: the host's sofa between armchairs, cabinets down the sides
@@ -214,6 +245,9 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       plant(g, 1.4, 4.6); plant(g, w - 1.4, 4.6);
       urn(g, 3.4, 5.5, 0.8); urn(g, 6.6, 5.5, 0.8, 2); // either side of the way in
       rug(g, 3.6, 2.0, 'rug-indigo', w / 2, 2.4, C.indigo);
+      for (const x of [w / 2 - 3.3, w / 2 + 3.3]) lantern(g, x, 0, 0.45);
+      for (const x of [w / 2 - 2.3, w / 2 + 2.3]) tray(g, x, 1.45, 0.5);
+      pot(g, 1.35, 3.6, 0.95); pot(g, w - 1.35, 3.6, 0.95, 0.3, 2); // on the cabinets
       lights.push(lantern(g, w / 2, 1.5, 1.9));
       break;
     case 'bustan': // 9x8 garden room: a fountain to sit by, palms in the corners
@@ -228,6 +262,8 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       palm(g, 0.7, 0.7); palm(g, 6.4, h - 0.7); // the south-west corner is left clear for the gate
       for (const x of [2.0, 5.0]) tree(g, x, h - 0.5); // a row of pomegranates along the south wall
       tree(g, 7.5, 2.9);
+      urn(g, 0.45, 1.5, 0.7); urn(g, 4.6, 0.45, 0.7, 1.4); // beside the benches
+      bollard(g, 3.1, 4.6);
       lights.push(lantern(g, 4.4, 0, 5.3));
       break;
     case 'sahn': // 9x5 courtyard: an arcade on the north side, the fountain in the open
@@ -240,6 +276,8 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       palm(g, 7.6, 3.8);
       for (const x of [2.3, 5.2]) plant(g, x, 0.9, 0.7); // potted between the arches
       plant(g, 0.45, 2.6);
+      urn(g, w - 0.45, 0.9, 0.75);
+      for (const x of [2.3, 5.2]) lantern(g, x, 1.2, 0.35); // hung under the arcade
       lights.push(new THREE.Vector3(3.5, 1.6, 3.4));
       break;
     case 'qaa': // 7x6 dining hall: a low table laid for a feast, seats along the wall, a sideboard
@@ -251,6 +289,10 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       }
       cabinet(g, 3.6, h - 0.35, N);
       plant(g, w - 0.5, 0.5);
+      rug(g, 3.6, 1.1, 'rug-runner', 4.1, 1.35, C.deepRed);
+      pot(g, 3.2, h - 0.35, 0.95); pot(g, 4.0, h - 0.35, 0.95, 0.35, 1);
+      plant(g, 0.5, h - 0.5); urn(g, w - 0.5, h - 0.5, 0.85);
+      lantern(g, 0.45, 0, 0.45);
       lights.push(lantern(g, 4.1, 1.5, 2.2));
       break;
     case 'matbakh': // 7x8 kitchen: a counter under the spice shelf, the bread oven, a work table with stores
@@ -261,6 +303,9 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       sack(g, 0.4, h - 0.5); sack(g, 0.45, h - 1.2, 1);
       urn(g, 0.4, 4.4, 0.75, 1);
       urn(g, 3.5, 5.0, 0.8);
+      pot(g, 1.6, 5.9, 0.7); pot(g, 2.2, 5.85, 0.7, 0.25, 1); // on the work table
+      sack(g, w - 0.5, h - 0.5, 2); urn(g, w - 0.5, h - 1.3, 0.7);
+      brazier(g, 6.2, 0.5);
       lights.push(new THREE.Vector3(1.3, 0.6, 3.4));
       break;
     case 'makhzan': // 12x6 storeroom: shelves on the back wall, chests at one end, jars at the other; the middle row is the way through
@@ -269,6 +314,8 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       sack(g, 1.7, 1.3, 0.6); sack(g, 2.3, 1.5, 2); sack(g, 1.9, 2.1, 4);
       chest(g, w - 2.6, 1.3); urn(g, 6.0, h - 0.5, 1.0);
       urn(g, w - 0.5, 1.4, 1.1, 1.2); urn(g, w - 1.4, 1.3, 0.9, 2.4); urn(g, w - 0.5, 2.3, 0.95);
+      sack(g, 5.0, h - 0.5, 1); sack(g, 7.0, h - 0.45, 3);
+      lantern(g, 0.45, 0, h - 0.45); lantern(g, w - 0.45, 0, h - 0.45);
       lights.push(lantern(g, 6.0, 0, 1.3));
       break;
     case 'sath': // 6x5 roof terrace: low seats along the parapet, plants in pots
@@ -276,6 +323,8 @@ export function furnish(room: Room, w: number, h: number): { group: G; lights: T
       rug(g, 2.0, 1.4, 'rug-indigo', 3.6, 2.8, C.indigo);
       glb(g, 'traytable', 4.4, 2.8, { w: 0.7 }, () => {});
       plant(g, 2.5, h - 0.5); plant(g, w - 0.5, 0.5);
+      bollard(g, 0.4, h - 0.4); bollard(g, w - 0.4, h - 0.4);
+      urn(g, 0.45, 1.6, 0.7);
       lights.push(lantern(g, 1.4, 0, 0.4));
       break;
   }
@@ -366,6 +415,25 @@ export function grounds(half: number): G {
     walk(1, 2 * ring + 1, s * ring, 0);
     walk(1.6, R - ring, 0, (s * (R + ring)) / 2);
     walk(R - ring, 1.6, (s * (R + ring)) / 2, 0.5); // centred on the house's east and west gates
+  }
+  // Stone kerbs edging the walk round the house, open where the other walks cross.
+  const kerb = new THREE.MeshStandardMaterial({ color: '#cfc2a8', roughness: 0.8 });
+  const edge = (vertical: boolean, at: number, from: number, to: number) => {
+    if (to - from < 0.05) return;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(vertical ? 0.08 : to - from, 0.07, vertical ? to - from : 0.08), kerb);
+    m.position.set(vertical ? at : (from + to) / 2, 0.035, vertical ? (from + to) / 2 : at);
+    g.add(m);
+  };
+  for (const s of [-1, 1]) {
+    for (const o of [ring + 0.54, ring - 0.54]) {
+      const n = o > ring ? ring + 0.58 : ring - 0.5;
+      edge(false, s * o, -n, o > ring ? -0.85 : n); if (o > ring) edge(false, s * o, 0.85, n);
+      edge(true, s * o, -n, -1.3); // clear of the house's gate and the walk out edge(true, s * o, 1.35, n);
+    }
+    for (const e of [-1, 1]) {
+      bollard(g, s * (half + 1.8), e * (half + 1.8));
+      for (const [x, z] of [[e * 1.25, s * (half + 1.85)], [s * (half + 1.85), 0.5 + e * 1.25]]) plant(g, x, z, 0.9);
+    }
   }
   const plasterWall = surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 2, 0.4, 0.6, '#e9dcc4');
   const gilt = new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.7, roughness: 0.35 });

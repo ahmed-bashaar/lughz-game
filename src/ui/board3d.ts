@@ -98,7 +98,10 @@ function doorArch(h: number) {
   const band = new THREE.Shape([...archPoints(ARCH_R + 0.05, spring), ...archPoints(ARCH_R, spring).reverse()]);
   const extrude = (sh: THREE.Shape, d: number) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
   // Slightly thinner than the wall, so its faces never fight the walls beside it.
-  const arch = { wall: extrude(wall, 0.13), trim: extrude(band, 0.17) };
+  // An alfiz: the gilt frame squaring off the arch, as over Andalusian and Maghrebi doors.
+  const top = Math.min(spring + 0.62, h - 0.1);
+  const frame = [[-0.445, top / 2, 0.03, top], [0.445, top / 2, 0.03, top], [0, top, 0.92, 0.03]].map(([x, y, w, fh]) => new THREE.BoxGeometry(w, fh, 0.17).translate(x, y, 0).toNonIndexed());
+  const arch = { wall: extrude(wall, 0.13), trim: mergeGeometries([extrude(band, 0.17), ...frame])! };
   archCache.set(h, arch);
   return arch;
 }
@@ -148,7 +151,7 @@ function windowTexture() {
 /** A turquoise dome on a zellige drum, ringed in gold, with a gilt finial; sits on y = 0. */
 function dome(r: number) {
   const g = new THREE.Group();
-  const gilt = new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 });
+  const gilt = new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.85, roughness: 0.28 });
   const drumGeo = new THREE.CylinderGeometry(r, r, 0.34, 40, 1, true);
   const uv = drumGeo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 10);
@@ -483,18 +486,18 @@ export class Board3D {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     // Filmic tone, soft shadows and a studio environment for reflections: what lifts it past flat, early-3D shading.
     this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.toneMappingExposure = 0.9;
+    this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // redrawn only when something moved: the flicker and breathing don't need it
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.1;
+    this.scene.environmentIntensity = 0.22; // enough for gilt and glaze to catch a highlight
     pmrem.dispose();
     // Night indigo: the far garden melts into it.
     this.scene.background = new THREE.Color('#141033');
     this.scene.fog = new THREE.Fog('#141033', 48, 85);
-    this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x1a1430, 0.2));
+    this.scene.add(new THREE.HemisphereLight(0x8a9cd0, 0x2a1a20, 0.3));
     const moon = new THREE.DirectionalLight(0xc8d4ff, 2.6);
     moon.position.copy(MOON); // from behind the house and to the side, so shadows fall toward the viewer where they can be seen
     moon.castShadow = true;
@@ -1090,7 +1093,7 @@ export class Board3D {
     // Only under the walkway and fountain: the garden shows through wherever the house steps in.
     const hall: XY[] = [];
     for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (isCorridor({ x, y }) || isFountain({ x, y })) hall.push({ x, y });
-    const floor = new THREE.Mesh(cellsGeometry(hall, { x: 0, y: 0, w: SIZE, h: SIZE }), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }));
+    const floor = new THREE.Mesh(cellsGeometry(hall, { x: 0, y: 0, w: SIZE, h: SIZE }), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.32 }));
     this.scene.add(floor);
 
     this.scene.add(grounds(HW));
@@ -1115,6 +1118,8 @@ export class Board3D {
     this.scene.add(dust);
 
     const lamps: THREE.Vector3[] = [];
+    const inlay: THREE.BufferGeometry[] = [];
+    const brass: THREE.BufferGeometry[] = [];
     for (const room of ROOMS) {
       const q = ROOM_RECTS[room];
       // The painted pattern shows until the room's photographed surface loads.
@@ -1123,6 +1128,12 @@ export class Board3D {
       const rf = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), surface(fm, room, (q.w * U) / cells, (q.h * U) / cells));
       rf.position.y = 0.01;
       this.scene.add(rf);
+      // An inlaid border just inside the walls: a dark walnut ribbon between two brass lines, broken at each door.
+      if (room !== 'bustan') {
+        const keep = (c: XY, q: XY) => !isOpening(c, q);
+        inlay.push(outline(ROOM_CELLS[room], 0.2, 0.09, keep));
+        brass.push(outline(ROOM_CELLS[room], 0.145, 0.022, keep), outline(ROOM_CELLS[room], 0.255, 0.022, keep));
+      }
 
       // shortcut: block furniture laid out on the bounding box, kept only where it lands in the room; generated models replace it.
       const { group, lights } = furnish(room, q.w * U, q.h * U);
@@ -1144,6 +1155,8 @@ export class Board3D {
         const shell = new THREE.Group();
         // A low parapet round the roof's edge, crowned with stepped merlons.
         const roofTrim: THREE.BufferGeometry[] = [];
+        const roofGilt: THREE.BufferGeometry[] = [];
+        const caps: THREE.BufferGeometry[] = [];
         const TOP = roomH(room) + 0.07;
         const mine = new Set(ROOM_CELLS[room].map((c) => `${c.x},${c.y}`));
         for (const c of ROOM_CELLS[room])
@@ -1154,10 +1167,20 @@ export class Board3D {
             const box = (len: number, h: number, y: number, off = 0) =>
               roofTrim.push(new THREE.BoxGeometry(alongZ ? 0.12 : len, h, alongZ ? len : 0.12).translate(e.x + (alongZ ? 0 : off), y + h / 2, e.z + (alongZ ? off : 0)));
             box(1.12, 0.16, TOP);
+            roofGilt.push(new THREE.BoxGeometry(alongZ ? 0.15 : 1.12, 0.02, alongZ ? 1.12 : 0.15).translate(e.x, TOP + 0.17, e.z)); // gilt coping under the merlons
             for (const off of [-0.25, 0.25]) {
               box(0.26, 0.07, TOP + 0.16, off);
               box(0.14, 0.08, TOP + 0.23, off);
             }
+          }
+        // A little turret on each outer corner: a square drum under a glazed teal pyramid and a gilt finial.
+        for (const c of ROOM_CELLS[room])
+          for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+            if (mine.has(`${c.x + dx},${c.y}`) || mine.has(`${c.x},${c.y + dy}`)) continue;
+            const p = at(c.x + 0.5 + dx / 2, c.y + 0.5 + dy / 2);
+            roofTrim.push(new THREE.BoxGeometry(0.3, 0.44, 0.3).translate(p.x, TOP + 0.22, p.z));
+            roofGilt.push(new THREE.BoxGeometry(0.34, 0.03, 0.34).translate(p.x, TOP + 0.455, p.z), new THREE.SphereGeometry(0.045, 12, 8).translate(p.x, TOP + 0.8, p.z));
+            caps.push(new THREE.ConeGeometry(0.25, 0.3, 4).rotateY(Math.PI / 4).translate(p.x, TOP + 0.62, p.z));
           }
         if (room === 'diwan') {
           const m = roomCentre(room);
@@ -1167,7 +1190,10 @@ export class Board3D {
         }
         const trim = new THREE.Mesh(mergeGeometries(roofTrim)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6));
         trim.castShadow = true;
-        shell.add(roof, trim);
+        const gilt = new THREE.Mesh(mergeGeometries(roofGilt.map((g) => g.index ? g.toNonIndexed() : g))!, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.85, roughness: 0.28 }));
+        const glaze = new THREE.Mesh(mergeGeometries(caps)!, new THREE.MeshStandardMaterial({ color: '#2b7d8f', roughness: 0.25, metalness: 0.15 }));
+        gilt.castShadow = glaze.castShadow = true;
+        shell.add(roof, trim, gilt, glaze);
         this.shells.set(room, { group: shell, k: 1 });
         // Under the roof, a hanging lamp lights the room instead.
         const ceiling = new THREE.PointLight(0xffc27a, 4, Math.max(q.w, q.h) + 2, 1.2);
@@ -1180,6 +1206,16 @@ export class Board3D {
       const trap = TRAPDOORS[room];
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
+
+    const strip = (geos: THREE.BufferGeometry[], y: number, m: THREE.MeshStandardMaterial) => {
+      const geo = mergeGeometries(geos)!;
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, Object.assign(m, { side: THREE.DoubleSide }));
+      mesh.position.y = y;
+      this.scene.add(mesh);
+    };
+    strip(inlay, 0.016, new THREE.MeshStandardMaterial({ color: '#4a2c18', roughness: 0.35 }));
+    strip(brass, 0.018, new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.85, roughness: 0.28 }));
 
     // Dollhouse walls, all full height and open at doorways. A roofed room's south walls face the camera, so they go in its shell.
     const parts = () => ({ walls: [] as THREE.BufferGeometry[], caps: [] as THREE.BufferGeometry[], bands: [] as THREE.BufferGeometry[], arches: [] as THREE.BufferGeometry[], trims: [] as THREE.BufferGeometry[], windows: [] as THREE.BufferGeometry[] });
@@ -1218,6 +1254,20 @@ export class Board3D {
       railIron.push(new THREE.TorusGeometry(0.5, 0.03, 8, 24, Math.PI).rotateY(Math.PI / 2).translate(c.x, 1.3, c.z));
       railStone.push(new THREE.BoxGeometry(0.5, 0.02, 1.0).translate(c.x - 0.2 * inward, 0.01, c.z)); // a threshold out to the walk
     };
+    // A two-step moulding under each wall's gilt cap.
+    const cornice = (set: ReturnType<typeof parts>, w: number, d: number, c: THREE.Vector3, h: number) =>
+      set.walls.push(new THREE.BoxGeometry(w + 0.05, 0.045, d + 0.05).translate(c.x, h - 0.0225, c.z), new THREE.BoxGeometry(w + 0.025, 0.035, d + 0.025).translate(c.x, h - 0.0625, c.z));
+    // Where wall runs end: which ways they run from each grid point, how tall, and which set (a fading shell wins, so its corners fade with it).
+    const joints = new Map<string, { x: number; y: number; ns: boolean; ew: boolean; h: number; set: ReturnType<typeof parts> }>();
+    const corner = (p: XY, vertical: boolean, h: number, set: ReturnType<typeof parts>) => {
+      const k = `${p.x},${p.y}`;
+      const v = joints.get(k) ?? { x: p.x, y: p.y, ns: false, ew: false, h: 0, set };
+      if (vertical) v.ns = true;
+      else v.ew = true;
+      v.h = Math.max(v.h, h);
+      if (set !== solid) v.set = set;
+      joints.set(k, v);
+    };
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const set = setFor(vertical, a);
@@ -1233,6 +1283,10 @@ export class Board3D {
       set.walls.push(new THREE.BoxGeometry(w, h, d).translate(c.x, h / 2, c.z));
       set.bands.push(tileBand(w + 0.012, d + 0.012, c));
       set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, h + 0.03, c.z));
+      cornice(set, w, d, c, h);
+      set.caps.push(new THREE.BoxGeometry(w + 0.03, 0.022, d + 0.03).translate(c.x, BAND + 0.011, c.z)); // a gilt rail along the top of the tiles
+      corner(b, vertical, h, set);
+      corner(vertical ? { x: b.x, y: b.y + 1 } : { x: b.x + 1, y: b.y }, vertical, h, set);
       // Lit lattice windows on every other stretch of a roofed room's wall onto the courtyard or the garden.
       const roofed = (p: XY) => !!roomAt(p) && !OPEN_AIR.includes(roomAt(p)!);
       const out = roofed(a) && !roomAt(b) ? 1 : roofed(b) && !roomAt(a) ? -1 : 0;
@@ -1265,7 +1319,17 @@ export class Board3D {
             set.arches.push(place(doorArch(h).wall));
             set.trims.push(place(doorArch(h).trim));
             set.caps.push(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04).translate(c.x, h + 0.03, c.z));
+            cornice(set, w, d, c, h);
+            corner(vertical ? { x: q.x, y } : { x, y: q.y }, vertical, h, set);
+            corner(vertical ? { x: q.x, y: y + 1 } : { x: x + 1, y: q.y }, vertical, h, set);
           }
+    // A pilaster with a gilt capital wherever walls meet at a corner or a T.
+    for (const v of joints.values()) {
+      if (!v.ns || !v.ew) continue;
+      const p = at(v.x, v.y);
+      v.set.walls.push(new THREE.BoxGeometry(0.21, v.h + 0.08, 0.21).translate(p.x, (v.h + 0.08) / 2, p.z));
+      v.set.caps.push(new THREE.BoxGeometry(0.25, 0.04, 0.25).translate(p.x, v.h + 0.1, p.z), new THREE.BoxGeometry(0.24, 0.03, 0.24).translate(p.x, BAND + 0.015, p.z));
+    }
     this.scene.add(new THREE.Mesh(mergeGeometries(sills)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.5 }), 'plaster', 0.3, 0.3, 1, '#e6dccb')));
     if (railStone.length) {
       const piers = new THREE.Mesh(mergeGeometries(railStone)!, surface(new THREE.MeshStandardMaterial({ roughness: 0.8 }), 'plaster', 0.5, 0.5, 0.8, '#e2d6bf'));
@@ -1282,7 +1346,7 @@ export class Board3D {
         meshes.push(m);
       };
       const plaster = () => surface(new THREE.MeshStandardMaterial({ roughness: 0.85 }), 'plaster', 1, 1, 0.6);
-      const gold = () => new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.7, roughness: 0.35 });
+      const gold = () => new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.85, roughness: 0.28 });
       add(set.walls, plaster());
       add(set.caps, gold(), false);
       add(set.bands, new THREE.MeshStandardMaterial({ map: zellige(), roughness: 0.3 }), false);
