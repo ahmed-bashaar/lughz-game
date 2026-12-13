@@ -294,10 +294,37 @@ export function plazaFountain(): G {
 /** The garden around the house, so the table sits in grounds rather than a void: lawn, a hedge ring, trees. Origin at the board's centre. */
 export function grounds(half: number): G {
   const g = new THREE.Group();
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), surface(new THREE.MeshStandardMaterial({ color: '#1b2a19', roughness: 1 }), 'bustan', 30, 30, 1, '#6f8a6c'));
+  // The garden is the board's own: it ends at a carved walnut frame with a brass inlay, on a dark table.
+  const B = half + 10.5;
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(2 * B, 2 * B), surface(new THREE.MeshStandardMaterial({ color: '#1b2a19', roughness: 1 }), 'bustan', (30 * B) / 45, (30 * B) / 45, 1, '#6f8a6c'));
   lawn.rotation.x = -Math.PI / 2;
   lawn.position.y = -0.02;
   g.add(lawn);
+  const table = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshStandardMaterial({ color: '#1a0f09', roughness: 0.55, metalness: 0.1 }));
+  table.rotation.x = -Math.PI / 2;
+  table.position.y = -0.9;
+  g.add(table);
+  const walnut = new THREE.MeshStandardMaterial({ color: '#4a2a16', roughness: 0.5, metalness: 0.05 });
+  const brass = new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.8, roughness: 0.3 });
+  const W = 1.3; // the frame's width
+  for (const s of [-1, 1])
+    for (const [w, d, x, z] of [[2 * B + 2 * W, W, 0, s * (B + W / 2)], [W, 2 * B, s * (B + W / 2), 0]]) {
+      const rail = new THREE.Mesh(new RoundedBoxGeometry(w, 1.25, d, 3, 0.12), walnut);
+      rail.position.set(x, -0.9 + 0.625, z);
+      // A brass line inlaid along the top, and a second, finer one nearer the garden.
+      const inlay = new THREE.Mesh(new THREE.BoxGeometry(w === W ? 0.09 : w - 0.5, 0.02, w === W ? d - 0.5 : 0.09), brass);
+      inlay.position.set(x, 0.36, z);
+      const fine = new THREE.Mesh(new THREE.BoxGeometry(w === W ? 0.04 : w - 1.6, 0.02, w === W ? d - 1.6 : 0.04), brass);
+      fine.position.set(x - (w === W ? s * 0.38 : 0), 0.36, z - (w === W ? 0 : s * 0.38));
+      g.add(rail, inlay, fine);
+    }
+  // A brass eight-pointed star set into each corner of the frame.
+  const star = new THREE.Shape(Array.from({ length: 16 }, (_, i) => new THREE.Vector2(Math.cos((i * Math.PI) / 8) * (i % 2 ? 0.34 : 0.45), Math.sin((i * Math.PI) / 8) * (i % 2 ? 0.34 : 0.45))));
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const m = new THREE.Mesh(new THREE.ExtrudeGeometry(star, { depth: 0.03, bevelEnabled: false }).rotateX(-Math.PI / 2), brass);
+    m.position.set(x * (B + W / 2), 0.35, z * (B + W / 2));
+    g.add(m);
+  }
   // A few palms in the corners where the house steps in.
   for (let y = 1; y < SIZE; y += 3)
     for (let x = 1; x < SIZE; x += 3) if (isGarden({ x, y })) palm(g, ((x + 0.5) * 2 * half) / SIZE - half, ((y + 0.5) * 2 * half) / SIZE - half, 0, 2.3);
@@ -319,7 +346,7 @@ export function grounds(half: number): G {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 14; i++) {
     const a = rnd() * Math.PI * 2;
-    const d = half + 3.5 + rnd() * 7;
+    const d = Math.min(half + 3.5 + rnd() * 7, B - 2); // inside the frame
     const [x, z] = [Math.cos(a) * d * 1.05, Math.sin(a) * d];
     if (i % 3) glb(g, 'pomegranate', x, z, { h: 1.6 + rnd(), w: 2.4 }, (s) => ball(s, 0.6, C.green, x, -0.12, z, 0.9), 0, -0.12);
     else palm(g, x, z, -0.12, 2.6 + rnd());

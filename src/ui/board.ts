@@ -99,7 +99,7 @@ export class Board {
     this.drawWalls();
 
     // Gold like the 3D board's, brighter under the pointer, red once chosen. A square is a rounded tile with a fine rim;
-    // a room is one unbroken fill, framed by a band inside its whole edge, doors included.
+    // a room is one unbroken fill, framed by a band inside its edge.
     for (const h of this.highlights) {
       const k = JSON.stringify(h);
       const [fill, rim] = k === JSON.stringify(this.selected) ? ['rgba(230,30,45,0.38)', '#ff2a2a']
@@ -110,7 +110,7 @@ export class Board {
         c.beginPath();
         for (const p of cells) c.rect(p.x * u, p.y * u, u + 0.5, u + 0.5);
         c.fill();
-        this.band(cells, this.edges(cells, () => true), u * 0.1, rim);
+        this.band(cells, this.edges(cells, (p, q) => !isOpening(p, q)), u * 0.1, rim); // broken at its doors, like the walls
       } else {
         const i = u * 0.08;
         c.beginPath();
@@ -122,6 +122,7 @@ export class Board {
       }
     }
     const sel = this.selected && this.highlights.find((h) => JSON.stringify(h) === JSON.stringify(this.selected));
+    this.drawDoors();
     for (const room of ROOMS) this.drawLabel(room); // over the highlight tint, so it stays readable
 
     // Tokens: hall tokens on their cell; room tokens on the room's open spots.
@@ -377,7 +378,13 @@ export class Board {
     c.strokeStyle = 'rgba(255,231,166,0.75)';
     c.stroke();
 
-    // Doorways: the hall's marble runs a little way into the room between two brass posts.
+  }
+
+  /** Doorways: the hall's marble runs a little way into the room between two brass posts. Drawn over the highlights, so a door
+   *  always reads as a way in. */
+  private drawDoors() {
+    const c = this.ctx;
+    const u = this.cell;
     for (const room of ROOMS)
       for (const p of ROOM_CELLS[room])
         for (const [dx, dy] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {

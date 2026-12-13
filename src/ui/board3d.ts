@@ -241,14 +241,14 @@ function glowLine() {
   glow.colorSpace = THREE.SRGBColorSpace;
   return glow;
 }
-/** Ribbons along the outer edge of `cells`, `inset` inside it, meeting cleanly at outer and inner corners. */
-function outline(cells: XY[], inset: number, width = 0.2) {
+/** Ribbons along the outer edge of `cells`, `inset` inside it, meeting cleanly at outer and inner corners; only where `keep` says. */
+function outline(cells: XY[], inset: number, width = 0.2, keep = (_c: XY, _q: XY) => true) {
   const has = (x: number, y: number) => cells.some((c) => c.x === x && c.y === y);
   const pos: number[] = [];
   const uv: number[] = [];
   for (const c of cells)
     for (const [nx, ny] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-      if (has(c.x + nx, c.y + ny)) continue;
+      if (has(c.x + nx, c.y + ny) || !keep(c, { x: c.x + nx, y: c.y + ny })) continue;
       const [tx, ty] = [-ny, nx];
       // Each end: shorten at an outer corner, lengthen at an inner one, overrun by half the width at either so ribbons overlap.
       const end = (s: number) => {
@@ -293,6 +293,21 @@ function bare(g: THREE.BufferGeometry) {
   const out = g.index ? g.toNonIndexed() : g;
   for (const k of Object.keys(out.attributes)) if (k !== 'position') out.deleteAttribute(k);
   return out;
+}
+let soft: THREE.Texture | undefined;
+/** A round shadow, dark at the middle and fading to nothing. */
+function softShadow() {
+  if (soft) return soft;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(0,0,0,0.55)');
+  r.addColorStop(0.55, 'rgba(0,0,0,0.3)');
+  r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 64, 64);
+  return (soft = new THREE.CanvasTexture(c));
 }
 const dieFaces = new Map<number, THREE.Texture>();
 /** Ivory die face with `n` pips, matching the 2D die. */
@@ -450,7 +465,8 @@ export class Board3D {
   private lastChoices = '';
   private follow: { piece: Piece; dist: number } | null = null;
   private seenModels = 0;
-  private flames: { l: THREE.PointLight; s: number }[] = [];
+  private flames: { l: THREE.PointLight; s: number; base: number }[] = [];
+  private drift = 0; // the idle camera sway applied so far, in radians
   /** Each roofed room's roof, parapet and camera-facing walls; faded out for the camera (never for the light) when the room must be seen. */
   private shells = new Map<Room, { group: THREE.Group; k: number }>();
   private reveal = new Set<Room>();
@@ -616,7 +632,11 @@ export class Board3D {
       this.follow = { piece: this.pieces.get(mover)!, dist: tunnelled.has(mover) ? 10 : 15 };
       const to = s.tokens[mover as Suspect];
       this.focus = inRoom(to) ? to.room : null;
-    } else if (!first && s.turn !== this.lastTurn) (this.flyTo(OVERVIEW_AT, 0, 1.2, OVERVIEW_DIR), (this.focus = null));
+    } else if (!first && s.turn !== this.lastTurn && active) {
+      // A new turn: glide over to whoever's turn it is.
+      this.flyTo(this.pieces.get(active.suspect)!.obj.position.clone().setY(0), 22, 1.4, OVERVIEW_DIR);
+      this.focus = null;
+    }
     else if (choices !== this.lastChoices && this.highlights.length) this.frameChoices();
     // Roofs stay on over the whole board; every roof lifts while choosing a move, and the one over the room the camera came in to see.
     const offered = this.highlights.flatMap((p) => (inRoom(p) ? [p.room] : []));
@@ -625,7 +645,6 @@ export class Board3D {
       const on = !this.highlights.length ? undefined : offered.includes(sp.userData.room);
       const chosen = this.selected && inRoom(this.selected) && this.selected.room === sp.userData.room;
       sp.material.map = chosen ? sp.userData.red : on ? sp.userData.lit : sp.userData.base;
-      sp.material.opacity = on === false ? 0.45 : 1;
     }
     this.lastTurn = s.turn;
     this.lastChoices = choices;
@@ -779,6 +798,14 @@ export class Board3D {
       if (!piece.path.length && this.camera.position.distanceTo(want) < 0.05) this.follow = null;
       moving = true;
     }
+    // At rest, the camera sways very slowly round what it looks at, so the house never sits quite still;
+    // held while a move is being chosen, so nothing shifts under a finger about to tap.
+    const sway = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.035 * Math.sin(now / 7000);
+    if (!this.fly && !this.follow && !this.highlights.length) {
+      const off = this.camera.position.clone().sub(this.controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), sway - this.drift);
+      this.camera.position.copy(this.controls.target).add(off);
+    }
+    this.drift = sway; // while it is held, the sway waits where it is, so it never jumps
     this.controls.update(dt);
     // Plaques keep one size on screen whatever the zoom, so they never shrink out of reach.
     const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
@@ -879,7 +906,7 @@ export class Board3D {
     if (live || moving) {
       const t = now / 1000;
       if (!calm) {
-        for (const { l, s } of this.flames) l.intensity = 3.5 * (0.88 + 0.08 * Math.sin(t * 9 + s) + 0.04 * Math.sin(t * 23 + s * 1.7));
+        for (const { l, s, base } of this.flames) l.intensity = base * (0.88 + 0.08 * Math.sin(t * 9 + s) + 0.04 * Math.sin(t * 23 + s * 1.7));
         for (const a of this.animated) a(t);
       }
       for (const p of this.pieces.values()) this.pose(p, now, calm);
@@ -1006,21 +1033,42 @@ export class Board3D {
     const c = document.createElement('canvas');
     c.width = c.height = SIZE * P;
     const g = c.getContext('2d')!;
+    // As on the flat board: cream marble, fine grout, a small brass diamond where four slabs meet; under the fountain too.
+    const hallAt = (x: number, y: number) => isCorridor({ x, y }) || isFountain({ x, y });
     const paint = (stone?: HTMLImageElement) => {
-      g.fillStyle = '#3a3026';
+      g.fillStyle = '#8c6d45';
       g.fillRect(0, 0, c.width, c.height);
       for (let y = 0; y < SIZE; y++)
         for (let x = 0; x < SIZE; x++) {
-          if (!isCorridor({ x, y })) continue;
+          if (!hallAt(x, y)) continue;
+          const grad = g.createLinearGradient(x * P, y * P, (x + 1) * P, (y + 1) * P);
+          grad.addColorStop(0, (x + y) % 2 ? '#f1e6cb' : '#e9dab7');
+          grad.addColorStop(1, (x + y) % 2 ? '#e4d4ae' : '#dac79f');
+          g.fillStyle = grad;
+          g.fillRect(x * P + 1.5, y * P + 1.5, P - 3, P - 3);
           if (stone) {
+            // The photo's veining, faintly, over the cream.
             const k = (x * 7 + y * 13) % 16;
-            g.drawImage(stone, (k % 4) * 256, Math.floor(k / 4) * 256, 256, 256, x * P + 2, y * P + 2, P - 4, P - 4);
-            g.fillStyle = (x + y) % 2 ? 'rgba(255,240,210,0.12)' : 'rgba(90,60,30,0.08)';
-            g.fillRect(x * P + 2, y * P + 2, P - 4, P - 4);
-          } else {
-            g.fillStyle = (x + y) % 2 ? '#e9d9b4' : '#ddc999';
-            g.fillRect(x * P + 2, y * P + 2, P - 4, P - 4);
+            g.globalAlpha = 0.28;
+            g.globalCompositeOperation = 'multiply';
+            g.drawImage(stone, (k % 4) * 256, Math.floor(k / 4) * 256, 256, 256, x * P + 1.5, y * P + 1.5, P - 3, P - 3);
+            g.globalCompositeOperation = 'source-over';
+            g.globalAlpha = 1;
           }
+        }
+      const d = P * 0.1;
+      for (let y = 1; y < SIZE; y++)
+        for (let x = 1; x < SIZE; x++) {
+          const four = [[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]];
+          if (!four.every(([a, b]) => isCorridor({ x: a, y: b }))) continue;
+          g.beginPath();
+          g.moveTo(x * P, y * P - d), g.lineTo(x * P + d, y * P), g.lineTo(x * P, y * P + d), g.lineTo(x * P - d, y * P);
+          g.closePath();
+          g.fillStyle = '#c9962f';
+          g.fill();
+          g.lineWidth = 1.5;
+          g.strokeStyle = '#6e4a16';
+          g.stroke();
         }
     };
     paint();
@@ -1046,6 +1094,25 @@ export class Board3D {
     this.scene.add(floor);
 
     this.scene.add(grounds(HW));
+
+    // Dust drifting in the lamplight over the hall, barely there.
+    const motes = hall.filter((_, i) => i % 2 === 0).map((c, i) => [c.x + ((i * 0.37) % 1), 0.4 + ((i * 0.61) % 1) * 2.2, c.y + ((i * 0.83) % 1), i * 1.3]);
+    const mpos = new Float32Array(motes.length * 3);
+    const dust = new THREE.Points(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(mpos, 3)),
+      new THREE.PointsMaterial({ color: '#ffe2a8', size: 0.05, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    dust.userData.animate = (t: number) => {
+      motes.forEach(([x, y, z, ph], i) => {
+        const v = at(x + 0.3 * Math.sin(t * 0.13 + ph), z + 0.3 * Math.cos(t * 0.11 + ph), y + 0.25 * Math.sin(t * 0.17 + ph * 0.7));
+        mpos.set([v.x, v.y, v.z], i * 3);
+      });
+      dust.geometry.attributes.position.needsUpdate = true;
+    };
+    dust.userData.animate(0);
+    dust.geometry.computeBoundingSphere();
+    dust.frustumCulled = false;
+    this.scene.add(dust);
 
     const lamps: THREE.Vector3[] = [];
     for (const room of ROOMS) {
@@ -1107,6 +1174,7 @@ export class Board3D {
         const c = roomCentre(room);
         ceiling.position.copy(at(c.x, c.y, roomH(room) - 0.2));
         this.scene.add(shell, ceiling);
+        this.flames.push({ l: ceiling, s: this.flames.length * 2.3, base: 4 }); // its flame flickers too
       }
 
       const trap = TRAPDOORS[room];
@@ -1231,7 +1299,7 @@ export class Board3D {
       const l = new THREE.PointLight(0xffb35c, 3.5, 5.5, 1.6);
       l.position.copy(v);
       this.scene.add(l);
-      this.flames.push({ l, s: this.flames.length * 2.3 });
+      this.flames.push({ l, s: this.flames.length * 2.3, base: 3.5 });
     }
   }
 
@@ -1241,7 +1309,7 @@ export class Board3D {
     const hole = new THREE.Mesh(new THREE.PlaneGeometry(S, S), new THREE.MeshBasicMaterial({ color: '#050308' }));
     hole.rotation.x = -Math.PI / 2;
     hole.position.copy(at(c.x + 0.5, c.y + 0.5, 0.016));
-    const rim = surface(new THREE.MeshStandardMaterial({ roughness: 0.8 }), 'plaster', 0.3, 0.3, 1.2, '#8f8577');
+    const rim = new THREE.MeshStandardMaterial({ color: '#c9962f', metalness: 0.75, roughness: 0.35 }); // brass, like the flat board's hatch
     const frame = mergeGeometries([0, 1, 2, 3].map((i) => {
       const side = i % 2 ? new THREE.BoxGeometry(0.08, 0.05, S + 0.16) : new THREE.BoxGeometry(S + 0.16, 0.05, 0.08);
       const o = (S + 0.08) / 2 * (i < 2 ? -1 : 1);
@@ -1254,11 +1322,21 @@ export class Board3D {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(S, 0.05, S), new THREE.MeshStandardMaterial({ color: '#4a2e1b', roughness: 0.8 }));
     plank.position.set(0, 0.025, S / 2);
     lid.add(plank);
+    // A brass arrow on the lid, toward the room the passage leads to.
+    const to = roomCentre(PASSAGES[room]!);
+    const head = new THREE.Shape([[0.26, 0], [0.02, -0.17], [0.02, -0.07], [-0.24, -0.07], [-0.24, 0.07], [0.02, 0.07], [0.02, 0.17]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const arrow = new THREE.Mesh(
+      new THREE.ShapeGeometry(head).rotateX(-Math.PI / 2).rotateY(Math.atan2(-(to.y - c.y - 0.5), to.x - c.x - 0.5)),
+      new THREE.MeshStandardMaterial({ color: '#e3b54f', emissive: '#5c3d12', emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.3 }),
+    );
+    arrow.position.set(0, 0.052, S / 2);
+    lid.add(arrow);
     model('trapdoor', { w: S + 0.02 })
       .then((m) => {
         m.position.set(0, 0, S / 2);
         lid.remove(plank);
         lid.add(m);
+        arrow.position.y = new THREE.Box3().setFromObject(m).max.y - lid.getWorldPosition(new THREE.Vector3()).y + 0.006; // on the hatch's top
       })
       .catch(() => {});
     this.lids.set(room, lid);
@@ -1352,7 +1430,7 @@ export class Board3D {
 
   private makeStandee(who: Suspect): Piece {
     const obj = new THREE.Group();
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 24), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.35 }));
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: softShadow(), transparent: true, depthWrite: false })); // a soft contact shadow
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.02;
     // A turned, enamelled plinth with a gilt rim, in the suspect's colour.
@@ -1392,7 +1470,7 @@ export class Board3D {
     this.gem.visible = false;
     if (!this.highlights.length) return;
     // As on the flat board: gold, brighter under the pointer, red once chosen. A square is a rounded tile with a fine rim;
-    // a room one unbroken fill with a band just inside its whole edge.
+    // a room one unbroken fill with a band just inside its edge, broken at its doors.
     const key = (p?: Pos) => JSON.stringify(p);
     const sel = this.selected && this.highlights.find((h) => key(h) === key(this.selected));
     const looks = [
@@ -1406,7 +1484,7 @@ export class Board3D {
       if (!hs.length) continue;
       const fills = new THREE.Mesh(mergeGeometries(hs.map((h) => (inRoom(h) ? bare(cellsGeometry(ROOM_CELLS[h.room])) : roundTile(h, 0.08, 0.14))))!,
         new THREE.MeshBasicMaterial({ color: fill, opacity: alpha, ...flat }));
-      const rims = new THREE.Mesh(mergeGeometries(hs.map((h) => (inRoom(h) ? bare(outline(ROOM_CELLS[h.room], 0.05, 0.1)) : roundTile(h, 0.08, 0.14, 0.05))))!,
+      const rims = new THREE.Mesh(mergeGeometries(hs.map((h) => (inRoom(h) ? bare(outline(ROOM_CELLS[h.room], 0.05, 0.1, (c, q) => !isOpening(c, q))) : roundTile(h, 0.08, 0.14, 0.05))))!,
         new THREE.MeshBasicMaterial({ color: rim, ...flat }));
       fills.position.y = 0.03;
       rims.position.y = 0.036;
