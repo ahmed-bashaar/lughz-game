@@ -166,6 +166,11 @@ export class Board {
     c.font = px(u * 0.5 * Math.min(1, (ROOM_RECTS[room].w * u * 0.9) / c.measureText(nameOf(room)).width));
     c.textAlign = 'center';
     c.textBaseline = 'middle';
+    // A dark edge keeps the name readable over any fill, the chosen room's red included.
+    c.lineWidth = u * 0.14;
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(28,21,48,0.9)';
+    c.strokeText(nameOf(room), m.x * u, m.y * u - u * 0.9);
     c.fillStyle = '#f6ecd2';
     c.fillText(nameOf(room), m.x * u, m.y * u - u * 0.9);
   }
