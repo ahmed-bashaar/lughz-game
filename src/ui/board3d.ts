@@ -23,6 +23,7 @@ import { furnish, grounds, plazaFountain } from './props3d';
 import { walkPath } from './path';
 import { plaqueCanvas } from './plaque';
 import { asset } from '../asset';
+import { sfx } from '../audio';
 
 const HALF = SIZE / 2;
 /** World units per board square: the house keeps one size whatever the grid, so props, figures and camera are set in house units. */
@@ -434,6 +435,10 @@ function labelTexture(text: string, lit = false, red = false) {
 
 /** The board as a 3D table: rooms with low walls, cardboard standees that hop along corridors.
  * Same surface as the 2D Board: highlights, onPick, draw(). Throws if WebGL is unavailable. */
+let entrance = true; // the camera's entrance has yet to play
+const ENTER_AT = new THREE.Vector3(0, 1.2, HW * 0.6);
+const ENTER_OFF = tilt(9).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -0.9).multiplyScalar(44);
+
 export class Board3D {
   readonly canvas = document.createElement('canvas');
   highlights: Pos[] = [];
@@ -464,13 +469,18 @@ export class Board3D {
   private wide: THREE.Vector3 | null = OVERVIEW_DIR; // the tilt of the whole-board view the camera is in, if it is
   private look = OVERVIEW_DIR; // the camera's current tilt
   private focus: Room | null = null; // the room the camera has come in to see
-  private fly: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; k: number; dur: number } | null = null;
+  // The camera rig: where it should look and from where (goal), a smoothed goal (mid), and where it is (cur).
+  // The camera only ever eases toward the goal, twice smoothed, so it starts and stops gently and a change of mind never cuts.
+  private rig = [0, 1, 2].map(() => ({ t: OVERVIEW_AT.clone(), off: OVERVIEW_DIR.clone().multiplyScalar(42) }));
+  private rate = 4.7; // how briskly it eases: about 4.7 / seconds to settle
+  private enter = entrance && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private enterEnd = 0; // until then a tap skips the entrance
+  private swayK = 0; // how much of the idle sway is applied, eased so it never jumps
   private lastTurn = -1;
   private lastChoices = '';
   private follow: { piece: Piece; dist: number } | null = null;
   private seenModels = 0;
   private flames: { l: THREE.PointLight; s: number; base: number }[] = [];
-  private drift = 0; // the idle camera sway applied so far, in radians
   /** Each roofed room's roof, parapet and camera-facing walls; faded out for the camera (never for the light) when the room must be seen. */
   private shells = new Map<Room, { group: THREE.Group; k: number }>();
   private reveal = new Set<Room>();
@@ -560,7 +570,16 @@ export class Board3D {
 
     // A tap (not a drag) picks the square under it.
     let down: { x: number; y: number } | null = null;
-    this.canvas.addEventListener('pointerdown', (e) => (down = { x: e.clientX, y: e.clientY }));
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (performance.now() < this.enterEnd) {
+        // A tap skips the entrance.
+        this.enterEnd = 0;
+        for (const q of this.rig.slice(1)) q.t.copy(this.rig[0].t), q.off.copy(this.rig[0].off);
+        return;
+      }
+      down = { x: e.clientX, y: e.clientY };
+    });
+    if (this.enter) for (const q of this.rig.slice(1)) q.t.copy(ENTER_AT), q.off.copy(ENTER_OFF);
     this.canvas.addEventListener('pointerup', (e) => {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) this.pick(e);
       down = null;
@@ -630,9 +649,9 @@ export class Board3D {
         this.focus = p.room;
       }
     } else if (mover && this.pieces.get(mover)!.path.length) {
-      this.fly = null;
       this.wide = null;
       this.look = VIEW_DIR;
+      this.rate = 4;
       this.follow = { piece: this.pieces.get(mover)!, dist: tunnelled.has(mover) ? 10 : 15 };
       const to = s.tokens[mover as Suspect];
       this.focus = inRoom(to) ? to.room : null;
@@ -702,14 +721,12 @@ export class Board3D {
     this.follow = null;
     this.wide = dist ? null : dir;
     this.look = dir;
-    this.fly = {
-      p0: this.camera.position.clone(),
-      t0: this.controls.target.clone(),
-      p1: dist ? target.clone().addScaledVector(dir, dist) : this.overviewPos(dir),
-      t1: target.clone(),
-      k: 0,
-      dur,
-    };
+    this.rate = 4.7 / Math.max(dur, 0.01);
+    const [goal, mid, cur] = this.rig;
+    goal.t.copy(target);
+    if (dist) goal.off.copy(dir).multiplyScalar(dist);
+    else goal.off.copy(this.overviewPos(dir)).sub(target);
+    if (dur < 0.05) for (const q of [mid, cur]) q.t.copy(goal.t), q.off.copy(goal.off); // at once
   }
 
   /** Where the overview stands for this canvas's shape: as close as it can with every room in frame. */
@@ -773,43 +790,40 @@ export class Board3D {
       this.composer?.setSize(w, h);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      if (this.wide) {
-        const p = this.overviewPos(this.wide); // a new shape needs a new distance to keep every room in frame
-        if (this.fly) this.fly.p1 = p;
-        else this.camera.position.copy(p);
-      }
+      if (this.wide) this.rig[0].off.copy(this.overviewPos(this.wide)).sub(this.rig[0].t); // a new shape needs a new distance to keep every room in frame
       this.dirty = true;
     }
     let moving = false;
     if (this.fadeShells(dt)) moving = true;
-    if (this.fly) {
-      const f = this.fly;
-      f.k = Math.min(f.k + dt / f.dur, 1);
-      const e = f.k * f.k * (3 - 2 * f.k);
-      this.camera.position.lerpVectors(f.p0, f.p1, e);
-      this.controls.target.lerpVectors(f.t0, f.t1, e);
-      if (f.k >= 1) this.fly = null;
-      moving = true;
+    const [goal, mid, cur] = this.rig;
+    if (this.enter) {
+      // The entrance, once per visit: from low outside the garden gate, the camera rises and swings round over the house.
+      // It waits behind a hand-off dialog or the opening scene, so nobody misses it.
+      if (document.querySelector('.modal-back, .scene.intro')) for (const q of [mid, cur]) q.t.copy(ENTER_AT), q.off.copy(ENTER_OFF);
+      else {
+        this.enter = entrance = false;
+        this.rate = 4.7 / 2.2; // brief
+        this.enterEnd = now + 2200;
+        sfx('whoosh', 0.5), sfx('sting', 0.6);
+      }
     }
     if (this.follow) {
-      // Ride along a little behind the piece, and settle once it stops.
+      // Ride along with the piece; where it stops is where the camera settles.
       const { piece, dist } = this.follow;
-      const t = piece.obj.position.clone().setY(0);
-      const want = t.clone().addScaledVector(VIEW_DIR, dist);
-      const k = 1 - Math.exp(-dt * 4); // the same glide whatever the frame rate
-      this.controls.target.lerp(t, k);
-      this.camera.position.lerp(want, k);
-      if (!piece.path.length && this.camera.position.distanceTo(want) < 0.05) this.follow = null;
-      moving = true;
+      goal.t.copy(piece.obj.position).setY(0);
+      goal.off.copy(VIEW_DIR).multiplyScalar(dist);
+      if (!piece.path.length) this.follow = null;
     }
-    // At rest, the camera sways very slowly round what it looks at, so the house never sits quite still;
-    // held while a move is being chosen, so nothing shifts under a finger about to tap.
-    const sway = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 0.035 * Math.sin(now / 7000);
-    if (!this.fly && !this.follow && !this.highlights.length) {
-      const off = this.camera.position.clone().sub(this.controls.target).applyAxisAngle(new THREE.Vector3(0, 1, 0), sway - this.drift);
-      this.camera.position.copy(this.controls.target).add(off);
-    }
-    this.drift = sway; // while it is held, the sway waits where it is, so it never jumps
+    const k = 1 - Math.exp(-dt * this.rate * 2); // each stage twice as brisk, so the pair settles at `rate`; the same glide whatever the frame rate
+    mid.t.lerp(goal.t, k), mid.off.lerp(goal.off, k);
+    cur.t.lerp(mid.t, k), cur.off.lerp(mid.off, k);
+    if (cur.t.distanceToSquared(goal.t) + cur.off.distanceToSquared(goal.off) > 1e-5) moving = true;
+    // At rest the camera sways very slowly round what it looks at, so the house never sits quite still;
+    // eased away while a move is being chosen, so nothing shifts under a finger about to tap.
+    const still = this.highlights.length || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.swayK += ((still ? 0 : 1) - this.swayK) * (1 - Math.exp(-dt * 2));
+    this.controls.target.copy(cur.t);
+    this.camera.position.copy(cur.off).applyAxisAngle(THREE.Object3D.DEFAULT_UP, 0.035 * this.swayK * Math.sin(now / 7000)).add(cur.t);
     this.controls.update(dt);
     // Plaques keep one size on screen whatever the zoom, so they never shrink out of reach.
     const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
