@@ -4,11 +4,9 @@ import { t } from '../i18n';
 import { Board, type Images } from './board';
 import type { Board3D } from './board3d';
 import { h } from './dom';
-import { hasGpu } from './gpu';
 
 /** The board, in 3D by default with the flat 2D board as fallback and a toggle between them.
- * The 3D board loads lazily so the 2D one shows at once. `flatOnly` keeps it 2D with no toggle: a phone beside a TV,
- * or a device without a GPU. */
+ * The 3D board loads lazily so the 2D one shows at once. `flatOnly` keeps it 2D with no toggle: a phone beside a TV. */
 export class BoardView {
   readonly el: HTMLElement;
   highlights: Pos[] = [];
@@ -18,11 +16,7 @@ export class BoardView {
   private btn: HTMLButtonElement;
   private forced = false;
 
-  private flatOnly: () => boolean;
-
-  constructor(private getState: () => State, private images: Images, flatOnly = () => false) {
-    const noGpu = !hasGpu();
-    this.flatOnly = () => noGpu || flatOnly();
+  constructor(private getState: () => State, private images: Images, private flatOnly = () => false) {
     this.flat = new Board(getState);
     this.flat.images = images;
     this.flat.onPick = (p) => this.onPick?.(p);

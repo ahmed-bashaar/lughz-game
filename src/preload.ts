@@ -1,6 +1,5 @@
 import { ROOMS, SUSPECTS, type Suspect } from './game/data';
 import { asset } from './asset';
-import { hasGpu } from './ui/gpu';
 
 // Asset loading, in three tiers:
 //  1. What the menu shows (logo, UI art, fonts) loads normally, right away.
@@ -53,11 +52,10 @@ export function warm(paths: string[]) {
 
 /** Tier 2: called once the menu is up. */
 export function warmBoard() {
-  const deep = hasGpu(); // without a GPU there is no 3D board, so its code, models and surfaces stay unfetched
-  if (deep) idle(() => void import('./ui/board3d')); // the board's code (three.js), the biggest single file
+  idle(() => void import('./ui/board3d')); // the board's code (three.js), the biggest single file
   warm([
-    ...(deep ? MODELS.map((m) => `models/${m}.glb`) : []),
-    ...(deep ? SURFACES.flatMap((t) => [`tex/${t}.webp`, `tex/${t}-n.webp`]) : []),
+    ...MODELS.map((m) => `models/${m}.glb`),
+    ...SURFACES.flatMap((t) => [`tex/${t}.webp`, `tex/${t}-n.webp`]),
     ...SUSPECTS.map((s) => `art/standee-${s}.webp`),
     ...SFX.map((s) => `audio/sfx/${s}.mp3`),
     'audio/music/game.mp3',
