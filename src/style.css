@@ -68,7 +68,7 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
   padding: calc(var(--w) * .5) calc(var(--w) * .2444 + .3rem) 2rem calc(var(--w) * .2033 + .3rem); }
 .menu::-webkit-scrollbar { display: none; }
 /* The same plaque as in the game, at its own proportions: one width for all, centred, never stretched to the doorway. */
-.door .menu button { white-space: nowrap; min-width: 0; width: min(100%, 17rem); justify-self: center; font-size: clamp(.78rem, 3.4cqw, 1.05rem); padding-inline: .2em; }
+.door .menu button { white-space: nowrap; min-width: 0; width: min(15.5rem, calc(100% + var(--w) * .38)); justify-self: center; padding-inline: .2em; } /* on narrow doors the plaques hang over the jambs */
 @media (max-width: 480px) { .home { padding-inline: .5rem; } .play .actions button { font-size: .95rem; } }
 .home .link-btn { background: none; border: 0; box-shadow: none; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; font-size: .9rem; }
 .home h2 { font-family: var(--display); color: var(--gold); margin-top: 3.5rem; font-size: 1.6rem; text-shadow: 0 2px 6px #000; }
@@ -77,16 +77,17 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 /* Painted plaques: enamel field in a brass rim; the rosette ends never stretch. Gold for the one next step,
    oxblood for the accusation, indigo for everything else. */
 .menu button, .setup .actions button, .setup > button, .lobby button:not(.card), .display-side footer button, .play .actions button, .modal button:not(.card), .finale button {
-  font-size: 1.05rem; padding: .25em .6em; min-width: 8.5rem; color: #f3e6c4; background: none; box-shadow: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
-  border-style: solid; border-width: 10px 26px; border-image: url(/art/ui-btn.webp) 30 80 fill / 10px 26px stretch; }
-:is(.menu, .setup, .lobby, .play .actions, .modal, .finale) button.primary:not(.card) { color: #2a1a08; text-shadow: 0 1px 0 #fff6; border-image-source: url(/art/ui-btn-primary.webp); }
+  font-size: 1.05rem; line-height: 1.2; padding: .1em .6em; min-width: 8.5rem; color: #f3e6c4; background: none; box-shadow: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
+  border-style: solid; border-width: .6em 1.6em; border-image: url(/art/ui-btn.webp) 30 80 fill / .6em 1.6em stretch; }
+:is(.menu, .setup, .lobby, .play .actions, .modal, .finale) button.primary:not(.card) { color: #2a1a08; text-shadow: 0 1px 0 #fff6; border-image-source: url(/art/ui-btn-primary.webp); border-image-slice: 35 80 fill; } /* taller art: 156px vs 132px */
 :is(.play .actions, .modal, .net-extras) button.danger { border-image-source: url(/art/ui-btn-danger.webp); }
 :is(.menu, .setup, .lobby, .display-side footer, .play .actions, .modal, .finale) button:not(.card):hover:not(:disabled) { filter: brightness(1.12); }
 .lang { position: absolute; inset-inline-end: 1rem; top: 1rem; }
 .audio-toggles { display: inline-flex; gap: .3rem; }
-/* Language, sound, music and full screen: the same painted plaque as every other button, cut short. */
+/* Language, sound, music and full screen: the same painted plaque as every other button, a size smaller.
+   The ends keep the art's own 30:80 proportions, so the rosettes never squash. */
 .lang, .audio-toggles .icon { color: #f3e6c4; background: none; box-shadow: none; border-radius: 0; text-shadow: 0 1px 2px #000c; font-size: .95rem; line-height: 1.2;
-  padding: .15em .25em; border-style: solid; border-width: 8px 18px; border-image: url(/art/ui-btn.webp) 30 80 fill / 8px 18px stretch; }
+  padding: .1em .35em; border-style: solid; border-width: .6em 1.6em; border-image: url(/art/ui-btn.webp) 30 80 fill / .6em 1.6em stretch; }
 .audio-toggles .icon { display: inline-grid; place-items: center; padding-inline: 0; }
 .audio-toggles .icon[aria-pressed=false] { color: #b9a98a; }
 :is(.lang, .audio-toggles .icon):hover { filter: brightness(1.12); }
@@ -257,7 +258,9 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .play .hud { grid-area: hud; display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem .2rem; }
 .play .stage { grid-area: stage; position: relative; container-type: size; display: grid; place-items: center; min-height: 0; }
 .play .dock { grid-area: dock; display: flex; align-items: flex-end; justify-content: center; gap: 1.5rem; padding: .2rem 1rem .8rem; min-height: 150px; }
-.play .drawer { grid-area: drawer; overflow-y: auto; padding: 1rem; background: linear-gradient(#1a1430e6, #120e24f2), url(/art/ui-lattice.webp) 0 0 / 256px; border-inline-start: 1px solid #3a2e5e; }
+/* No panel: the notebook is the drawer. */
+.play .drawer { grid-area: drawer; overflow-y: auto; padding: 2.6rem 1rem 1rem; }
+.play .drawer .log { background: #120e24e6; border: 1px solid #3a2e5e; border-radius: 10px; padding: .3rem .8rem .5rem; }
 .play .board-box { width: min(100cqw, 100cqh); aspect-ratio: 1; }
 .play .board { box-shadow: 0 0 0 2px #8a6f2e, 0 24px 60px #000c; border-radius: 10px; }
 
@@ -409,7 +412,7 @@ button:active:not(:disabled) { scale: .96; }
 .notebook h3 { font-family: var(--display); text-align: center; width: fit-content; white-space: nowrap; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
   font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; }
 .notebook table { width: 100%; border-collapse: collapse; font-size: .82rem; }
-.notebook thead th { padding: 2px 1px 5px; vertical-align: top; }
+.notebook thead th { padding: 2px 4px 5px; vertical-align: top; }
 .notebook .thumb { display: block; flex: none; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
 .notebook .thumb.weapon { background: var(--img, none) center / 86% no-repeat, radial-gradient(circle, #3a2e5e, #17112b); }
@@ -422,10 +425,12 @@ button:active:not(:disabled) { scale: .96; }
 .notebook tr.cat-suspect span::before { background-image: url(/art/ui-cat-suspect.webp); }
 .notebook tr.cat-weapon span::before { background-image: url(/art/ui-cat-weapon.webp); }
 .notebook tr.cat-room span::before { background-image: url(/art/ui-cat-room.webp); }
-/* A silk bookmark laid along the cover's edge, and the case's wax seal pressed on its lower corner. */
-.notebook::before, .notebook::after { content: ''; position: absolute; pointer-events: none; z-index: 2; background: center / 100% 100% no-repeat; }
-.notebook::before { top: 30px; inset-inline-end: -29px; width: 22px; height: 192px; background-image: url(/art/ui-ribbon.webp); filter: drop-shadow(1px 2px 2px #0008); }
-.notebook::after { bottom: -30px; inset-inline-start: -14px; width: 56px; height: 56px; background-image: url(/art/ui-seal.webp); rotate: -12deg; filter: drop-shadow(0 3px 4px #000a); }
+/* The silk bookmark comes out from between the pages, over the cover's top edge, its tail tucked under the title plate's end.
+   The case's wax seal is pressed on the page's top corner, in the space beside the players' heads. */
+.notebook::before, .notebook::after { content: ''; position: absolute; pointer-events: none; background: center / 100% 100% no-repeat; }
+.notebook::before { z-index: 0; top: -46px; inset-inline-end: 12%; width: 20px; height: 64px; background-image: url(/art/ui-ribbon.webp); background-position: bottom; background-size: 100% auto; rotate: 180deg; filter: drop-shadow(-1px -2px 2px #0008); }
+.notebook::after { z-index: 1; top: 4px; inset-inline-start: 6px; width: 46px; height: 46px; background-image: url(/art/ui-seal.webp); rotate: -12deg; filter: drop-shadow(0 2px 3px #0009); opacity: .95; }
+.notebook h3 { position: relative; z-index: 1; }
 .notebook tr.cat span::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, #8a6f2e, #8a6f2e00); }
 [dir=rtl] .notebook tr.cat span::after { background: linear-gradient(-90deg, #8a6f2e, #8a6f2e00); }
 .notebook tbody tr:not(.cat) { border-bottom: 1px solid var(--rule); }
@@ -523,6 +528,10 @@ button:active:not(:disabled) { scale: .96; }
   .play .seat .portrait { width: 34px; }
   .play .seat.on { transform: translateY(1px) scale(1.1); }
   .play .step { grid-area: step; width: auto; margin: .3rem .5rem .4rem; }
+  .play .step .actions button { min-width: 0; }
+  /* The top bar's toggles a size smaller, so the seats and toggles share a narrow phone's width. */
+  .play .hud .audio-toggles { gap: .2rem; }
+  .play .hud .audio-toggles .icon { font-size: .72rem; }
   .play .hand-pane { grid-area: panel; min-height: 0; overflow-y: auto; display: grid; place-items: center; padding: .6rem; }
   .play .drawer { padding: .5rem; overscroll-behavior: contain; }
   .play .tabbar { grid-area: tabs; display: flex; gap: .25rem; padding: .3rem .5rem calc(.3rem + env(safe-area-inset-bottom));
@@ -587,25 +596,28 @@ button:active:not(:disabled) { scale: .96; }
   background: radial-gradient(120% 70% at 50% 0%, #5a1a1a, #2a0b10 60%, #14060a), url(/art/ui-lattice.webp) 0 0 / 256px; display: grid; align-content: center; }
 .modal-back:has(.stepper.solve) { padding: 0; }
 .stepper.solve h3 { filter: hue-rotate(-30deg) saturate(1.3); }
+.stepper.solve .actions { background: none; } /* the indigo fade shows as a box on the wine backdrop */
 .stepper.solve .warn { color: #ffb4a8; font-weight: 700; margin: .2rem 0; }
 /* Hold to confirm: the fill grows while pressed and empties on release. */
 /* The notebook drawer. Wide screens: a column, raised over a picker when opened from it. Phones: tucked off the side, slid in by its handle. */
 .notes-handle, .notes-close { display: none; }
 .play.notes-open .drawer { position: relative; z-index: 15; box-shadow: 0 0 40px #000c; }
 .play.notes-open .notes-close { display: block; margin: 0 auto .6rem; }
-.notes-close { font-size: 1.05rem; padding: .25em .6em; min-width: 8.5rem; color: #f3e6c4; background: none; box-shadow: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
-  border-style: solid; border-width: 10px 26px; border-image: url(/art/ui-btn.webp) 30 80 fill / 10px 26px stretch; }
+.notes-close { font-size: .85rem; line-height: 1.2; padding: .1em .3em; color: #f3e6c4; background: none; box-shadow: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
+  border-style: solid; border-width: .6em 1.6em; border-image: url(/art/ui-btn.webp) 30 80 fill / .6em 1.6em stretch; }
 @media (max-width: 860px) {
   .play { --drawer-w: min(100vw - 44px, 440px); }
   .play .drawer { position: fixed; z-index: 15; inset-block: 0; inset-inline-end: 0; width: var(--drawer-w); overflow-y: auto;
     transform: translateX(calc(var(--side, 1) * 100%)); visibility: hidden; transition: transform .3s ease, visibility 0s .3s;
-    border-inline-start: 1px solid #8a6f2e; padding-top: calc(.5rem + env(safe-area-inset-top)); }
+    padding: calc(2.6rem + env(safe-area-inset-top)) 0 1rem; padding-inline-end: .5rem; pointer-events: none; } /* flush with the tab */
+  .play .drawer > * { pointer-events: auto; } /* a tap beside the notebook reaches the game, and closes it */
   [dir='rtl'] .play .drawer { --side: -1; }
   .play.notes-open .drawer { position: fixed; transform: none; visibility: visible; transition: transform .3s ease; }
-  /* A painted leather tab, its straight edge against the side of the screen. */
+  /* The notebook's own leather tab: against the screen's edge when shut, against the notebook's when open. */
   .notes-handle { display: block; position: fixed; z-index: 16; top: calc(42% - 33px); inset-inline-end: 0; width: 42px; height: 130px; padding: 0;
     border: 0; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(-2px 3px 6px #000a); transition: inset-inline-end .3s ease; }
   .notes-handle img { display: block; width: 100%; height: 100%; }
+  .play.notes-open .notes-close { display: none; } /* the side tab closes it */
   [dir='rtl'] .notes-handle img { transform: scaleX(-1); }
   .notes-handle:hover { filter: drop-shadow(-2px 3px 6px #000a) brightness(1.12); }
   .stepper .open-notes { display: none; } /* the handle on the side opens it */
@@ -614,3 +626,9 @@ button:active:not(:disabled) { scale: .96; }
 button.hold::before { content: ''; position: absolute; left: 14%; right: 14%; bottom: 14%; height: 5px; border-radius: 3px; transform-origin: left; transform: scaleX(var(--p, 0)); background: var(--gold-hi); box-shadow: 0 0 8px var(--gold-hi); pointer-events: none; }
 [dir='rtl'] button.hold::before { transform-origin: right; }
 button.hold span { position: relative; }
+
+/* The smallest phones: the notebook's frame and title plate step down so the title never pushes the page wide. */
+@media (max-width: 380px) {
+  .notebook { border-width: 28px 28px 30px; border-image-width: 34px; }
+  .notebook h3 { font-size: .74rem; padding-inline: 1.1rem; margin-top: -26px; }
+}
