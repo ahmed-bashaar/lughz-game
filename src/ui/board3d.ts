@@ -24,6 +24,9 @@ import { walkPath } from './path';
 import { asset } from '../asset';
 
 const HALF = SIZE / 2;
+/** World units per board square: the house keeps one size whatever the grid, so props, figures and camera are set in house units. */
+const U = 24 / SIZE;
+const HW = HALF * U; // half the house's width, in world units
 const STEP_S = 0.35; // a walk takes this long per square, eased over the whole path, within WALK_MIN_S..WALK_MAX_S
 const WALK_MIN_S = 0.6;
 const WALK_MAX_S = 2.4;
@@ -45,16 +48,16 @@ const inFront = (room: Room) => {
   return fronts.get(room)!;
 };
 /** Gateways in from the grounds, at the west and east walks: the line x of the vertical edge, its row, and which way is in. */
-const GATES = [{ x: 0, y: 12, inward: 1 }, { x: SIZE, y: 12, inward: -1 }];
+const GATES = [{ x: 0, y: 8, inward: 1 }, { x: SIZE, y: 8, inward: -1 }];
 const tilt = (deg: number) => new THREE.Vector3(0, Math.sin(THREE.MathUtils.degToRad(deg)), Math.cos(THREE.MathUtils.degToRad(deg)));
 // The camera tilts with the moment, always from the south: 60° over the whole board, 72° to choose a move, 45° up close.
 const OVERVIEW_DIR = tilt(60);
 const CHOOSE_DIR = tilt(72);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 // Corners of the house, roofs and dome included: the overview keeps them all in frame.
-const HOUSE = [-HALF, HALF].flatMap((x) => [-HALF, HALF].flatMap((z) => [0, 2.1].map((y) => new THREE.Vector3(x, y, z))));
+const HOUSE = [-HW, HW].flatMap((x) => [-HW, HW].flatMap((z) => [0, 2.1].map((y) => new THREE.Vector3(x, y, z))));
 const VIEW_DIR = tilt(45);
-const at = (x: number, y: number, h = 0) => new THREE.Vector3(x - HALF, h, y - HALF);
+const at = (x: number, y: number, h = 0) => new THREE.Vector3((x - HALF) * U, h, (y - HALF) * U);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
 /** A strip of zellige, wrapped round a wall's foot; the pattern repeats every 0.4 along its length. */
 function tileBand(w: number, d: number, c: THREE.Vector3) {
@@ -266,7 +269,7 @@ function outline(cells: XY[], inset: number, width = 0.2) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  return g;
+  return g.scale(U, 1, U);
 }
 const dieFaces = new Map<number, THREE.Texture>();
 /** Ivory die face with `n` pips, matching the 2D die. */
@@ -303,7 +306,7 @@ function cellsGeometry(cells: XY[], box = ROOM_RECTS[roomAt(cells[0])!] ?? { x: 
     for (let i = 0; i < uv.count; i++) uv.setXY(i, (c.x - box.x + uv.getX(i)) / box.w, 1 - (c.y - box.y + 1 - uv.getY(i)) / box.h);
     return g;
   });
-  return mergeGeometries(parts)!;
+  return mergeGeometries(parts)!.scale(U, 1, U);
 }
 
 /** A room's floor pattern: planks, tiles, carpet or grass, painted once into a texture. */
@@ -377,7 +380,7 @@ const PLINTH = [[0, 0], [0.4, 0], [0.41, 0.03], [0.39, 0.06], [0.35, 0.08], [0.3
 type Piece = { obj: THREE.Object3D; card: THREE.Object3D; tilt: THREE.Object3D; land: number; phase: number; key: string; path: THREE.Vector3[]; seg: number; hop: boolean; tunnel?: [Room, Room];
   walk?: { cum: number[]; t: number; dur: number } }; // a walk: distance along the path at each point, time so far, total time
 /** Where each secret passage's trapdoor sits: a free corner of the room, clear of doors and furniture. */
-const TRAPS: Partial<Record<Room, XY>> = { maktaba: { x: 6, y: 4 }, sath: { x: 18, y: 19 }, majlis: { x: 17, y: 3 }, matbakh: { x: 4, y: 21 } };
+const TRAPS: Partial<Record<Room, XY>> = { maktaba: { x: 4, y: 3 }, sath: { x: 13, y: 14 }, majlis: { x: 13, y: 3 }, matbakh: { x: 4, y: 14 } };
 const TUNNEL_DEPTH = -2.4; // deep enough to drop out of sight under the floor
 
 /** The plaque outline: scalloped corners and a rounded tab at each end, like the brass nameplates in the UI. */
@@ -551,9 +554,13 @@ export class Board3D {
     }
     this.scene.add(moon, this.marks, this.hot, this.gem);
     this.gem.visible = false;
-    // A faceted ruby: a long diamond, lit from within so it glows through the bloom.
+    // A cut ruby, the 2D board's seen from the side: an eight-sided crown with a flat table, over a long point aimed down at the square.
+    // Lit from within so it glows through the bloom.
     const ruby = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.42).scale(1, 1.7, 1),
+      mergeGeometries([
+        new THREE.CylinderGeometry(0.19, 0.34, 0.3, 8).translate(0, 0.15, 0),
+        new THREE.ConeGeometry(0.34, 1.25, 8).rotateX(Math.PI).translate(0, -0.625, 0),
+      ])!,
       new THREE.MeshPhysicalMaterial({ color: '#e3122d', emissive: '#8a0014', emissiveIntensity: 0.9, roughness: 0.12, metalness: 0.1, clearcoat: 1, flatShading: true }),
     );
     this.gem.add(ruby);
@@ -565,7 +572,7 @@ export class Board3D {
     Object.assign(this.controls, { enabled: false, enableDamping: true, minDistance: 8, maxDistance: 200, minPolarAngle: 0.1, maxPolarAngle: 1.2 });
     this.controls.target.copy(OVERVIEW_AT); // frame the whole table, near edge included
     this.controls.addEventListener('change', () => {
-      this.controls.target.clamp(new THREE.Vector3(-HALF, 0, -HALF), new THREE.Vector3(HALF, 0, HALF));
+      this.controls.target.clamp(new THREE.Vector3(-HW, 0, -HW), new THREE.Vector3(HW, 0, HW));
       this.dirty = true;
     });
 
@@ -947,7 +954,7 @@ export class Board3D {
     if (this.gem.visible) {
       // Floats over the square, turning slowly and bobbing.
       this.gem.position.y = this.gem.userData.bob + 0.1 * Math.sin(now / 300);
-      this.gem.rotation.y = now / 700;
+      this.gem.rotation.y = now / 400;
     }
     if (line) ((line.material as THREE.MeshBasicMaterial).opacity = pulse, ((wash.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.14 * pulse));
 
@@ -1025,8 +1032,8 @@ export class Board3D {
     }
     const hitAt = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
     if (!hitAt) return;
-    const x = Math.floor(hitAt.x + HALF);
-    const y = Math.floor(hitAt.z + HALF);
+    const x = Math.floor(hitAt.x / U + HALF);
+    const y = Math.floor(hitAt.z / U + HALF);
     const room = roomAt({ x, y });
     return this.highlights.find((h) => (inRoom(h) ? h.room === room : !room && h.x === x && h.y === y));
   }
@@ -1097,7 +1104,7 @@ export class Board3D {
     const floor = new THREE.Mesh(cellsGeometry(hall, { x: 0, y: 0, w: SIZE, h: SIZE }), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.55 }));
     this.scene.add(floor);
 
-    this.scene.add(grounds(HALF));
+    this.scene.add(grounds(HW));
 
     const lamps: THREE.Vector3[] = [];
     for (const room of ROOMS) {
@@ -1105,16 +1112,16 @@ export class Board3D {
       // The painted pattern shows until the room's photographed surface loads.
       const [cells, rough] = FLOOR_FINISH[room];
       const fm = new THREE.MeshStandardMaterial({ map: floorTexture(room, q.w, q.h), roughness: rough });
-      const rf = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), surface(fm, room, q.w / cells, q.h / cells));
+      const rf = new THREE.Mesh(cellsGeometry(ROOM_CELLS[room]), surface(fm, room, (q.w * U) / cells, (q.h * U) / cells));
       rf.position.y = 0.01;
       this.scene.add(rf);
 
       // shortcut: block furniture laid out on the bounding box, kept only where it lands in the room; generated models replace it.
-      const { group, lights } = furnish(room, q.w, q.h);
+      const { group, lights } = furnish(room, q.w * U, q.h * U);
       group.position.copy(at(q.x, q.y, 0.01));
-      for (const m of [...group.children]) if (roomAt({ x: Math.floor(q.x + m.position.x), y: Math.floor(q.y + m.position.z) }) !== room) group.remove(m);
+      for (const m of [...group.children]) if (roomAt({ x: Math.floor(q.x + m.position.x / U), y: Math.floor(q.y + m.position.z / U) }) !== room) group.remove(m);
       this.scene.add(group);
-      const lamp = lights.find((v) => roomAt({ x: Math.floor(q.x + v.x), y: Math.floor(q.y + v.z) }) === room);
+      const lamp = lights.find((v) => roomAt({ x: Math.floor(q.x + v.x / U), y: Math.floor(q.y + v.z / U) }) === room);
       if (lamp && OPEN_AIR.includes(room)) lamps.push(lamp.add(at(q.x, q.y))); // a roofed room is lit by its ceiling lamp alone: every light costs every pixel
 
       // On the tall back wall; the study's is lined with books instead.
@@ -1468,7 +1475,7 @@ export class Board3D {
       if (!inRoom(sel)) {
         // A square has no label to turn red: a ruby floats over it instead.
         this.gem.visible = true;
-        this.gem.position.copy(at(sel.x + 0.5, sel.y + 0.5, 1.4));
+        this.gem.position.copy(at(sel.x + 0.5, sel.y + 0.5, 1.75)); // the point hangs half a square over the tile
         this.gem.userData.bob = this.gem.position.y;
       }
     }

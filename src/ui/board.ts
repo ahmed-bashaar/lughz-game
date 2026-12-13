@@ -1,6 +1,6 @@
 import {
   COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, roomAt, roomCentre, wallEdges,
-  type Room, type Suspect,
+  type Room, type Suspect, type XY,
 } from '../game/data';
 import { inRoom, type Pos, type State } from '../game/engine';
 import { nameOf } from '../i18n';
@@ -85,11 +85,32 @@ export class Board {
     }
     c.stroke();
 
+    // Gold like the 3D board's: a square is one tile, a room one unbroken fill; brighter under the pointer, red once chosen.
     for (const h of this.highlights) {
       const k = JSON.stringify(h);
-      c.fillStyle = k === JSON.stringify(this.selected) ? 'rgba(255,42,42,0.85)' : k === JSON.stringify(this.hover) ? 'rgba(160,240,255,0.8)' : 'rgba(95,227,255,0.45)';
-      for (const p of inRoom(h) ? ROOM_CELLS[h.room] : [h]) c.fillRect(p.x * u + 1, p.y * u + 1, u - 2, u - 2);
+      c.fillStyle = k === JSON.stringify(this.selected) ? 'rgba(255,42,42,0.85)' : k === JSON.stringify(this.hover) ? 'rgba(255,214,107,0.75)' : 'rgba(255,190,60,0.42)';
+      c.beginPath();
+      if (inRoom(h)) for (const p of ROOM_CELLS[h.room]) c.rect(p.x * u, p.y * u, u + 0.5, u + 0.5);
+      else c.rect(h.x * u + 1, h.y * u + 1, u - 2, u - 2);
+      c.fill();
+      // And an outline round the whole of it, as on the 3D board.
+      const cells = inRoom(h) ? ROOM_CELLS[h.room] : [h];
+      const has = (x: number, y: number) => cells.some((p) => p.x === x && p.y === y);
+      const d = u * 0.06; // drawn just inside the edge
+      c.beginPath();
+      for (const { x, y } of cells) {
+        if (!has(x, y - 1)) (c.moveTo(x * u, y * u + d), c.lineTo((x + 1) * u, y * u + d));
+        if (!has(x, y + 1)) (c.moveTo(x * u, (y + 1) * u - d), c.lineTo((x + 1) * u, (y + 1) * u - d));
+        if (!has(x - 1, y)) (c.moveTo(x * u + d, y * u), c.lineTo(x * u + d, (y + 1) * u));
+        if (!has(x + 1, y)) (c.moveTo((x + 1) * u - d, y * u), c.lineTo((x + 1) * u - d, (y + 1) * u));
+      }
+      c.lineWidth = u * 0.12;
+      c.lineCap = 'square';
+      c.strokeStyle = k === JSON.stringify(this.selected) ? '#ff2a2a' : k === JSON.stringify(this.hover) ? '#fff0c0' : '#ffd66b';
+      c.stroke();
     }
+    const sel = this.selected && this.highlights.find((h) => JSON.stringify(h) === JSON.stringify(this.selected));
+    for (const room of ROOMS) this.drawLabel(room); // over the highlight tint, so it stays readable
 
     // Tokens: hall tokens on their cell; room tokens on the room's open spots.
     const inside: Partial<Record<Room, Suspect[]>> = {};
@@ -104,6 +125,7 @@ export class Board {
         const p = ROOM_SPOTS[room][i + 1];
         this.drawToken(who, (p.x + 0.5) * u, (p.y + 0.5) * u, u * 0.48, s);
       });
+    if (sel && !inRoom(sel)) this.drawGem(sel);
   }
 
   private drawRoom(room: Room) {
@@ -123,13 +145,6 @@ export class Board {
     c.fillRect(q.x * u, q.y * u, q.w * u, q.h * u);
     c.restore();
 
-    const m = roomCentre(room);
-    c.fillStyle = '#f6ecd2';
-    c.font = `600 ${u * 0.62}px "Reem Kufi", Cinzel, serif`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText(nameOf(room), m.x * u, m.y * u - u * 1.2);
-
     const to = PASSAGES[room];
     if (to) {
       // The trapdoor sits in the room's cell nearest the room it leads to.
@@ -139,6 +154,48 @@ export class Board {
       c.font = `${u * 0.7}px system-ui, sans-serif`;
       c.fillText('⤡', (p.x + 0.5) * u, (p.y + 0.5) * u);
     }
+  }
+
+  /** A room's name, as large as fits across its box. */
+  private drawLabel(room: Room) {
+    const c = this.ctx;
+    const u = this.cell;
+    const m = roomCentre(room);
+    const px = (k: number) => `600 ${k}px "Reem Kufi", Cinzel, serif`;
+    c.font = px(u * 0.5);
+    c.font = px(u * 0.5 * Math.min(1, (ROOM_RECTS[room].w * u * 0.9) / c.measureText(nameOf(room)).width));
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#f6ecd2';
+    c.fillText(nameOf(room), m.x * u, m.y * u - u * 0.9);
+  }
+
+  /** The chosen square's marker: a small cut ruby in the middle of the tile. */
+  private drawGem(p: XY) {
+    const c = this.ctx;
+    const u = this.cell;
+    const [x, y, r] = [(p.x + 0.5) * u, (p.y + 0.5) * u, u * 0.3];
+    // A brilliant seen from above: an octagon girdle round a smaller table, facets between.
+    const ring = (k: number, rot: number) => Array.from({ length: 8 }, (_, i) => [x + k * Math.cos(rot + (i * Math.PI) / 4), y + k * Math.sin(rot + (i * Math.PI) / 4)]);
+    const girdle = ring(r, Math.PI / 8), table = ring(r * 0.55, Math.PI / 8);
+    const path = (pts: number[][]) => (c.beginPath(), pts.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))), c.closePath());
+    path(girdle);
+    const g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, '#ff8d99');
+    g.addColorStop(0.55, '#e3122d');
+    g.addColorStop(1, '#7a0012');
+    c.fillStyle = g;
+    c.fill();
+    c.lineWidth = Math.max(1, u * 0.045);
+    c.strokeStyle = '#2a0610';
+    c.stroke();
+    c.lineWidth = Math.max(0.5, u * 0.02);
+    c.strokeStyle = 'rgba(255,220,225,0.55)';
+    path(table);
+    c.stroke();
+    c.beginPath();
+    girdle.forEach(([a, b], i) => (c.moveTo(a, b), c.lineTo(table[i][0], table[i][1])));
+    c.stroke();
   }
 
   private drawToken(who: Suspect, x: number, y: number, r: number, s: State) {

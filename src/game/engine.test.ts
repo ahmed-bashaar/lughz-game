@@ -24,55 +24,55 @@ describe('setup', () => {
 
 describe('movement', () => {
   it('reaches corridor cells up to the roll, not past it', () => {
-    const s = game(); // qurmuz at (11,10)
+    const s = game(); // qurmuz at (8,7)
     const r = reachable(s, 'qurmuz', 2);
-    expect(r).toContainEqual({ x: 11, y: 8 });
-    expect(r).toContainEqual({ x: 10, y: 9 });
-    expect(r).not.toContainEqual({ x: 11, y: 7 });
-    expect(r).not.toContainEqual({ x: 11, y: 10 });
+    expect(r).toContainEqual({ x: 8, y: 5 });
+    expect(r).toContainEqual({ x: 7, y: 6 });
+    expect(r).not.toContainEqual({ x: 8, y: 4 });
+    expect(r).not.toContainEqual({ x: 8, y: 7 });
   });
   it('enters a room through a door, costing one step', () => {
-    const s = game(); // diwan door at (11,6): 4 steps from (11,10) to the door, 5 to enter
+    const s = game(); // diwan door at (7,4): 4 steps from (8,7) to the door, 5 to enter
     expect(reachable(s, 'qurmuz', 4)).not.toContainEqual({ room: 'diwan' });
     expect(reachable(s, 'qurmuz', 5)).toContainEqual({ room: 'diwan' });
   });
   it('treats a room as one tile: its door square is one step out', () => {
     const s = game();
-    s.tokens.qurmuz = { room: 'qaa' }; // doors at (16,7) and (15,10)
-    expect(reachable(s, 'qurmuz', 1)).not.toContainEqual({ x: 15, y: 7 });
-    expect(reachable(s, 'qurmuz', 2)).toEqual(expect.arrayContaining([{ x: 15, y: 7 }, { x: 14, y: 10 }]));
+    s.tokens.qurmuz = { room: 'qaa' }; // doors at (12,5) and (11,7)
+    expect(reachable(s, 'qurmuz', 1)).not.toContainEqual({ x: 11, y: 5 });
+    expect(reachable(s, 'qurmuz', 2)).toEqual(expect.arrayContaining([{ x: 11, y: 5 }, { x: 10, y: 7 }]));
   });
   it("passes through other players' tokens but never stops on one", () => {
     const s = newGame(['qurmuz', 'lulu', 'zumurrud', 'kahraman'].map((suspect, i) => ({ id: String(i), suspect: suspect as 'lulu' })));
-    s.tokens.lulu = { x: 10, y: 10 };
-    s.tokens.zumurrud = { x: 11, y: 9 }; // kahraman starts at (12,10); the fountain is south
+    s.tokens.lulu = { x: 7, y: 7 };
+    s.tokens.zumurrud = { x: 8, y: 6 }; // kahraman starts at (9,7); the fountain is south
     expect(reachable(s, 'qurmuz', 1)).toEqual([]);
     const r = reachable(s, 'qurmuz', 2);
-    expect(r).toEqual(expect.arrayContaining([{ x: 9, y: 10 }, { x: 11, y: 8 }, { x: 13, y: 10 }]));
-    for (const c of [{ x: 10, y: 10 }, { x: 11, y: 9 }, { x: 12, y: 10 }]) expect(r).not.toContainEqual(c);
+    expect(r).toEqual(expect.arrayContaining([{ x: 6, y: 7 }, { x: 8, y: 5 }, { x: 10, y: 7 }]));
+    for (const c of [{ x: 7, y: 7 }, { x: 8, y: 6 }, { x: 9, y: 7 }]) expect(r).not.toContainEqual(c);
   });
   it('leaves a room through a door a piece stands on, and shares rooms', () => {
     const s = newGame(['qurmuz', 'lulu', 'zumurrud'].map((suspect, i) => ({ id: String(i), suspect: suspect as 'lulu' })));
     s.tokens.qurmuz = { room: 'qaa' };
-    s.tokens.lulu = { x: 16, y: 7 }; // on one of the qaa's doors
+    s.tokens.lulu = { x: 11, y: 7 }; // on one of the qaa's doors
     const r = reachable(s, 'qurmuz', 2);
-    expect(r).not.toContainEqual({ x: 16, y: 7 });
-    expect(r).toContainEqual({ x: 16, y: 6 }); // through lulu's door
+    expect(r).not.toContainEqual({ x: 11, y: 7 });
+    expect(r).toContainEqual({ x: 10, y: 7 }); // through lulu's door
     s.tokens.lulu = { room: 'majlis' };
-    s.tokens.qurmuz = { x: 15, y: 6 }; // next to the majlis door at (15,5)
+    s.tokens.qurmuz = { x: 11, y: 4 }; // next to the majlis door at (11,3)
     expect(reachable(s, 'qurmuz', 2)).toContainEqual({ room: 'majlis' });
   });
   it('is not blocked by pieces nobody plays', () => {
     const s = game(); // lulu, zumurrud and kahraman are not playing
-    s.tokens.lulu = { x: 10, y: 10 };
-    s.tokens.zumurrud = { x: 11, y: 9 };
-    expect(reachable(s, 'qurmuz', 1)).toEqual(expect.arrayContaining([{ x: 10, y: 10 }, { x: 11, y: 9 }, { x: 12, y: 10 }]));
+    s.tokens.lulu = { x: 7, y: 7 };
+    s.tokens.zumurrud = { x: 8, y: 6 };
+    expect(reachable(s, 'qurmuz', 1)).toEqual(expect.arrayContaining([{ x: 7, y: 7 }, { x: 8, y: 6 }, { x: 9, y: 7 }]));
   });
   it('leaves a room only through its doors, never straight into the next room', () => {
     const s = game();
     s.tokens.qurmuz = { room: 'qaa' };
     const r = reachable(s, 'qurmuz', 1);
-    expect(r).toEqual(expect.arrayContaining([{ x: 16, y: 7 }, { x: 15, y: 10 }]));
+    expect(r).toEqual(expect.arrayContaining([{ x: 12, y: 5 }, { x: 11, y: 7 }]));
     for (const room of ['qaa', 'majlis', 'sahn'] as const) expect(r).not.toContainEqual({ room });
   });
 });
@@ -100,7 +100,7 @@ describe('turns', () => {
     s = apply(apply(s, 1, { t: 'refute', shown: false }), 2, { t: 'refute', shown: false });
     s = apply(s, 0, { t: 'end' });
     expect(s.barred).toEqual({ qurmuz: 'diwan' });
-    s.tokens.qurmuz = { x: 11, y: 7 }; // as if summoned away: the diwan's door square is one step off
+    s.tokens.qurmuz = { x: 10, y: 5 }; // as if summoned away: the diwan's door square is one step off
     const nearDoor = { ...s, turn: 0, phase: 'start' as const };
     expect(reachable(nearDoor, 'qurmuz', 2)).not.toContainEqual({ room: 'diwan' });
     expect(reachable({ ...nearDoor, barred: {} }, 'qurmuz', 2)).toContainEqual({ room: 'diwan' });
@@ -147,7 +147,7 @@ describe('turns', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'banafsaj', weapon: 'samm' });
     s = apply(s, 1, { t: 'refute', shown: true });
     s = apply(s, 0, { t: 'end' }); // fayruz
-    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 10, y: 13 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 8, y: 12 } });
     s = apply(s, 1, { t: 'end' }); // banafsaj, summoned into diwan
     expect(() => apply(s, 2, { t: 'suggest', suspect: 'qurmuz', weapon: 'sayf' })).toThrow(); // not before the roll
     s = apply(s, 2, { t: 'roll', value: 2 });
@@ -163,9 +163,9 @@ describe('turns', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'qurmuz', weapon: 'samm' });
     s = apply(apply(s, 1, { t: 'refute', shown: false }), 2, { t: 'refute', shown: false });
     s = apply(s, 0, { t: 'end' });
-    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 10, y: 13 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 8, y: 12 } });
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 2 });
-    s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
+    s = apply(apply(s, 2, { t: 'move', to: { x: 7, y: 10 } }), 2, { t: 'end' });
     s.tokens.qurmuz = { room: 'majlis' };
     s = apply(s, 0, { t: 'roll', value: 2 });
     expect(reachable(s, 'qurmuz', 2)).toContainEqual({ room: 'matbakh' });
@@ -188,9 +188,9 @@ describe('accusation', () => {
     let s = apply(atEnd(game()), 0, { t: 'accuse', suspect: 'lulu', weapon: 'samm', room: 'sahn', correct: false });
     expect(s.players[0].out).toBe(true);
     expect(s.turn).toBe(1);
-    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 10, y: 13 } });
+    s = apply(apply(s, 1, { t: 'roll', value: 2 }), 1, { t: 'move', to: { x: 8, y: 12 } });
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 2 });
-    s = apply(apply(s, 2, { t: 'move', to: { x: 9, y: 11 } }), 2, { t: 'end' });
+    s = apply(apply(s, 2, { t: 'move', to: { x: 7, y: 10 } }), 2, { t: 'end' });
     expect(s.turn).toBe(1);
     s.tokens.fayruz = { room: 'bustan' };
     s.phase = 'act';

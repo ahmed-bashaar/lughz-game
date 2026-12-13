@@ -33,7 +33,7 @@ describe('turnStep', () => {
   });
   it('offers the end of the turn, or solving the case, after a move into the hall', () => {
     let s: State = apply(game(), 0, { t: 'roll', value: 2 });
-    s = apply(s, 0, { t: 'move', to: { x: 11, y: 8 } });
+    s = apply(s, 0, { t: 'move', to: { x: 8, y: 5 } });
     expect(turnStep(s, 0)).toEqual({ primary: 'end', secondary: [], solve: true, pickSquare: false });
   });
   it('offers the end of the turn once a suggestion is answered', () => {

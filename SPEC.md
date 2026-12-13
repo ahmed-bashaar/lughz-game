@@ -25,6 +25,8 @@ Rooms (9): مجلس majlis, ديوان diwan, صحن courtyard, مطبخ kitchen
 
 Rules follow the standard genre: move, suggest, refute, accuse. Turn order, movement and secret passages follow an original board layout.
 
+The board is an 18×18 grid. Every room has at least two doors, and a roll of 12 reaches every room from every start square. Pieces never block: a walk passes through other pieces but cannot end on an occupied hall square. Any number of pieces can share a room.
+
 ## 2. Layouts (one codebase)
 
 - **A. Every device is complete.** Each phone, tablet or PC shows the board and its owner's private hand.

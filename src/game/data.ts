@@ -25,36 +25,30 @@ export const COLORS: Record<Suspect, string> = {
   banafsaj: '#7b3fa0',
 };
 
-// Board: a dollhouse on a 24x24 grid. Rooms of any shape sit wall to wall; a small hall runs through the middle,
+// Board: a dollhouse on an 18x18 grid, coarse enough that a roll of 12 reaches every room from the start. Rooms of any shape sit wall to wall; a small hall runs through the middle,
 // where everyone starts around the fountain. Letters are rooms, '.' is hall, F the fountain, ' ' garden outside the house.
-export const SIZE = 24;
+export const SIZE = 18;
 export type XY = { x: number; y: number };
 
 const MAP = [
-  '       DDDDDDDDDD       ',
-  '       DDDDDDDDDD       ',
-  '  KKKKKDDDDDDDDDDMMMMM  ',
-  '  KKKKKKDDDDDDDDMMMMMM  ',
-  '  KKKKKKDDDDDDDDMMMMMM  ',
-  '  KKKKKK..DDDD..MMMMMM  ',
-  'BBBBBBB..........QQQQQ  ',
-  'BBBBBBB..........QQQQQ  ',
-  'BBBBBBBBB......QQQQQQQ  ',
-  'BBBBBBBBB......QQQQQQQ  ',
-  'BBBBBBBB........QQQQQQ  ',
-  'BBBBBBBB...FF...QQQQQQ  ',
-  'BBBBBBBB...FF...SSSSSSSS',
-  'BBBBBBBB........SSSSSSSS',
-  '  TTTTTTT......SSSSSSSSS',
-  '  TTTTTTT......SSSSSSSSS',
-  '  TTTTT..........SSSSSSS',
-  '  TTTTT..........RRRRR  ',
-  '  TTTTTT..ZZZZ..RRRRRR  ',
-  '  TTTTZZZZZZZZZZZZRRRR  ',
-  '  TTTTZZZZZZZZZZZZRRRR  ',
-  '  TTTTZZZZZZZZZZZZRRRR  ',
-  '      ZZZZZZZZZZZZ      ',
-  '      ZZZZZZZZZZZZ      ',
+  '     DDDDDDDD     ',
+  ' KKKKDDDDDDDDMMMM ',
+  ' KKKKDDDDDDDDMMMM ',
+  ' KKKKK.DDDD.MMMMM ',
+  'BBBBB........QQQQ ',
+  'BBBBB........QQQQ ',
+  'BBBBBB......QQQQQ ',
+  'BBBBBB......QQQQQ ',
+  'BBBBBB..FF..SSSSSS',
+  'BBBBBB..FF..SSSSSS',
+  ' TTTTT......SSSSSS',
+  ' TTTTT......SSSSSS',
+  ' TTTT........RRRR ',
+  ' TTTT........RRRR ',
+  ' TTTTT.ZZZZ.RRRRR ',
+  ' TTTTZZZZZZZZRRRR ',
+  '     ZZZZZZZZ     ',
+  '     ZZZZZZZZ     ',
 ];
 const LETTER: Record<Room, string> = {
   maktaba: 'K', majlis: 'M', diwan: 'D', bustan: 'B', sahn: 'S', qaa: 'Q', matbakh: 'T', makhzan: 'Z', sath: 'R',
@@ -120,22 +114,24 @@ export const ROOM_SPOTS = Object.fromEntries(
 
 // Doors from a room to the hall cell just outside it.
 export const DOORS: { room: Room; cell: XY }[] = [
-  { room: 'maktaba', cell: { x: 8, y: 5 } },
-  { room: 'diwan', cell: { x: 11, y: 6 } },
-  { room: 'diwan', cell: { x: 14, y: 5 } },
-  { room: 'majlis', cell: { x: 15, y: 5 } },
-  { room: 'bustan', cell: { x: 7, y: 7 } },
-  { room: 'bustan', cell: { x: 8, y: 10 } },
-  { room: 'qaa', cell: { x: 16, y: 7 } },
-  { room: 'qaa', cell: { x: 15, y: 10 } },
-  { room: 'sahn', cell: { x: 15, y: 13 } },
-  { room: 'sahn', cell: { x: 16, y: 16 } },
-  { room: 'matbakh', cell: { x: 9, y: 15 } },
-  { room: 'matbakh', cell: { x: 7, y: 17 } },
-  { room: 'makhzan', cell: { x: 11, y: 17 } },
-  { room: 'makhzan', cell: { x: 9, y: 18 } },
-  { room: 'sath', cell: { x: 16, y: 17 } },
-  { room: 'sath', cell: { x: 15, y: 18 } },
+  { room: 'maktaba', cell: { x: 6, y: 3 } },
+  { room: 'maktaba', cell: { x: 5, y: 4 } },
+  { room: 'diwan', cell: { x: 7, y: 4 } },
+  { room: 'diwan', cell: { x: 10, y: 4 } },
+  { room: 'majlis', cell: { x: 11, y: 3 } },
+  { room: 'majlis', cell: { x: 12, y: 4 } },
+  { room: 'bustan', cell: { x: 5, y: 5 } },
+  { room: 'bustan', cell: { x: 6, y: 9 } },
+  { room: 'qaa', cell: { x: 12, y: 5 } },
+  { room: 'qaa', cell: { x: 11, y: 7 } },
+  { room: 'sahn', cell: { x: 11, y: 10 } },
+  { room: 'sahn', cell: { x: 12, y: 12 } },
+  { room: 'matbakh', cell: { x: 6, y: 10 } },
+  { room: 'matbakh', cell: { x: 6, y: 14 } },
+  { room: 'makhzan', cell: { x: 7, y: 13 } },
+  { room: 'makhzan', cell: { x: 10, y: 13 } },
+  { room: 'sath', cell: { x: 11, y: 14 } },
+  { room: 'sath', cell: { x: 12, y: 13 } },
 ];
 
 /** True where a room cell and the hall cell beside it are joined by a doorway. Rooms open only onto the hall. */
@@ -155,10 +151,10 @@ export const PASSAGES: Partial<Record<Room, Room>> = {
 
 // Everyone starts around the plaza fountain.
 export const STARTS: Record<Suspect, XY> = {
-  qurmuz: { x: 11, y: 10 },
-  kahraman: { x: 12, y: 10 },
-  lulu: { x: 13, y: 12 },
-  zumurrud: { x: 12, y: 13 },
-  fayruz: { x: 11, y: 13 },
-  banafsaj: { x: 10, y: 11 },
+  qurmuz: { x: 8, y: 7 },
+  kahraman: { x: 9, y: 7 },
+  lulu: { x: 10, y: 9 },
+  zumurrud: { x: 9, y: 10 },
+  fayruz: { x: 8, y: 10 },
+  banafsaj: { x: 7, y: 8 },
 };

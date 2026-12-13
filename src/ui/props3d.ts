@@ -299,8 +299,8 @@ export function grounds(half: number): G {
   lawn.position.y = -0.02;
   g.add(lawn);
   // A few palms in the corners where the house steps in.
-  for (let y = 1; y < SIZE; y += 4)
-    for (let x = 1; x < SIZE; x += 4) if (isGarden({ x, y })) palm(g, x + 0.5 - half, y + 0.5 - half, 0, 2.3);
+  for (let y = 1; y < SIZE; y += 3)
+    for (let x = 1; x < SIZE; x += 3) if (isGarden({ x, y })) palm(g, ((x + 0.5) * 2 * half) / SIZE - half, ((y + 0.5) * 2 * half) / SIZE - half, 0, 2.3);
   const r = half + 1.8;
   const hedge = surface(new THREE.MeshStandardMaterial({ color: '#21401f', roughness: 0.95 }), 'hedge', 6, 1, 1.5, '#9cb098');
   // Hedges on all four sides, broken by a gap in the middle of each like garden walks.
