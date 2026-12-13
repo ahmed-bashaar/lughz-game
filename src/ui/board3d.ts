@@ -950,11 +950,10 @@ export class Board3D {
     const pulse = 0.75 + 0.25 * Math.sin(now / 400);
     const [line, wash] = this.marks.children as THREE.Mesh[];
     if (this.arrow.visible) {
-      // Floats and bobs over the square, square to the camera so it shows whole even from the steep choosing angle; a slight sway shows it is solid.
-      const a = this.arrow;
+      // Floats upright over the square, pointing straight down at it, its face turned toward the viewer with a slight sway.
+      const a = this.arrow, cam = this.camera.position;
       a.position.y = a.userData.bob + 0.12 * Math.sin(now / 260);
-      a.quaternion.copy(this.camera.quaternion);
-      a.rotateY(0.35 * Math.sin(now / 900));
+      a.rotation.set(0, Math.atan2(cam.x - a.position.x, cam.z - a.position.z) + 0.35 * Math.sin(now / 900), 0);
     }
     if (line) ((line.material as THREE.MeshBasicMaterial).opacity = pulse, ((wash.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.14 * pulse));
 
