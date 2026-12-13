@@ -12,6 +12,7 @@ export class BoardView {
   highlights: Pos[] = [];
   onPick?: (p: Pos) => void;
   onHover?: (p?: Pos) => void;
+  selected?: Pos; // the square or room chosen, waiting for the move to be confirmed
   private flat: Board;
   private deep?: Board3D;
   private btn: HTMLButtonElement;
@@ -45,6 +46,7 @@ export class BoardView {
     }
     const b = this.deep ?? this.flat;
     b.highlights = this.highlights;
+    b.selected = this.selected;
     b.draw();
   }
 

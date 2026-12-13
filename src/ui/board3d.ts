@@ -401,7 +401,7 @@ function plaquePath(g: CanvasRenderingContext2D, x: number, y: number, w: number
 }
 
 /** A room's name on an indigo plaque with a gold rim, in the heading face. */
-function labelTexture(text: string, lit = false) {
+function labelTexture(text: string, lit = false, red = false) {
   const px = 52;
   const font = `700 ${px}px "Reem Kufi", Cinzel, serif`;
   const c = document.createElement('canvas');
@@ -418,8 +418,8 @@ function labelTexture(text: string, lit = false) {
   g.shadowBlur = 10;
   g.shadowOffsetY = 4;
   const fill = g.createLinearGradient(0, y, 0, y + H);
-  fill.addColorStop(0, lit ? '#ffe7a0' : '#30265a');
-  fill.addColorStop(1, lit ? '#c4932f' : '#171029');
+  fill.addColorStop(0, red ? '#e0413a' : lit ? '#ffe7a0' : '#30265a');
+  fill.addColorStop(1, red ? '#7d1414' : lit ? '#c4932f' : '#171029');
   g.fillStyle = fill;
   plaquePath(g, x, y, W, H, 18, 12);
   g.fill();
@@ -445,6 +445,7 @@ function labelTexture(text: string, lit = false) {
   g.font = font;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
+  if (red) lit = false; // cream letters on red, like the unlit plaque
   g.fillStyle = lit ? 'rgba(255,248,220,0.6)' : 'rgba(0,0,0,0.55)';
   g.fillText(text, c.width / 2, y + H / 2 + 3);
   g.fillStyle = lit ? '#2a1d4a' : '#f6ecd2';
@@ -462,6 +463,7 @@ export class Board3D {
   highlights: Pos[] = [];
   onPick?: (p: Pos) => void;
   onHover?: (p?: Pos) => void;
+  selected?: Pos; // the choice tapped, waiting for the move to be confirmed
   private hover?: Pos; // the choice under the pointer
   private idlers: (() => void)[] = []; // waiting for every piece to stop and the tap flash to fade
   private hot = new THREE.Group(); // its brighter mark
@@ -652,7 +654,8 @@ export class Board3D {
     this.reveal = new Set(this.highlights.length ? ROOMS : this.focus ? [this.focus] : []);
     for (const sp of this.labels.children as THREE.Sprite[]) {
       const on = !this.highlights.length ? undefined : offered.includes(sp.userData.room);
-      sp.material.map = on ? sp.userData.lit : sp.userData.base;
+      const chosen = this.selected && inRoom(this.selected) && this.selected.room === sp.userData.room;
+      sp.material.map = chosen ? sp.userData.red : on ? sp.userData.lit : sp.userData.base;
       sp.material.opacity = on === false ? 0.45 : 1;
     }
     this.lastTurn = s.turn;
@@ -814,7 +817,7 @@ export class Board3D {
     // Plaques never touch: where they would, all shrink together to part with a clear gap; past the least legible size,
     // the ones still touching are nudged apart up and down the screen.
     const GAP = 6;
-    const lit = this.hover && inRoom(this.hover) ? this.hover.room : null;
+    const lit = [this.hover, this.selected].flatMap((p) => (p && inRoom(p) ? [p.room] : [])); // under the pointer or chosen
     this.camera.updateMatrixWorld();
     const rects = this.labels.children.map((sp) => {
       const q = (sp.userData.home as THREE.Vector3).clone().project(this.camera);
@@ -844,7 +847,7 @@ export class Board3D {
       const d = home.distanceTo(this.camera.position);
       const want = home.clone().addScaledVector(screenUp, (rects[i].dy * d) / perUnit);
       if (sp.position.distanceToSquared(want) > 1e-6) (sp.position.copy(want), (this.dirty = true));
-      const k = ((sp.userData.room === lit ? 1.15 : 1) * f * px * d) / perUnit; // the plaque of the room under the pointer lifts
+      const k = ((lit.includes(sp.userData.room) ? 1.15 : 1) * f * px * d) / perUnit; // the plaque of the room under the pointer, or chosen, lifts
       if (Math.abs(sp.scale.y - k) > 0.005) (sp.scale.set((k * sp.scale.x) / sp.scale.y, k, 1), (this.dirty = true));
     });
     if (this.tilt.length) {
@@ -933,6 +936,13 @@ export class Board3D {
     if (this.idlers.length && !this.burst && ![...this.pieces.values()].some((p) => p.path.length)) this.idlers.splice(0).forEach((r) => r());
     const pulse = 0.75 + 0.25 * Math.sin(now / 400);
     const [line, wash] = this.marks.children as THREE.Mesh[];
+    for (const m of this.marks.children)
+      if (m.userData.bob !== undefined) {
+        // Turned to face the camera, so it reads as a full arrow even from the steep choosing angle.
+        m.position.y = m.userData.bob + 0.15 * Math.sin(now / 220);
+        m.quaternion.copy(this.camera.quaternion);
+        m.rotateY(now / 600);
+      }
     if (line) ((line.material as THREE.MeshBasicMaterial).opacity = pulse, ((wash.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.14 * pulse));
 
     const s = this.getState();
@@ -1325,7 +1335,7 @@ export class Board3D {
           const m = roomCentre(room);
           const { t, aspect } = labelTexture(nameOf(room));
           const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, toneMapped: false, transparent: true }));
-          sp.userData = { room, base: t, lit: labelTexture(nameOf(room), true).t };
+          sp.userData = { room, base: t, lit: labelTexture(nameOf(room), true).t, red: labelTexture(nameOf(room), false, true).t };
           sp.scale.set(0.8 * aspect, 0.8, 1);
           sp.position.copy(at(m.x, m.y + (room === 'diwan' ? 0.9 : -0.6), OPEN_AIR.includes(room) ? 1.9 : roomH(room) + 0.2)); // in front of the diwan's dome
           sp.userData.home = sp.position.clone(); // where it stands unless it must step aside for a neighbour
@@ -1438,6 +1448,30 @@ export class Board3D {
     );
     wash.position.y = 0.03;
     this.marks.add(m, wash);
+    const sel = this.selected && this.highlights.find((h) => JSON.stringify(h) === JSON.stringify(this.selected));
+    if (sel) {
+      // The chosen square or room, unlike the gold choices around it: a red rim and wash, and a red label for a room or an arrow over a square,
+      // until the move is made or another is chosen.
+      const flat = { transparent: true, depthWrite: false, toneMapped: false } as const;
+      const rim = new THREE.Mesh(inRoom(sel) ? outline(ROOM_CELLS[sel.room], 0.22, 0.22) : outline([sel], 0.04, 0.12), new THREE.MeshBasicMaterial({ color: '#ff2a2a', side: THREE.DoubleSide, ...flat }));
+      const fill = new THREE.Mesh(inRoom(sel) ? cellsGeometry(ROOM_CELLS[sel.room]) : cellsGeometry([sel], undefined, 0.08), new THREE.MeshBasicMaterial({ color: '#ff2a2a', opacity: inRoom(sel) ? 0.45 : 0.6, ...flat }));
+      rim.position.y = 0.045;
+      fill.position.y = 0.036;
+      this.marks.add(rim, fill);
+      if (!inRoom(sel)) {
+        // A square has no label to turn red: a red arrowhead on a brass shaft points down at it instead.
+        const brass = new THREE.MeshStandardMaterial({ color: '#d4a63c', metalness: 0.8, roughness: 0.3 });
+        const pin = new THREE.Group().add(
+          new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 24).rotateX(Math.PI), new THREE.MeshStandardMaterial({ color: '#d81e1e', emissive: '#6a0000', roughness: 0.35 })),
+          new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 8, 32).rotateX(Math.PI / 2).translate(0, 0.21, 0), brass),
+          new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.5, 16).translate(0, 0.46, 0), brass),
+        );
+        pin.scale.setScalar(1.6);
+        pin.position.copy(at(sel.x + 0.5, sel.y + 0.5, 1.2));
+        pin.userData.bob = pin.position.y;
+        this.marks.add(pin);
+      }
+    }
   }
 
   private dispose() {

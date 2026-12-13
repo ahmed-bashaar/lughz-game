@@ -14,6 +14,7 @@ export class Board {
   private cell = 20;
   highlights: Pos[] = [];
   hover?: Pos; // the choice under the pointer, drawn brighter
+  selected?: Pos; // the choice tapped, waiting for the move to be confirmed
   onHover?: (p?: Pos) => void;
   onPick?: (p: Pos) => void;
   images: Images = {};
@@ -56,7 +57,7 @@ export class Board {
     const s = this.getState();
     if (this.hover && !this.highlights.some((p) => JSON.stringify(p) === JSON.stringify(this.hover))) (this.hover = undefined), this.onHover?.(undefined);
     if (!this.highlights.length) this.canvas.classList.remove('can-pick');
-    const key = JSON.stringify([this.canvas.width, s.tokens, s.turn, s.players.map((p) => p.suspect), this.highlights, this.hover, nameOf('maktaba'),
+    const key = JSON.stringify([this.canvas.width, s.tokens, s.turn, s.players.map((p) => p.suspect), this.highlights, this.hover, this.selected, nameOf('maktaba'),
       Object.values(this.images).filter((i) => i?.complete).length]);
     if (key === this.drawn) return;
     this.drawn = key;
@@ -85,7 +86,8 @@ export class Board {
     c.stroke();
 
     for (const h of this.highlights) {
-      c.fillStyle = JSON.stringify(h) === JSON.stringify(this.hover) ? 'rgba(160,240,255,0.8)' : 'rgba(95,227,255,0.45)';
+      const k = JSON.stringify(h);
+      c.fillStyle = k === JSON.stringify(this.selected) ? 'rgba(255,42,42,0.85)' : k === JSON.stringify(this.hover) ? 'rgba(160,240,255,0.8)' : 'rgba(95,227,255,0.45)';
       for (const p of inRoom(h) ? ROOM_CELLS[h.room] : [h]) c.fillRect(p.x * u + 1, p.y * u + 1, u - 2, u - 2);
     }
 

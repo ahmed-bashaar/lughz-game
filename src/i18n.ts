@@ -89,6 +89,8 @@ const T = {
   yourTurn: ['دورك', 'Your turn'],
   turnOf: ['دور', 'Turn:'],
   pickMove: ['اختر مكانًا على اللوحة', 'Pick a square on the board'],
+  confirmMove: ['انتقل إليه، أو اختر مكانًا آخر', 'Move there, or pick another square'],
+  moveHere: ['انتقل إلى هنا', 'Move here'],
   showWhich: ['اختر ورقة تُريها لـ{n}', 'Pick a card to show {n}', 'اختاري ورقة تُرينها لـ{n}'],
   toAnswer: ['ليجيب على اقتراح {n}', "to answer {n}'s suggestion", 'لتجيب على اقتراح {n}'],
   hasCard: ['{n} اختار ورقة لك', '{n} picked a card for you', '{n} اختارت ورقة لك'],

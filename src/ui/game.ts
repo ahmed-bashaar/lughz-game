@@ -1,5 +1,5 @@
 import { COLORS, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
-import { inRoom, matching, nextSeat, reachable, type Event, type State, type Suggestion } from '../game/engine';
+import { inRoom, matching, nextSeat, reachable, type Event, type Pos, type State, type Suggestion } from '../game/engine';
 import { fmt, getLang, nameOf, t, type Key } from '../i18n';
 import { warmGame } from '../preload';
 import type { Mark, Session } from '../session';
@@ -128,7 +128,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     }
   };
 
-  board.onPick = (to) => act(() => sess.send({ t: 'move', to }));
+  // A tap on the board only chooses the square; the step card's button makes the move.
+  let chosen: Pos | undefined;
+  let liveStep: (() => void) | undefined; // redraws the step card as it stands
+  board.onPick = (to) => ((chosen = to), (board.selected = to), board.draw(), liveStep?.());
   // The room under the pointer lights its notebook row too.
   board.onHover = (p) => drawer.querySelectorAll('tr.reach').forEach((tr) => tr.classList.toggle('hot', !!p && inRoom(p) && tr.getAttribute('data-card') === p.room));
 
@@ -186,6 +189,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
 
     const waiting = opts.waiting?.() ?? false;
     board.highlights = myTurn && s.phase === 'move' && !waiting ? reachable(s, mine.suspect, s.roll) : [];
+    if (!board.highlights.some((p) => JSON.stringify(p) === JSON.stringify(chosen))) chosen = undefined;
+    board.selected = chosen;
     root.classList.toggle('controller', !!opts.controller?.());
     root.classList.toggle('moving', board.highlights.length > 0);
     root.style.setProperty('--me', COLORS[mine.suspect]);
@@ -209,18 +214,20 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       ? s.winner !== undefined ? `${t('winner')}: ${nameOf(s.players[s.winner].suspect)}` : t('noWinner')
       : myTurn ? t('yourTurn') : `${t('turnOf')} ${nameOf(s.players[s.turn].suspect)}`;
     const status = opts.status?.() || '';
-    const hint = status || waiting ? status || t('waiting')
+    const hintNow = status || waiting ? status || t('waiting')
       : !next ? ''
       : next.pickSquare ? t('pickMove')
       : next.primary === 'roll' ? t('rollHint') : s.phase === 'act' && s.canSuggest ? t('actHint') : t('postHint');
     // The step card. While a scene plays it shows only whose turn it is; its buttons arrive once the scene is over.
     const drawStep = (live: boolean) => {
-      const key = `${title}|${(live || status) && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
+      const hint = status || waiting || !next?.pickSquare ? hintNow : chosen ? t('confirmMove') : t('pickMove');
+      const key = `${title}|${(live || status) && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare, JSON.stringify(chosen)].join() : ''}`;
       step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
       step.classList.toggle('mine', live && !!next);
       if (!redraw(step, [key, s.log.length, live && next?.pickSquare && s.roll], () => [
         h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), (live || status) && hint && h('small', {}, hint)),
         live && next?.pickSquare && diceEl(s),
+        live && next?.pickSquare && chosen && h('div', { class: 'actions' }, btn(t('moveHere'), () => chosen && sess.send({ t: 'move', to: chosen }), 'primary')),
         live && next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
           next.primary && btn(label[next.primary], run[next.primary], 'primary'),
           next.secondary.map((a) => btn(label[a], run[a]))),
@@ -257,6 +264,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       if (sess.state !== s) return; // moved on while it played: the next render picks up from here
     }
     drawStep(true);
+    liveStep = () => drawStep(true);
 
     if (s.phase === 'over' && sess.solution && !root.querySelector('.finale')) {
       root.append(h('div', { class: 'finale' },
