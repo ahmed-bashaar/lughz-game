@@ -167,9 +167,9 @@ export class Board {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     // A dark edge keeps the name readable over any fill, the chosen room's red included.
-    c.lineWidth = u * 0.14;
+    c.lineWidth = u * 0.07;
     c.lineJoin = 'round';
-    c.strokeStyle = 'rgba(28,21,48,0.9)';
+    c.strokeStyle = 'rgba(28,21,48,0.55)';
     c.strokeText(nameOf(room), m.x * u, m.y * u - u * 0.9);
     c.fillStyle = '#f6ecd2';
     c.fillText(nameOf(room), m.x * u, m.y * u - u * 0.9);
