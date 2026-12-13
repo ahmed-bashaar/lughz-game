@@ -632,6 +632,9 @@ button:active:not(:disabled) { scale: .96; }
   .notes-handle { display: block; position: fixed; z-index: 16; top: calc(42% - 33px); inset-inline-end: 0; width: 42px; height: 130px; padding: 0;
     border: 0; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(-2px 3px 6px #000a); transition: inset-inline-end .3s ease; }
   .notes-handle img { display: block; width: 100%; height: 100%; }
+  /* A gutter for the tab beside the board (or picker) and the hand, so it never sits over them. */
+  .play :is(.stage, .hand-pane) { margin-inline-end: 44px; }
+  @media (orientation: landscape) { .play .step { margin-inline-end: calc(44px + .5rem); } } /* the tab is level with the step card there */
   .play.notes-open .notes-close { display: none; } /* the side tab closes it */
   [dir='rtl'] .notes-handle img { transform: scaleX(-1); }
   .notes-handle:hover { filter: drop-shadow(-2px 3px 6px #000a) brightness(1.12); }
