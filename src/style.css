@@ -657,3 +657,41 @@ button.hold span { position: relative; }
   .notebook { border-width: 28px 28px 30px; border-image-width: 34px; }
   .notebook h3 { font-size: .74rem; padding-inline: 1.1rem; margin-top: -26px; }
 }
+
+/* ================= Premium pass =================
+   Every box that floats over the scene is the same object: an indigo lacquer panel over lattice, in a gilt rim
+   with a fine inner rule and a khatam star pinned in each corner. */
+:root {
+  --gilt: linear-gradient(135deg, #f6dfa0, #8a6224 22%, #ffe9ae 48%, #9a7230 74%, #f3d99a);
+  --star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill='%23e8c56a' stroke='%236e4a16' stroke-width='.7'%3E%3Crect x='4.5' y='4.5' width='11' height='11'/%3E%3Crect x='4.5' y='4.5' width='11' height='11' transform='rotate(45 10 10)'/%3E%3C/g%3E%3Ccircle cx='10' cy='10' r='2' fill='%236e1f26'/%3E%3C/svg%3E");
+  --panel-shadow: inset 0 0 0 4px #120d24, inset 0 0 0 5px #c9a24a66, inset 0 30px 40px -30px #ffffff1c;
+  scrollbar-color: #8a6224 transparent; scrollbar-width: thin;
+}
+::selection { background: #d4a63c66; }
+.modal, .step, .lobby-side, .display-side {
+  position: relative; border: 2px solid transparent; border-radius: 14px;
+  background: radial-gradient(120% 80% at 50% 0%, #33285ee6, #1a1333f2 55%, #120d24f7) padding-box, url(/art/ui-lattice.webp) 0 0 / 256px padding-box, var(--gilt) border-box;
+  box-shadow: var(--panel-shadow), 0 0 0 1px #000a, 0 22px 50px #000c;
+}
+.modal::after, .step::after, .lobby-side::after, .display-side::after { content: ''; position: absolute; inset: 6px; pointer-events: none;
+  background: var(--star) 0 0 / 14px no-repeat, var(--star) 100% 0 / 14px no-repeat, var(--star) 0 100% / 14px no-repeat, var(--star) 100% 100% / 14px no-repeat; }
+.modal { padding: 1.6rem 1.4rem 1.4rem; }
+.step.mine { box-shadow: var(--panel-shadow), 0 0 0 1px #000a, 0 0 28px color-mix(in srgb, var(--c) 38%, transparent), 0 22px 50px #000c; }
+.modal-back { background: radial-gradient(closest-side, #0e0b1c99, #05030ce0); }
+@media (pointer: fine) { .modal-back { backdrop-filter: blur(4px); } }
+/* The board sits in a frame: gilt, walnut, gilt. */
+.board, .play .board { box-shadow: 0 0 0 2px #f3d99a, 0 0 0 6px #3a2410, 0 0 0 8px #c9a24a, 0 0 0 9px #000a, 0 24px 60px #000c; }
+.play .board-box { width: calc(min(100cqw, 100cqh) - 20px); }
+/* Cards: a lit top edge, and a lift under the pointer when they can be picked. */
+.card { border-color: #b8923f; box-shadow: inset 0 1px 0 #ffffff38, 0 0 0 1px #0008, 0 6px 14px #0007; }
+button.card:hover:not(:disabled, .sel) { transform: translateY(-4px); box-shadow: inset 0 1px 0 #ffffff38, 0 0 0 1px #f3d99a, 0 12px 22px #000b; }
+/* Setup: the choice stands in the middle of the courtyard, at a size worth choosing from. */
+.setup { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: .9rem; }
+.setup .cards { gap: .8rem; max-width: 26rem; } /* two even rows of three */
+.setup .cards .card { width: clamp(88px, 13vw, 128px); font-size: .9rem; }
+input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px #d4a63c40; }
+/* The one next step glows, slowly. */
+@media (prefers-reduced-motion: no-preference) {
+  .step button.primary, .curtain button.primary { animation: glow 2.6s ease-in-out infinite; }
+  @keyframes glow { 50% { filter: drop-shadow(0 0 9px #ffd36baa) brightness(1.07); } }
+}
