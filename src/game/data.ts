@@ -141,6 +141,9 @@ export function isOpening(p: XY, q: XY) {
   return DOORS.some((d) => (rp === d.room && same(q, d.cell)) || (rq === d.room && same(p, d.cell)));
 }
 
+/** Where each secret passage's trapdoor sits, in its room: clear of the room's name, on both boards. */
+export const TRAPDOORS: Partial<Record<Room, XY>> = { maktaba: { x: 4, y: 3 }, sath: { x: 13, y: 14 }, majlis: { x: 13, y: 3 }, matbakh: { x: 4, y: 14 } };
+
 // Corner rooms are linked by secret passages.
 export const PASSAGES: Partial<Record<Room, Room>> = {
   maktaba: 'sath',

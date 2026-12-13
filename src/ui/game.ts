@@ -73,6 +73,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const handPane = h('section', { class: 'hand-pane', 'aria-label': t('hand') });
   const drawer = h('aside', { class: 'drawer notes-pane' });
   const stage = h('div', { class: 'stage' }, board.el);
+  const toggles = audioToggles();
+  toggles.prepend(board.toggle);
   const more = opts.extras &&
     h('button', { class: 'icon more', 'aria-label': t('more'), title: t('more'), onclick: () =>
       modal<void>((close) => h('div', { class: 'more-menu' }, opts.extras!(), h('div', { class: 'actions' }, h('button', { onclick: () => close() }, t('close'))))) }, '⋯');
@@ -85,7 +87,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const handle = h('button', { class: 'notes-handle', 'aria-label': t('tabNotes'), title: t('tabNotes'), 'aria-expanded': 'false', onclick: () => setNotes(!root.classList.contains('notes-open')) },
     h('img', { src: asset('art/ui-notes-tab.webp'), alt: '' }));
   const root = h('main', { class: 'game play', 'data-tab': 'turn' },
-    h('header', { class: 'hud' }, seats, more, audioToggles()), stage, h('div', { class: 'dock' }, step, handPane), drawer, tabs, handle);
+    h('header', { class: 'hud' }, seats, more, toggles), stage, h('div', { class: 'dock' }, step, handPane), drawer, tabs, handle);
   const notesWatch = new Set<() => void>(); // open pickers, redrawn when the notebook changes
   function setNotes(open: boolean) {
     root.classList.toggle('notes-open', open);

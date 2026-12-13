@@ -309,6 +309,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
   const stage = h('div', { class: 'board-wrap' }, board.el);
   const scenes = sceneStage(stage, ctx.images, () => true, () => !board.is3D());
   const toggles = audioToggles();
+  toggles.prepend(board.toggle);
   const logo = h('img', { class: 'logo', src: asset(`art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`), alt: t('title') });
   // Parts of the side panel, each redrawn only when what it shows changed.
   const turn = h('div', { class: 'turn' }), seats = h('div', { class: 'seats' }), now = h('div', { class: 'now' }), foot = h('footer');

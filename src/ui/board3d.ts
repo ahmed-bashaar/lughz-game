@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {
-  COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, isOpening, roomAt, roomCentre, wallEdges,
+  COLORS, PASSAGES, ROOMS, ROOM_CELLS, ROOM_RECTS, ROOM_SPOTS, SIZE, SUSPECTS, isCorridor, isFountain, isOpening, roomAt, roomCentre, TRAPDOORS, wallEdges,
   type Room, type Suspect, type XY,
 } from '../game/data';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -21,6 +21,7 @@ import type { Images } from './board';
 import { model, modelsLoaded, shade, surface } from './models3d';
 import { furnish, grounds, plazaFountain } from './props3d';
 import { walkPath } from './path';
+import { plaqueCanvas } from './plaque';
 import { asset } from '../asset';
 
 const HALF = SIZE / 2;
@@ -271,6 +272,28 @@ function outline(cells: XY[], inset: number, width = 0.2) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g.scale(U, 1, U);
 }
+/** A square's rounded tile, `inset` inside it with corner radius `r`; with `rim`, only a ring that wide round its edge. */
+function roundTile(p: XY, inset: number, r: number, rim = 0) {
+  const box = (k: number, rr: number) => {
+    const [x, y, w] = [p.x + inset + k - HALF, p.y + inset + k - HALF, 1 - 2 * (inset + k)];
+    const sh = new THREE.Path();
+    sh.moveTo(x + rr, y);
+    sh.lineTo(x + w - rr, y), sh.quadraticCurveTo(x + w, y, x + w, y + rr);
+    sh.lineTo(x + w, y + w - rr), sh.quadraticCurveTo(x + w, y + w, x + w - rr, y + w);
+    sh.lineTo(x + rr, y + w), sh.quadraticCurveTo(x, y + w, x, y + w - rr);
+    sh.lineTo(x, y + rr), sh.quadraticCurveTo(x, y, x + rr, y);
+    return sh;
+  };
+  const shape = new THREE.Shape(box(0, r).getPoints(4));
+  if (rim) shape.holes.push(box(rim, Math.max(0, r - rim)));
+  return bare(new THREE.ShapeGeometry(shape, 4).rotateX(Math.PI / 2)).scale(U, 1, U); // the shape's y runs down the board
+}
+/** Positions only, unindexed, so tiles, room floors and ribbons merge into one mesh. */
+function bare(g: THREE.BufferGeometry) {
+  const out = g.index ? g.toNonIndexed() : g;
+  for (const k of Object.keys(out.attributes)) if (k !== 'position') out.deleteAttribute(k);
+  return out;
+}
 const dieFaces = new Map<number, THREE.Texture>();
 /** Ivory die face with `n` pips, matching the 2D die. */
 function dieFace(n: number) {
@@ -379,80 +402,11 @@ const PLINTH = [[0, 0], [0.4, 0], [0.41, 0.03], [0.39, 0.06], [0.35, 0.08], [0.3
 
 type Piece = { obj: THREE.Object3D; card: THREE.Object3D; tilt: THREE.Object3D; land: number; phase: number; key: string; path: THREE.Vector3[]; seg: number; hop: boolean; tunnel?: [Room, Room];
   walk?: { cum: number[]; t: number; dur: number } }; // a walk: distance along the path at each point, time so far, total time
-/** Where each secret passage's trapdoor sits: a free corner of the room, clear of doors and furniture. */
-const TRAPS: Partial<Record<Room, XY>> = { maktaba: { x: 4, y: 3 }, sath: { x: 13, y: 14 }, majlis: { x: 13, y: 3 }, matbakh: { x: 4, y: 14 } };
 const TUNNEL_DEPTH = -2.4; // deep enough to drop out of sight under the floor
 
-/** The plaque outline: scalloped corners and a rounded tab at each end, like the brass nameplates in the UI. */
-function plaquePath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, b: number) {
-  const m = y + h / 2;
-  g.beginPath();
-  g.moveTo(x + r, y);
-  g.lineTo(x + w - r, y);
-  g.arc(x + w, y, r, Math.PI, Math.PI / 2, true);
-  g.lineTo(x + w, m - b);
-  g.arc(x + w, m, b, -Math.PI / 2, Math.PI / 2);
-  g.lineTo(x + w, y + h - r);
-  g.arc(x + w, y + h, r, -Math.PI / 2, -Math.PI, true);
-  g.lineTo(x + r, y + h);
-  g.arc(x, y + h, r, 0, -Math.PI / 2, true);
-  g.lineTo(x, m + b);
-  g.arc(x, m, b, Math.PI / 2, (3 * Math.PI) / 2);
-  g.lineTo(x, y + r);
-  g.arc(x, y, r, Math.PI / 2, 0, true);
-  g.closePath();
-}
-
-/** A room's name on an indigo plaque with a gold rim, in the heading face. */
+/** A room's name on its plaque, as a texture. */
 function labelTexture(text: string, lit = false, red = false) {
-  const px = 52;
-  const font = `700 ${px}px "Reem Kufi", Cinzel, serif`;
-  const c = document.createElement('canvas');
-  const g = c.getContext('2d')!;
-  g.font = font;
-  const B = 16; // room for the end tabs and the shadow
-  const H = 104;
-  const W = Math.ceil(g.measureText(text).width) + 2 * 58;
-  c.width = W + 2 * B;
-  c.height = H + 2 * B;
-  const [x, y] = [B, B - 3];
-  g.save();
-  g.shadowColor = 'rgba(0,0,0,0.6)';
-  g.shadowBlur = 10;
-  g.shadowOffsetY = 4;
-  const fill = g.createLinearGradient(0, y, 0, y + H);
-  fill.addColorStop(0, red ? '#e0413a' : lit ? '#ffe7a0' : '#30265a');
-  fill.addColorStop(1, red ? '#7d1414' : lit ? '#c4932f' : '#171029');
-  g.fillStyle = fill;
-  plaquePath(g, x, y, W, H, 18, 12);
-  g.fill();
-  g.restore();
-  const gold = g.createLinearGradient(0, y, 0, y + H);
-  gold.addColorStop(0, '#ffe08a');
-  gold.addColorStop(0.5, '#d4a63c');
-  gold.addColorStop(1, '#8f611c');
-  g.strokeStyle = gold;
-  g.lineWidth = 5;
-  g.stroke();
-  plaquePath(g, x + 9, y + 9, W - 18, H - 18, 12, 7);
-  g.lineWidth = 1.5;
-  g.globalAlpha = 0.75;
-  g.stroke();
-  g.globalAlpha = 1;
-  for (const rx of [x + 20, x + W - 20]) {
-    g.fillStyle = gold;
-    g.beginPath();
-    g.arc(rx, y + H / 2, 4.5, 0, Math.PI * 2);
-    g.fill();
-  }
-  g.font = font;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  if (red) lit = false; // cream letters on red, like the unlit plaque
-  g.fillStyle = lit ? 'rgba(255,248,220,0.6)' : 'rgba(0,0,0,0.55)';
-  g.fillText(text, c.width / 2, y + H / 2 + 3);
-  g.fillStyle = lit ? '#2a1d4a' : '#f6ecd2';
-  g.fillText(text, c.width / 2, y + H / 2 + 1);
+  const c = plaqueCanvas(text, lit, red);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -619,9 +573,9 @@ export class Board3D {
       const piece = this.pieces.get(who)!;
       const key = JSON.stringify(p);
       const from: Pos | undefined = piece.key ? JSON.parse(piece.key) : undefined;
-      if (key !== piece.key && tunnelled.has(who) && from && inRoom(from) && inRoom(p) && TRAPS[from.room] && TRAPS[p.room]) {
+      if (key !== piece.key && tunnelled.has(who) && from && inRoom(from) && inRoom(p) && TRAPDOORS[from.room] && TRAPDOORS[p.room]) {
         // Down through one trapdoor, along the tunnel out of sight, up through the other.
-        const [a, b] = [TRAPS[from.room]!, TRAPS[p.room]!].map((c) => at(c.x + 0.5, c.y + 0.5));
+        const [a, b] = [TRAPDOORS[from.room]!, TRAPDOORS[p.room]!].map((c) => at(c.x + 0.5, c.y + 0.5));
         this.moveTo(piece, [a, a.clone().setY(TUNNEL_DEPTH), b.clone().setY(TUNNEL_DEPTH), b, target], false);
         piece.tunnel = [from.room, p.room];
       } else if (key !== piece.key && walked.has(who) && from) {
@@ -949,14 +903,11 @@ export class Board3D {
       moving = true;
     }
     if (this.idlers.length && !this.burst && ![...this.pieces.values()].some((p) => p.path.length)) this.idlers.splice(0).forEach((r) => r());
-    const pulse = 0.75 + 0.25 * Math.sin(now / 400);
-    const [line, wash] = this.marks.children as THREE.Mesh[];
     if (this.gem.visible) {
       // Floats over the square, turning slowly and bobbing.
       this.gem.position.y = this.gem.userData.bob + 0.1 * Math.sin(now / 300);
       this.gem.rotation.y = now / 400;
     }
-    if (line) ((line.material as THREE.MeshBasicMaterial).opacity = pulse, ((wash.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.14 * pulse));
 
     const s = this.getState();
     const active = s.players[s.turn];
@@ -1005,17 +956,7 @@ export class Board3D {
     if (JSON.stringify(p) === JSON.stringify(this.hover)) return;
     this.hover = p;
     this.canvas.classList.toggle('can-pick', !!p);
-    clear(this.hot);
-    if (p) {
-      // The choice under the pointer: a brighter, wider rim and a stronger wash.
-      const rim = new THREE.Mesh(inRoom(p) ? outline(ROOM_CELLS[p.room], 0.2, 0.3) : outline([p], 0.06, 0.26),
-        new THREE.MeshBasicMaterial({ map: glowLine(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }));
-      const wash = new THREE.Mesh(inRoom(p) ? cellsGeometry(ROOM_CELLS[p.room]) : cellsGeometry([p], undefined, 0.12),
-        new THREE.MeshBasicMaterial({ color: '#fff0c0', transparent: true, opacity: inRoom(p) ? 0.22 : 0.4, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-      rim.position.y = 0.04;
-      wash.position.y = 0.032;
-      this.hot.add(rim, wash);
-    }
+    this.drawMarks(); // the choice under the pointer is drawn brighter
     this.onHover?.(p);
     this.dirty = true;
   }
@@ -1168,7 +1109,7 @@ export class Board3D {
         this.scene.add(shell, ceiling);
       }
 
-      const trap = TRAPS[room];
+      const trap = TRAPDOORS[room];
       if (PASSAGES[room] && trap) this.buildTrapdoor(room, trap);
     }
 
@@ -1450,34 +1391,32 @@ export class Board3D {
     clear(this.marks);
     this.gem.visible = false;
     if (!this.highlights.length) return;
-    // A soft gold outline round each square on offer, and round the whole of each room (a room is one tile).
-    const m = new THREE.Mesh(
-      mergeGeometries(this.highlights.map((h) => (inRoom(h) ? outline(ROOM_CELLS[h.room], 0.22) : outline([h], 0.1))))!,
-      new THREE.MeshBasicMaterial({ map: glowLine(), transparent: true, depthWrite: false, side: THREE.DoubleSide }),
-    );
-    m.position.y = 0.035;
-    const wash = new THREE.Mesh(
-      mergeGeometries(this.highlights.map((h) => (inRoom(h) ? cellsGeometry(ROOM_CELLS[h.room]) : cellsGeometry([h], undefined, 0.12))))!,
-      new THREE.MeshBasicMaterial({ color: '#ffd36b', transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }),
-    );
-    wash.position.y = 0.03;
-    this.marks.add(m, wash);
-    const sel = this.selected && this.highlights.find((h) => JSON.stringify(h) === JSON.stringify(this.selected));
-    if (sel) {
-      // The chosen square or room, unlike the gold choices around it: a red rim and wash, and a red label for a room or a gem over a square,
-      // until the move is made or another is chosen.
-      const flat = { transparent: true, depthWrite: false, toneMapped: false } as const;
-      const rim = new THREE.Mesh(inRoom(sel) ? outline(ROOM_CELLS[sel.room], 0.22, 0.22) : outline([sel], 0.04, 0.12), new THREE.MeshBasicMaterial({ color: '#ff2a2a', side: THREE.DoubleSide, ...flat }));
-      const fill = new THREE.Mesh(inRoom(sel) ? cellsGeometry(ROOM_CELLS[sel.room]) : cellsGeometry([sel], undefined, 0.08), new THREE.MeshBasicMaterial({ color: '#ff2a2a', opacity: inRoom(sel) ? 0.45 : 0.6, ...flat }));
-      rim.position.y = 0.045;
-      fill.position.y = 0.036;
-      this.marks.add(rim, fill);
-      if (!inRoom(sel)) {
-        // A square has no label to turn red: a ruby floats over it instead.
-        this.gem.visible = true;
-        this.gem.position.copy(at(sel.x + 0.5, sel.y + 0.5, 1.75)); // the point hangs half a square over the tile
-        this.gem.userData.bob = this.gem.position.y;
-      }
+    // As on the flat board: gold, brighter under the pointer, red once chosen. A square is a rounded tile with a fine rim;
+    // a room one unbroken fill with a band just inside its whole edge.
+    const key = (p?: Pos) => JSON.stringify(p);
+    const sel = this.selected && this.highlights.find((h) => key(h) === key(this.selected));
+    const looks = [
+      { of: (h: Pos) => h !== sel && key(h) !== key(this.hover), fill: '#ffbe3c', alpha: 0.42, rim: '#ffd66b' },
+      { of: (h: Pos) => h !== sel && key(h) === key(this.hover), fill: '#ffd66b', alpha: 0.75, rim: '#fff0c0' },
+      { of: (h: Pos) => h === sel, fill: '#e61e2d', alpha: 0.38, rim: '#ff2a2a' },
+    ];
+    const flat = { transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide } as const;
+    for (const { of, fill, alpha, rim } of looks) {
+      const hs = this.highlights.filter(of);
+      if (!hs.length) continue;
+      const fills = new THREE.Mesh(mergeGeometries(hs.map((h) => (inRoom(h) ? bare(cellsGeometry(ROOM_CELLS[h.room])) : roundTile(h, 0.08, 0.14))))!,
+        new THREE.MeshBasicMaterial({ color: fill, opacity: alpha, ...flat }));
+      const rims = new THREE.Mesh(mergeGeometries(hs.map((h) => (inRoom(h) ? bare(outline(ROOM_CELLS[h.room], 0.05, 0.1)) : roundTile(h, 0.08, 0.14, 0.05))))!,
+        new THREE.MeshBasicMaterial({ color: rim, ...flat }));
+      fills.position.y = 0.03;
+      rims.position.y = 0.036;
+      this.marks.add(fills, rims);
+    }
+    if (sel && !inRoom(sel)) {
+      // A square has no label to turn red: a ruby floats over it instead.
+      this.gem.visible = true;
+      this.gem.position.copy(at(sel.x + 0.5, sel.y + 0.5, 1.75)); // the point hangs half a square over the tile
+      this.gem.userData.bob = this.gem.position.y;
     }
   }
 

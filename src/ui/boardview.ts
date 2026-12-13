@@ -6,7 +6,11 @@ import type { Board3D } from './board3d';
 import { h } from './dom';
 
 /** The board, in 3D by default with the flat 2D board as fallback and a toggle between them.
- * The 3D board loads lazily so the 2D one shows at once. `flatOnly` keeps it 2D with no toggle: a phone beside a TV. */
+ * The 3D board loads lazily so the 2D one shows at once. `flatOnly` keeps it 2D with no toggle: a phone beside a TV.
+ * The toggle is a plaque like the sound and music ones: the caller puts it with them, off the board. */
+const CUBE = '<path d="M12 2.5l8.5 4.75v9.5L12 21.5l-8.5-4.75v-9.5z"/><path d="M12 21.5V12M20.5 7.25L12 12 3.5 7.25"/>';
+const FLAT = '<rect x="3.5" y="3.5" width="17" height="17" rx="1.5"/><path d="M3.5 9.17h17M3.5 14.83h17M9.17 3.5v17M14.83 3.5v17"/>';
+
 export class BoardView {
   readonly el: HTMLElement;
   highlights: Pos[] = [];
@@ -15,7 +19,7 @@ export class BoardView {
   selected?: Pos; // the square or room chosen, waiting for the move to be confirmed
   private flat: Board;
   private deep?: Board3D;
-  private btn: HTMLButtonElement;
+  readonly toggle: HTMLButtonElement;
   private forced = false;
 
   constructor(private getState: () => State, private images: Images, private flatOnly = () => false) {
@@ -24,8 +28,8 @@ export class BoardView {
     for (const i of Object.values(images)) if (i && !i.complete) i.addEventListener('load', () => this.flat.draw(), { once: true });
     this.flat.onPick = (p) => this.onPick?.(p);
     this.flat.onHover = (p) => this.onHover?.(p);
-    this.btn = h('button', { class: 'board-toggle', onclick: () => this.use(this.deep ? '2d' : '3d') }) as HTMLButtonElement;
-    this.el = h('div', { class: 'board-box' }, this.flat.canvas, this.btn);
+    this.toggle = h('button', { class: 'icon board-toggle', onclick: () => this.use(this.deep ? '2d' : '3d') }) as HTMLButtonElement;
+    this.el = h('div', { class: 'board-box' }, this.flat.canvas);
     this.forced = this.flatOnly(); // a TV's controller never builds the 3D board: compiling it stalls the phone mid-deal
     this.use(this.forced || store.get('board') === '2d' ? '2d' : '3d', false);
   }
@@ -51,9 +55,11 @@ export class BoardView {
   }
 
   private show(mode: '2d' | '3d') {
-    this.btn.textContent = mode === '3d' ? t('board2d') : t('board3d');
-    this.btn.hidden = this.forced;
-    this.el.replaceChildren(this.deep?.canvas ?? this.flat.canvas, this.btn);
+    // The icon shows the board a tap switches to.
+    const label = mode === '3d' ? t('board2d') : t('board3d');
+    this.toggle.innerHTML = `<svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${mode === '3d' ? FLAT : CUBE}</svg>`;
+    Object.assign(this.toggle, { title: label, ariaLabel: label, hidden: this.forced });
+    this.el.replaceChildren(this.deep?.canvas ?? this.flat.canvas);
     this.draw();
   }
 
