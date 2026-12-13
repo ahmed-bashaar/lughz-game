@@ -221,10 +221,11 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     // The step card. While a scene plays it shows only whose turn it is; its buttons arrive once the scene is over.
     const drawStep = (live: boolean) => {
       const hint = status || waiting || !next?.pickSquare ? hintNow : chosen ? t('confirmMove') : t('pickMove');
-      const key = `${title}|${(live || status) && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare, JSON.stringify(chosen)].join() : ''}`;
+      // Picking a square changes the card in place; only a new step slides it in again.
+      const key = `${title}|${(live || status) && hintNow}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
       step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
       step.classList.toggle('mine', live && !!next);
-      if (!redraw(step, [key, s.log.length, live && next?.pickSquare && s.roll], () => [
+      if (!redraw(step, [key, hint, JSON.stringify(chosen), s.log.length, live && next?.pickSquare && s.roll], () => [
         h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), (live || status) && hint && h('small', {}, hint)),
         live && next?.pickSquare && diceEl(s),
         live && next?.pickSquare && chosen && h('div', { class: 'actions' }, btn(t('moveHere'), () => chosen && sess.send({ t: 'move', to: chosen }), 'primary')),

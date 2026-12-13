@@ -19,6 +19,9 @@ export class Board {
   onPick?: (p: Pos) => void;
   images: Images = {};
   private drawn = ''; // what the canvas last showed: the same again isn't repainted
+  private gemAt?: XY; // the chosen square the ruby hangs over
+  private under?: ImageData; // that square as painted beneath the ruby
+  private spinning = false;
 
   constructor(private getState: () => State) {
     this.canvas.className = 'board';
@@ -125,7 +128,23 @@ export class Board {
         const p = ROOM_SPOTS[room][i + 1];
         this.drawToken(who, (p.x + 0.5) * u, (p.y + 0.5) * u, u * 0.48, s);
       });
-    if (sel && !inRoom(sel)) this.drawGem(sel);
+    this.gemAt = sel && !inRoom(sel) ? sel : undefined;
+    if (!this.gemAt) return;
+    // Keep the tile as painted, so each frame of the gem's spin and float repaints only that square.
+    const g = this.gemAt;
+    this.under = c.getImageData(Math.floor(g.x * u), Math.floor(g.y * u), Math.ceil(u) + 1, Math.ceil(u) + 1);
+    this.drawGem(g, performance.now());
+    if (!this.spinning && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.spinning = true;
+      const frame = (now: number) => {
+        const p = this.gemAt;
+        if (!p || !this.under || !this.canvas.isConnected) return void (this.spinning = false);
+        c.putImageData(this.under, Math.floor(p.x * this.cell), Math.floor(p.y * this.cell));
+        this.drawGem(p, now);
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }
   }
 
   private drawRoom(room: Room) {
@@ -176,13 +195,20 @@ export class Board {
   }
 
   /** The chosen square's marker: a small cut ruby in the middle of the tile. */
-  private drawGem(p: XY) {
+  /** The ruby over the chosen square, spinning and floating as on the 3D board (same rates): it rises off its shadow and turns. */
+  private drawGem(p: XY, now: number) {
     const c = this.ctx;
     const u = this.cell;
-    const [x, y, r] = [(p.x + 0.5) * u, (p.y + 0.5) * u, u * 0.3];
+    const lift = 0.5 + 0.5 * Math.sin(now / 300);
+    const [x, y, r] = [(p.x + 0.5) * u, (p.y + 0.5) * u - u * (0.06 + 0.06 * lift), u * 0.3];
+    c.beginPath();
+    c.ellipse((p.x + 0.5) * u, (p.y + 0.62) * u, r * (0.85 - 0.15 * lift), r * (0.4 - 0.08 * lift), 0, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(40,6,16,0.35)';
+    c.fill();
     // A brilliant seen from above: an octagon girdle round a smaller table, facets between.
+    const spin = Math.PI / 8 + now / 400;
     const ring = (k: number, rot: number) => Array.from({ length: 8 }, (_, i) => [x + k * Math.cos(rot + (i * Math.PI) / 4), y + k * Math.sin(rot + (i * Math.PI) / 4)]);
-    const girdle = ring(r, Math.PI / 8), table = ring(r * 0.55, Math.PI / 8);
+    const girdle = ring(r, spin), table = ring(r * 0.55, spin);
     const path = (pts: number[][]) => (c.beginPath(), pts.forEach(([a, b], i) => (i ? c.lineTo(a, b) : c.moveTo(a, b))), c.closePath());
     path(girdle);
     const g = c.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
