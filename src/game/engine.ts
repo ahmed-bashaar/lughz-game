@@ -128,7 +128,7 @@ function walk(s: State, who: Suspect, steps: number): Pos[] {
   };
   if (inRoom(from)) {
     for (const d of DOORS) {
-      if (d.room === from.room && !blocked(s, d.cell, who) && !seen.has(key(d.cell))) {
+      if (d.room === from.room && !seen.has(key(d.cell))) {
         seen.add(key(d.cell));
         frontier.push(d.cell);
       }
@@ -140,17 +140,18 @@ function walk(s: State, who: Suspect, steps: number): Pos[] {
     frontier.push(from);
   }
   // `frontier` cells have been reached with `steps` left.
-  for (const c of frontier) if (!samePos(c, from)) out.push(c);
+  // Pieces never block: a walk passes through them, it just cannot end on one. Rooms hold any number.
+  for (const c of frontier) if (!samePos(c, from) && !blocked(s, c, who)) out.push(c);
   for (const c of frontier) enter(c, steps);
   while (steps > 0 && frontier.length) {
     steps -= 1;
     const next: XY[] = [];
     for (const c of frontier) {
       for (const n of neighbours(c)) {
-        if (!isCorridor(n) || seen.has(key(n)) || blocked(s, n, who)) continue;
+        if (!isCorridor(n) || seen.has(key(n))) continue;
         seen.add(key(n));
         next.push(n);
-        out.push(n);
+        if (!blocked(s, n, who)) out.push(n);
       }
     }
     for (const c of next) enter(c, steps);

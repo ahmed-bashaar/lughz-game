@@ -42,11 +42,25 @@ describe('movement', () => {
     expect(reachable(s, 'qurmuz', 1)).not.toContainEqual({ x: 15, y: 7 });
     expect(reachable(s, 'qurmuz', 2)).toEqual(expect.arrayContaining([{ x: 15, y: 7 }, { x: 14, y: 10 }]));
   });
-  it("is blocked by other players' tokens", () => {
+  it("passes through other players' tokens but never stops on one", () => {
     const s = newGame(['qurmuz', 'lulu', 'zumurrud', 'kahraman'].map((suspect, i) => ({ id: String(i), suspect: suspect as 'lulu' })));
     s.tokens.lulu = { x: 10, y: 10 };
-    s.tokens.zumurrud = { x: 11, y: 9 }; // kahraman starts at (12,10)
-    expect(reachable(s, 'qurmuz', 6)).toEqual([]);
+    s.tokens.zumurrud = { x: 11, y: 9 }; // kahraman starts at (12,10); the fountain is south
+    expect(reachable(s, 'qurmuz', 1)).toEqual([]);
+    const r = reachable(s, 'qurmuz', 2);
+    expect(r).toEqual(expect.arrayContaining([{ x: 9, y: 10 }, { x: 11, y: 8 }, { x: 13, y: 10 }]));
+    for (const c of [{ x: 10, y: 10 }, { x: 11, y: 9 }, { x: 12, y: 10 }]) expect(r).not.toContainEqual(c);
+  });
+  it('leaves a room through a door a piece stands on, and shares rooms', () => {
+    const s = newGame(['qurmuz', 'lulu', 'zumurrud'].map((suspect, i) => ({ id: String(i), suspect: suspect as 'lulu' })));
+    s.tokens.qurmuz = { room: 'qaa' };
+    s.tokens.lulu = { x: 16, y: 7 }; // on one of the qaa's doors
+    const r = reachable(s, 'qurmuz', 2);
+    expect(r).not.toContainEqual({ x: 16, y: 7 });
+    expect(r).toContainEqual({ x: 16, y: 6 }); // through lulu's door
+    s.tokens.lulu = { room: 'majlis' };
+    s.tokens.qurmuz = { x: 15, y: 6 }; // next to the majlis door at (15,5)
+    expect(reachable(s, 'qurmuz', 2)).toContainEqual({ room: 'majlis' });
   });
   it('is not blocked by pieces nobody plays', () => {
     const s = game(); // lulu, zumurrud and kahraman are not playing
