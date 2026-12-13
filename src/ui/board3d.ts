@@ -92,15 +92,16 @@ function doorArch(h: number) {
   if (hit) return hit;
   const spring = Math.min(ARCH_SPRING, h - 0.62); // a low wall springs its arch lower, so the point stays inside the wall
   const wall = new THREE.Shape([
-    new THREE.Vector2(-0.5, 0), new THREE.Vector2(-ARCH_R, 0), ...archPoints(ARCH_R, spring),
-    new THREE.Vector2(ARCH_R, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0.5, h), new THREE.Vector2(-0.5, h),
+    new THREE.Vector2(-U / 2, 0), new THREE.Vector2(-ARCH_R, 0), ...archPoints(ARCH_R, spring),
+    new THREE.Vector2(ARCH_R, 0), new THREE.Vector2(U / 2, 0), new THREE.Vector2(U / 2, h), new THREE.Vector2(-U / 2, h),
   ]);
   const band = new THREE.Shape([...archPoints(ARCH_R + 0.05, spring), ...archPoints(ARCH_R, spring).reverse()]);
   const extrude = (sh: THREE.Shape, d: number) => new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
   // Slightly thinner than the wall, so its faces never fight the walls beside it.
   // An alfiz: the gilt frame squaring off the arch, as over Andalusian and Maghrebi doors.
   const top = Math.min(spring + 0.62, h - 0.1);
-  const frame = [[-0.445, top / 2, 0.03, top], [0.445, top / 2, 0.03, top], [0, top, 0.92, 0.03]].map(([x, y, w, fh]) => new THREE.BoxGeometry(w, fh, 0.17).translate(x, y, 0).toNonIndexed());
+  const fx = ARCH_R + 0.17; // the frame's sides, a little outside the arch's widest point
+  const frame = [[-fx, top / 2, 0.03, top], [fx, top / 2, 0.03, top], [0, top, 2 * fx + 0.03, 0.03]].map(([x, y, w, fh]) => new THREE.BoxGeometry(w, fh, 0.17).translate(x, y, 0).toNonIndexed());
   const arch = { wall: extrude(wall, 0.13), trim: mergeGeometries([extrude(band, 0.17), ...frame])! };
   archCache.set(h, arch);
   return arch;
@@ -1166,9 +1167,9 @@ export class Board3D {
             const e = at(c.x + 0.5 + dx / 2, c.y + 0.5 + dy / 2);
             const box = (len: number, h: number, y: number, off = 0) =>
               roofTrim.push(new THREE.BoxGeometry(alongZ ? 0.12 : len, h, alongZ ? len : 0.12).translate(e.x + (alongZ ? 0 : off), y + h / 2, e.z + (alongZ ? off : 0)));
-            box(1.12, 0.16, TOP);
-            roofGilt.push(new THREE.BoxGeometry(alongZ ? 0.15 : 1.12, 0.02, alongZ ? 1.12 : 0.15).translate(e.x, TOP + 0.17, e.z)); // gilt coping under the merlons
-            for (const off of [-0.25, 0.25]) {
+            box(U + 0.12, 0.16, TOP);
+            roofGilt.push(new THREE.BoxGeometry(alongZ ? 0.15 : U + 0.12, 0.02, alongZ ? U + 0.12 : 0.15).translate(e.x, TOP + 0.17, e.z)); // gilt coping under the merlons
+            for (const off of [-U / 4, U / 4]) {
               box(0.26, 0.07, TOP + 0.16, off);
               box(0.14, 0.08, TOP + 0.23, off);
             }
@@ -1234,25 +1235,26 @@ export class Board3D {
     const along = (vertical: boolean, len: number, h: number, thick: number, c: THREE.Vector3, y: number, off = 0) =>
       new THREE.BoxGeometry(vertical ? thick : len, h, vertical ? len : thick).translate(c.x + (vertical ? 0 : off), y + h / 2, c.z + (vertical ? off : 0));
     const fence = (vertical: boolean, c: THREE.Vector3) => {
-      railStone.push(along(vertical, 1.04, 0.16, 0.18, c, 0));
-      for (let i = 0; i < 6; i++) railIron.push(along(vertical, 0.03, 0.6, 0.03, c, 0.16, -0.42 + i * 0.168));
-      solid.caps.push(along(vertical, 1.04, 0.04, 0.06, c, 0.76));
-      for (const off of [-0.5, 0.5]) railStone.push(along(vertical, 0.1, 0.84, 0.1, c, 0, off));
+      railStone.push(along(vertical, U + 0.04, 0.16, 0.18, c, 0));
+      for (let i = 0; i < 8; i++) railIron.push(along(vertical, 0.03, 0.6, 0.03, c, 0.16, -U / 2 + 0.1 + (i * (U - 0.2)) / 7));
+      solid.caps.push(along(vertical, U + 0.04, 0.04, 0.06, c, 0.76));
+      for (const off of [-U / 2, U / 2]) railStone.push(along(vertical, 0.1, 0.84, 0.1, c, 0, off));
     };
     // The ways in, for show: gateways from the walks into the garden and the courtyard, their iron gates swung open.
     const gate = (c: THREE.Vector3, inward: number) => {
       const gilt = (geo: THREE.BufferGeometry) => solid.caps.push(geo);
-      for (const off of [-0.5, 0.5]) {
+      const L = (U - 0.26) / 2; // each leaf fills half the way between the piers
+      for (const off of [-U / 2, U / 2]) {
         railStone.push(along(true, 0.26, 1.3, 0.26, c, 0, off));
         gilt(along(true, 0.32, 0.06, 0.32, c, 1.3, off));
         gilt(new THREE.SphereGeometry(0.07, 12, 8).translate(c.x, 1.43, c.z + off));
         // A leaf hinged on the pier, opened inward.
-        const leaf = [along(true, 0.42, 0.035, 0.035, c, 0.1), along(true, 0.42, 0.035, 0.035, c, 0.95), ...[0, 1, 2, 3].map((i) => along(true, 0.025, 0.85, 0.025, c, 0.1, -0.19 + i * 0.127))];
+        const leaf = [along(true, L, 0.035, 0.035, c, 0.1), along(true, L, 0.035, 0.035, c, 0.95), ...[0, 1, 2, 3, 4].map((i) => along(true, 0.025, 0.85, 0.025, c, 0.1, -L / 2 + 0.03 + (i * (L - 0.06)) / 4))];
         for (const g of leaf)
-          railIron.push(g.translate(-c.x, 0, -c.z - 0.21).rotateY(inward * (off > 0 ? -1.15 : -(Math.PI - 1.15))).translate(c.x, 0, c.z + off - Math.sign(off) * 0.13));
+          railIron.push(g.translate(-c.x, 0, -c.z - L / 2).rotateY(inward * (off > 0 ? -1.15 : -(Math.PI - 1.15))).translate(c.x, 0, c.z + off - Math.sign(off) * 0.13));
       }
-      railIron.push(new THREE.TorusGeometry(0.5, 0.03, 8, 24, Math.PI).rotateY(Math.PI / 2).translate(c.x, 1.3, c.z));
-      railStone.push(new THREE.BoxGeometry(0.5, 0.02, 1.0).translate(c.x - 0.2 * inward, 0.01, c.z)); // a threshold out to the walk
+      railIron.push(new THREE.TorusGeometry(U / 2, 0.03, 8, 24, Math.PI).rotateY(Math.PI / 2).translate(c.x, 1.3, c.z));
+      railStone.push(new THREE.BoxGeometry(0.5, 0.02, U).translate(c.x - 0.2 * inward, 0.01, c.z)); // a threshold out to the walk
     };
     // A two-step moulding under each wall's gilt cap.
     const cornice = (set: ReturnType<typeof parts>, w: number, d: number, c: THREE.Vector3, h: number) =>
@@ -1271,7 +1273,7 @@ export class Board3D {
     for (const { a, b } of wallEdges()) {
       const vertical = a.x !== b.x; // wall runs north-south along x = b.x
       const set = setFor(vertical, a);
-      const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
+      const [w, d] = vertical ? [0.14, U + 0.14] : [U + 0.14, 0.14];
       const c = vertical ? at(b.x, b.y + 0.5) : at(b.x + 0.5, b.y);
       if (openAir(a) && openAir(b)) {
         const g = vertical ? GATES.find((q) => q.x === b.x && q.y === b.y) : undefined;
@@ -1307,13 +1309,13 @@ export class Board3D {
             const c = vertical ? at(q.x, y + 0.5) : at(x + 0.5, q.y);
             if (openAir({ x, y }) && openAir(q)) {
               // A gateway in the railing: stone piers with gilt caps.
-              for (const off of [-0.5, 0.5]) {
+              for (const off of [-U / 2, U / 2]) {
                 railStone.push(along(vertical, 0.18, 0.95, 0.18, c, 0, off));
                 solid.caps.push(along(vertical, 0.24, 0.05, 0.24, c, 0.95, off));
               }
               continue;
             }
-            const [w, d] = vertical ? [0.14, 1.14] : [1.14, 0.14];
+            const [w, d] = vertical ? [0.14, U + 0.14] : [U + 0.14, 0.14];
             const place = (geo: THREE.BufferGeometry) => geo.clone().rotateY(vertical ? Math.PI / 2 : 0).translate(c.x, 0, c.z);
             const h = wallH({ x, y }, q);
             set.arches.push(place(doorArch(h).wall));
