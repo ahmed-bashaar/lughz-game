@@ -667,7 +667,7 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
           const who = e.s.suspect;
           scene('suggest', `room-${e.s.room}`, who, 4600,
             [pose(who, 'sneak', 'ghost'), pose(who, 'innocent', 'lead'), cards(e.s, 'slam', 'nervous'), h('div', { class: 'plaque' }, h('b', {}, t('whoWhatWhere')), line(said()))],
-            [[150, () => (tension(true), sfx('sting'))]]);
+            [[150, () => (tension(true), sfx('sting'))], [350, () => sfx('stamp', 0.45)], [800, () => sfx('stamp', 0.45)], [1250, () => sfx('stamp', 0.6)]]);
         }
         if (e.t === 'pass') scene('pass', room ? `room-${room}` : null, by, 1500, [pose(by, 'innocent', 'lead small'), h('b', { class: 'stamp no' }, '✗'), line(said())], [[200, () => sfx('tick', 0.6)]]);
         // The whisper: everyone sees a card change hands, face down.
