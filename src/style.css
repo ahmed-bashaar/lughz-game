@@ -675,7 +675,6 @@ button.hold span { position: relative; }
 }
 .modal::after, .step::after, .lobby-side::after, .display-side::after { content: ''; position: absolute; inset: 6px; pointer-events: none;
   background: var(--star) 0 0 / 14px no-repeat, var(--star) 100% 0 / 14px no-repeat, var(--star) 0 100% / 14px no-repeat, var(--star) 100% 100% / 14px no-repeat; }
-.modal { padding: 1.6rem 1.4rem 1.4rem; }
 .step.mine { box-shadow: var(--panel-shadow), 0 0 0 1px #000a, 0 0 28px color-mix(in srgb, var(--c) 38%, transparent), 0 22px 50px #000c; }
 .modal-back { background: radial-gradient(closest-side, #0e0b1c99, #05030ce0); }
 @media (pointer: fine) { .modal-back { backdrop-filter: blur(4px); } }
@@ -684,7 +683,7 @@ button.hold span { position: relative; }
 .play .board-box { width: calc(min(100cqw, 100cqh) - 20px); }
 /* Cards: a lit top edge, and a lift under the pointer when they can be picked. */
 .card { border-color: #b8923f; box-shadow: inset 0 1px 0 #ffffff38, 0 0 0 1px #0008, 0 6px 14px #0007; }
-button.card:hover:not(:disabled, .sel) { transform: translateY(-4px); box-shadow: inset 0 1px 0 #ffffff38, 0 0 0 1px #f3d99a, 0 12px 22px #000b; }
+@media (hover: hover) { button.card:hover:not(:disabled, .sel) { transform: translateY(-4px); box-shadow: inset 0 1px 0 #ffffff38, 0 0 0 1px #f3d99a, 0 12px 22px #000b; } }
 /* Setup: the choice stands in the middle of the courtyard, at a size worth choosing from. */
 .setup { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: .9rem; }
 .setup .cards { gap: .8rem; max-width: 26rem; } /* two even rows of three */
@@ -694,4 +693,20 @@ input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px #d
 @media (prefers-reduced-motion: no-preference) {
   .step button.primary, .curtain button.primary { animation: glow 2.6s ease-in-out infinite; }
   @keyframes glow { 50% { filter: drop-shadow(0 0 9px #ffd36baa) brightness(1.07); } }
+}
+
+/* Consistency: the same panel, plate and rule wherever the same kind of thing appears. */
+.home h2 { color: #3b2408; text-shadow: 0 1px 0 #fff7; width: fit-content; margin-inline: auto; font-size: 1.4rem; white-space: nowrap;
+  padding: .3em 2.4em .25em; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; filter: drop-shadow(0 3px 6px #000a); }
+.play .stage > .stepper.docked, .finale-card, .note-toast { border: 2px solid transparent; border-radius: 14px;
+  background: radial-gradient(120% 80% at 50% 0%, #33285ef2, #1a1333f7 55%, #120d24fa) padding-box, url(/art/ui-lattice.webp) 0 0 / 256px padding-box, var(--gilt) border-box;
+  box-shadow: var(--panel-shadow), 0 0 0 1px #000a, 0 22px 50px #000c; }
+.play .stage > .stepper.docked.solve { background: radial-gradient(120% 70% at 50% 0%, #5a1a1a, #2a0b10 60%, #14060a) padding-box, url(/art/ui-lattice.webp) 0 0 / 256px padding-box, var(--gilt) border-box; }
+.finale-card { padding: 1.8rem 2rem; max-width: min(92vw, 640px); }
+.note-toast { border-radius: 12px; padding: .6em 1.3em; }
+/* Boxes inside a panel: one quiet inset style. */
+.solution, .audit, .play .drawer .log, .members li { border: 1px solid #c9a24a55; border-radius: 10px; background: #0e0b1c99; box-shadow: inset 0 1px 6px #0008; }
+.seat span { border-color: #c9a24a; background: linear-gradient(#2a2148, #150f2a); box-shadow: 0 1px 3px #0009; }
+@media (max-width: 860px) {
+  .play .tabbar { border-top: 0; background: linear-gradient(#1f1838f5, #0c0918) padding-box, url(/art/ui-lattice.webp) 0 0 / 256px; box-shadow: inset 0 2px 0 #c9a24a, inset 0 3px 0 #3a2410, inset 0 4px 0 #8a622488, 0 -8px 20px #0008; }
 }
