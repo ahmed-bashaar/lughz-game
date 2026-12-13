@@ -317,8 +317,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('button', { class: `num ${num.includes(d) ? 'on' : ''}`, 'aria-pressed': String(num.includes(d)),
             onclick: pick(() => sess.setNote(`${k}#`, num.includes(d) ? num.replace(d, '') : [...num, d].sort().join(''))) }, d))));
     };
-    const rows = (title: string, cards: readonly Card[]) => [
-      h('tr', { class: 'cat' }, h('th', { colspan: String(others.length + 1) }, h('span', {}, title))),
+    const rows = (title: string, cards: readonly Card[], kind: string) => [
+      h('tr', { class: `cat cat-${kind}` }, h('th', { colspan: String(others.length + 1) }, h('span', {}, title))),
       ...cards.map((c) => {
         const row = grid.get(c)!;
         // Hard info locks the row: my card is a full line, a card shown to me a half-line (through the name).
@@ -353,7 +353,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const key = (cls: string, m: string, label: string) => h('li', {}, h('b', { class: `cell ${cls}` }, m), label);
     notesNode = h('section', { class: 'notebook' },
       h('h3', {}, t('notebook')),
-      h('table', {}, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS), rows(t('weapons'), WEAPONS), rows(t('rooms'), ROOMS))),
+      h('table', {}, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS, 'suspect'), rows(t('weapons'), WEAPONS, 'weapon'), rows(t('rooms'), ROOMS, 'room'))),
       h('footer', {},
         h('p', {}, t('noteHint')),
         h('ul', {}, key('m-v', '✓', t('noteHas')), key('m-x', '✕', t('noteNo')), key('m-q', '?', t('noteMaybe')), key('m-bang', '!', t('noteSure')),
