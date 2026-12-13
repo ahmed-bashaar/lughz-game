@@ -37,7 +37,8 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 
 .home, .setup { max-width: 760px; margin: 0 auto; padding: 2rem 1rem; text-align: center; position: relative; }
 /* Painted courtyard behind the home and setup screens; darkened toward the centre column for legibility. */
-.home::before, .setup::before, .lobby::before { content: ''; position: fixed; inset: 0; z-index: -1;
+/* Sized to the largest viewport and on its own layer: the address bar sliding away never resizes or repaints it. */
+.home::before, .setup::before, .lobby::before { content: ''; position: fixed; inset: 0 0 auto; height: 100lvh; z-index: -1; will-change: transform;
   background: linear-gradient(90deg, #0e0b1c22, #0e0b1ccc 32%, #0e0b1ce0 50%, #0e0b1ccc 68%, #0e0b1c22), url(/art/ui-home.webp) center / cover; }
 .home h1 { margin: 1.5rem 0 0; line-height: 0; }
 .home h1 .logo { width: min(46vw, 230px); height: auto; filter: drop-shadow(0 6px 14px #000c); }
