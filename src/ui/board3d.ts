@@ -564,6 +564,7 @@ export class Board3D {
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) this.pick(e);
       down = null;
     });
+    this.canvas.addEventListener('mousemove', (e) => this.canvas.classList.toggle('can-pick', !e.buttons && !!this.hitAt(e)));
     // Props that move on their own (fountain spray) carry userData.animate.
     this.scene.traverse((o) => o.userData.animate && this.animated.push(o.userData.animate));
     this.renderer.setAnimationLoop(() => this.tick());
@@ -571,6 +572,7 @@ export class Board3D {
 
   draw() {
     const s = this.getState();
+    if (!this.highlights.length) this.canvas.classList.remove('can-pick');
     this.drawMarks();
     if (this.labelLang !== nameOf('maktaba')) this.buildLabels();
 
@@ -891,6 +893,12 @@ export class Board3D {
   }
 
   private pick(e: PointerEvent) {
+    const hit = this.hitAt(e);
+    if (hit) this.onPick?.(hit);
+  }
+
+  /** The highlighted square under the pointer, if any. */
+  private hitAt(e: MouseEvent) {
     const r = this.canvas.getBoundingClientRect();
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
@@ -899,8 +907,7 @@ export class Board3D {
     const x = Math.floor(hitAt.x + HALF);
     const y = Math.floor(hitAt.z + HALF);
     const room = roomAt({ x, y });
-    const hit = this.highlights.find((h) => (inRoom(h) ? h.room === room : !room && h.x === x && h.y === y));
-    if (hit) this.onPick?.(hit);
+    return this.highlights.find((h) => (inRoom(h) ? h.room === room : !room && h.x === x && h.y === y));
   }
 
   private texture(key: string, onLoad?: (img: HTMLImageElement) => void) {

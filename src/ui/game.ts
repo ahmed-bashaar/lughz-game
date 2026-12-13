@@ -81,7 +81,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     h('button', { role: 'tab', 'data-tab': k, 'aria-selected': String(k === 'turn'), onclick: () => setTab(k) }, t(label))));
   // Always in reach, over pickers too: on phones it slides the notebook in from the side; wider screens show the notebook already.
   const handle = h('button', { class: 'notes-handle', 'aria-label': t('tabNotes'), title: t('tabNotes'), 'aria-expanded': 'false', onclick: () => setNotes(!root.classList.contains('notes-open')) },
-    h('img', { src: asset('art/ui-notebook-icon.svg'), alt: '' }));
+    h('img', { src: asset('art/ui-notes-tab.webp'), alt: '' }));
   const root = h('main', { class: 'game play', 'data-tab': 'turn' },
     h('header', { class: 'hud' }, seats, more, audioToggles()), stage, h('div', { class: 'dock' }, step, handPane), drawer, tabs, handle);
   let notesClosed: (() => void)[] = [];
@@ -181,7 +181,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     board.draw();
 
     const turnMoved = s.turn !== lastTurn;
-    redraw(seats, [s.turn, me, s.players.map((p) => [p.suspect, p.out])], () => s.players.map((p, i) =>
+    redraw(seats, [getLang(), s.turn, me, s.players.map((p) => [p.suspect, p.out])], () => s.players.map((p, i) =>
       h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
         portraitEl(images, p.suspect),
         h('span', {}, nameOf(p.suspect)))));
@@ -221,7 +221,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     };
 
     const hand = sess.hand();
-    if (redraw(handPane, hand, () => [
+    if (redraw(handPane, [getLang(), hand], () => [
         h('div', { class: `hand ${dealt ? '' : 'deal-in'}`, style: { '--n': String(hand.length) } },
           hand.map((c, i) => {
             const el = cardEl(c, images);
@@ -387,7 +387,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   // The pickers open the notebook drawer over themselves, and redraw circled cards once it closes.
   const help = {
     circled: (c: Card) => sess.notes()[c] === 'o',
-    notebook: () => new Promise<void>((r) => (notesClosed.push(r), setNotes(true))),
+    notebook: () => setNotes(true),
+    notesClosed: () => new Promise<void>((r) => notesClosed.push(r)),
   };
   async function suggest() {
     const room = (sess.state.tokens[sess.state.players[sess.me].suspect] as { room: Room }).room;

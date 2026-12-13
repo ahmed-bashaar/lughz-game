@@ -290,17 +290,17 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
     scenes.push(g);
     const lead = g.players[g.winner ?? g.turn];
     turn.style.setProperty('--c', COLORS[lead.suspect]);
-    redraw(turn, [lead.suspect, g.phase, g.winner, g.phase === 'move' && g.roll, g.turn], () => [
+    redraw(turn, [getLang(), lead.suspect, g.phase, g.winner, g.phase === 'move' && g.roll, g.turn], () => [
         portraitEl(ctx.images, lead.suspect, 'big'),
         h('strong', {}, g.phase === 'over'
           ? g.winner !== undefined ? `${t('winner')}: ${nameOf(lead.suspect)}` : t('noWinner')
           : `${t('turnOf')} ${nameOf(lead.suspect)}`),
         g.phase === 'move' && g.roll ? diceEl(g) : null]);
-    redraw(seats, [g.turn, g.players.map((p) => [p.suspect, p.out])], () =>
+    redraw(seats, [getLang(), g.turn, g.players.map((p) => [p.suspect, p.out])], () =>
         g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
           portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect)))));
     // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
-    redraw(now, [rs.phase, g.log.length, g.phase === 'over', Object.keys(rs.revealed).length], () => [
+    redraw(now, [getLang(), rs.phase, g.log.length, g.phase === 'over', Object.keys(rs.revealed).length], () => [
         rs.phase === 'done' || rs.phase === 'audit'
           ? [auditBlock(room), (() => {
               const env = auditRoom(rs).envelope;
@@ -309,7 +309,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
           : g.suggestion && g.phase !== 'over'
             ? h('div', { class: `cards now-cards ${fresh}` }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
             : h('ol', { class: `big-log ${fresh}` }, g.log.filter((e) => e.t !== 'end').slice(-2).map((e) => h('li', {}, describe(e, g))))]);
-    redraw(foot, [online, rs.code], () => [
+    redraw(foot, [getLang(), online, rs.code], () => [
         !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
         h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('newGame'))]);
   };

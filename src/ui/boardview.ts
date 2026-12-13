@@ -19,6 +19,7 @@ export class BoardView {
   constructor(private getState: () => State, private images: Images, private flatOnly = () => false) {
     this.flat = new Board(getState);
     this.flat.images = images;
+    for (const i of Object.values(images)) if (i && !i.complete) i.addEventListener('load', () => this.flat.draw(), { once: true });
     this.flat.onPick = (p) => this.onPick?.(p);
     this.btn = h('button', { class: 'board-toggle', onclick: () => this.use(this.deep ? '2d' : '3d') }) as HTMLButtonElement;
     this.el = h('div', { class: 'board-box' }, this.flat.canvas, this.btn);

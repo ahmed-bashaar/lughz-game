@@ -10,10 +10,10 @@ import { holdButton } from './hold';
 
 type Step = { label: string; options: readonly Card[] };
 
-/** `notebook` opens the player's notebook over the picker; circled cards are redrawn when it closes. */
-export type PickHelp = { circled: (c: Card) => boolean; notebook: () => Promise<void> };
+/** `notebook` opens the player's notebook over the picker; `notesClosed` resolves the next time it closes, however it was opened. */
+export type PickHelp = { circled: (c: Card) => boolean; notebook: () => void; notesClosed: () => Promise<void> };
 
-function stepper(images: Images, cls: string, title: string, steps: Step[], { circled, notebook }: PickHelp,
+function stepper(images: Images, cls: string, title: string, steps: Step[], { circled, notebook, notesClosed }: PickHelp,
   summary: (picks: Card[], close: (v: Card[] | null) => void) => Node[]): Promise<Card[] | null> {
   return modal<Card[] | null>((close) => {
     const picks: Card[] = [];
@@ -23,7 +23,7 @@ function stepper(images: Images, cls: string, title: string, steps: Step[], { ci
       const step = steps[at];
       const head = [h('h3', {}, title), h('small', { class: 'step-of' }, fmt('stepOf', { n: Math.min(at + 1, steps.length), m: steps.length }))];
       const nav = h('div', { class: 'actions' },
-        h('button', { type: 'button', onclick: async () => (await notebook(), draw()) }, t('tabNotes')),
+        h('button', { class: 'open-notes', type: 'button', onclick: notebook }, t('tabNotes')),
         h('button', { type: 'button', onclick: () => close(null) }, t('cancel')));
       box.replaceChildren(...(step
         ? [...head, h('h4', {}, step.label),
@@ -36,6 +36,9 @@ function stepper(images: Images, cls: string, title: string, steps: Step[], { ci
       box.classList.add('turn-in');
     };
     draw();
+    // Circled cards change in the notebook: redraw each time it closes, while this picker is open.
+    const watch = (): unknown => notesClosed().then(() => box.isConnected && (draw(), watch()));
+    watch();
     return box;
   }).then((v) => v ?? null);
 }

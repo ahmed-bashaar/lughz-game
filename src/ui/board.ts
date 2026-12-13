@@ -19,14 +19,18 @@ export class Board {
 
   constructor(private getState: () => State) {
     this.canvas.className = 'board';
-    this.canvas.addEventListener('click', (e) => {
+    const hitAt = (e: MouseEvent) => {
       const r = this.canvas.getBoundingClientRect();
       const x = Math.floor(((e.clientX - r.left) / r.width) * SIZE);
       const y = Math.floor(((e.clientY - r.top) / r.height) * SIZE);
       const room = roomAt({ x, y });
-      const hit = this.highlights.find((h) => (inRoom(h) ? h.room === room : !room && h.x === x && h.y === y));
+      return this.highlights.find((h) => (inRoom(h) ? h.room === room : !room && h.x === x && h.y === y));
+    };
+    this.canvas.addEventListener('click', (e) => {
+      const hit = hitAt(e);
       if (hit) this.onPick?.(hit);
     });
+    this.canvas.addEventListener('mousemove', (e) => this.canvas.classList.toggle('can-pick', !!hitAt(e)));
     new ResizeObserver(() => this.draw()).observe(this.canvas);
   }
 
@@ -40,6 +44,7 @@ export class Board {
     this.cell = this.canvas.width / SIZE;
     const u = this.cell;
     const s = this.getState();
+    if (!this.highlights.length) this.canvas.classList.remove('can-pick');
     const key = JSON.stringify([this.canvas.width, s.tokens, s.turn, s.players.map((p) => p.suspect), this.highlights, nameOf('maktaba'),
       Object.values(this.images).filter((i) => i?.complete).length]);
     if (key === this.drawn) return;
