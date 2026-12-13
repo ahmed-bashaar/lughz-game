@@ -257,7 +257,7 @@ function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
 function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLElement {
   const board = new BoardView(() => room.rs!.game!, ctx.images);
   const stage = h('div', { class: 'board-wrap' }, board.el);
-  const scenes = sceneStage(stage, ctx.images);
+  const scenes = sceneStage(stage, ctx.images, () => true, () => !board.is3D());
   const side = h('aside', { class: 'display-side' });
   const root = h('main', { class: 'game display' }, stage, side);
   const toggles = audioToggles();

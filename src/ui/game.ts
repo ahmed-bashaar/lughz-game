@@ -1,5 +1,5 @@
 import { COLORS, ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
-import { inRoom, matching, reachable, type Event, type State, type Suggestion } from '../game/engine';
+import { inRoom, matching, nextSeat, reachable, type Event, type State, type Suggestion } from '../game/engine';
 import { fmt, getLang, nameOf, t, type Key } from '../i18n';
 import { warmGame } from '../preload';
 import type { Mark, Session } from '../session';
@@ -91,12 +91,18 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     if (!open) notesClosed.splice(0).forEach((r) => r());
   }
   function setTab(next: Tab) {
+    if (root.dataset.tab !== next) restart(root, 'tab-in');
     root.dataset.tab = next;
     for (const b of tabs.querySelectorAll<HTMLElement>('[role=tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === next));
   }
   let lastTurn = -1;
+  let stepKey = '';
+  let seenLog = -1;
+  let dealt = false;
+  /** Replay a one-off entrance animation. */
+  const restart = (el: HTMLElement, cls: string) => (el.classList.remove(cls), void el.offsetWidth, el.classList.add(cls));
 
-  const scenes = sceneStage(stage, images, () => !opts.controller?.());
+  const scenes = sceneStage(stage, images, () => !opts.controller?.(), () => !board.is3D() || !!opts.controller?.());
   const stageScenes = () => scenes.push(sess.state);
   const scenesDone = scenes.done;
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
@@ -143,15 +149,15 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
 
     // Shared device: hide everything private until the right person holds it, after public scenes have played.
     if (sess.shared && curtainFor !== me && s.phase !== 'over') {
-      stageScenes();
-      await scenesDone();
       board.highlights = [];
       board.draw();
       setNotes(false);
       handle.hidden = true;
-      step.replaceChildren();
+      step.replaceChildren(); // the last player's buttons go now, not after the hand-off scene
       handPane.replaceChildren();
       drawer.replaceChildren();
+      stageScenes();
+      await scenesDone();
       await modal<void>(
         (close) =>
           h('div', { class: 'curtain', style: { '--c': COLORS[mine.suspect] } },
@@ -173,8 +179,9 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     root.style.setProperty('--me', COLORS[mine.suspect]);
     board.draw();
 
+    const turnMoved = s.turn !== lastTurn;
     seats.replaceChildren(...s.players.map((p, i) =>
-      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
+      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
         portraitEl(images, p.suspect),
         h('span', {}, nameOf(p.suspect)))));
 
@@ -193,26 +200,34 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       : !next ? ''
       : next.pickSquare ? t('pickMove')
       : next.primary === 'roll' ? t('rollHint') : next.primary === 'suggest' ? t('actHint') : t('postHint');
-    step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
-    step.classList.toggle('mine', !!next);
-    step.replaceChildren(...([
-      h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), hint && h('small', {}, hint)),
-      next?.pickSquare && h('div', { class: 'die', 'aria-label': String(s.roll) }, pips(s.roll)),
-      next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
-        next.primary && btn(label[next.primary], run[next.primary], 'primary'),
-        next.secondary.map((a) => btn(label[a], run[a]))),
-      next?.solve && h('div', { class: 'actions solve-row' }, btn(t('solveCase'), accuse, 'quiet')),
-      h('ol', { class: 'feed', 'aria-hidden': 'true' }, s.log.slice(-2).map((e) => h('li', {}, describe(e, s)))),
-    ].filter(Boolean) as Node[]));
+    // The step card. While a scene plays it shows only whose turn it is; its buttons arrive once the scene is over.
+    const drawStep = (live: boolean) => {
+      const key = `${title}|${live && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
+      step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
+      step.classList.toggle('mine', live && !!next);
+      step.replaceChildren(...([
+        h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), live && hint && h('small', {}, hint)),
+        live && next?.pickSquare && h('div', { class: 'die', 'aria-label': String(s.roll) }, pips(s.roll)),
+        live && next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
+          next.primary && btn(label[next.primary], run[next.primary], 'primary'),
+          next.secondary.map((a) => btn(label[a], run[a]))),
+        live && next?.solve && h('div', { class: 'actions solve-row' }, btn(t('solveCase'), accuse, 'quiet')),
+        h('ol', { class: `feed ${s.log.length !== seenLog ? 'fresh' : ''}`, 'aria-hidden': 'true' }, s.log.slice(-2).map((e) => h('li', {}, describe(e, s)))),
+      ].filter(Boolean) as Node[]));
+      if (key !== stepKey) restart(step, 'step-in');
+      stepKey = key;
+      seenLog = s.log.length;
+    };
 
     const hand = sess.hand();
     handPane.replaceChildren(
-      h('div', { class: 'hand', style: { '--n': String(hand.length) } },
+      h('div', { class: `hand ${dealt ? '' : 'deal-in'}`, style: { '--n': String(hand.length) } },
         hand.map((c, i) => {
           const el = cardEl(c, images);
           el.style.setProperty('--i', String(i - (hand.length - 1) / 2));
           return el;
         })));
+    dealt ||= hand.length > 0;
 
     drawer.replaceChildren(...([
       h('button', { class: 'notes-close', onclick: () => setNotes(false) }, t('close')),
@@ -223,6 +238,12 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     ].filter(Boolean) as Node[]));
 
     stageScenes();
+    if (stage.querySelector('.scene')) {
+      drawStep(false);
+      await scenesDone();
+      if (sess.state !== s) return; // moved on while it played: the next render picks up from here
+    }
+    drawStep(true);
 
     if (s.phase === 'over' && sess.solution && !root.querySelector('.finale')) {
       root.append(h('div', { class: 'finale' },
@@ -434,7 +455,7 @@ const pose = (who: Suspect, p: Pose, cls = '') => h('img', { class: `pose ${cls}
  * Public moments staged over the board, one at a time, with their sound: suggestions and the round of answers,
  * accusations and the envelope opening card by card. `voiced` is false on phones that share a TV, so sound plays once.
  */
-export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boolean = () => true) {
+export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boolean = () => true, flatRoll: () => boolean = () => false) {
   type Beat = { el: HTMLElement; ms: number; cues: [number, () => void][] };
   const queue: Beat[] = [];
   let from = -1; // log index already staged; -1 until the first push, so a joined game doesn't replay history
@@ -451,7 +472,7 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
       if (voiced()) tension(false);
       return void (idle.forEach((r) => r()), (idle = []));
     }
-    if (!b.el.classList.contains('toast')) b.el.append(h('small', { class: 'skip' }, t('tapToSkip')));
+    if (!b.el.matches('.toast, .beat')) b.el.append(h('small', { class: 'skip' }, t('tapToSkip')));
     const done = () => (b.el.remove(), play());
     b.el.addEventListener('click', done, { once: true });
     stage.append(b.el);
@@ -478,6 +499,14 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
       for (const e of s.log.slice(from)) {
         const by = s.players[(e as { p?: number }).p ?? 0]?.suspect;
         const said = () => describe(e, s);
+        // A roll the board can't show (flat, or hidden on a phone beside a TV): the die tumbles over the board.
+        if (e.t === 'roll' && flatRoll())
+          scene('beat roll', null, by, 1200, [h('div', { class: 'die' }, pips(e.value)), line(said())]);
+        // The turn passes: who plays next, before anything else happens.
+        if (e.t === 'end' && s.phase !== 'over') {
+          const next = s.players[nextSeat(s, e.p)].suspect;
+          scene('beat handoff', null, next, 1400, [portraitEl(images, next, 'big'), line(`${t('turnOf')} ${nameOf(next)}`)]);
+        }
         // Not every move gets a painting: room entries and passages are a nameplate over the board.
         if ((e.t === 'move' && inRoom(e.to)) || e.t === 'passage') scene('toast', null, by, 1800, [line(said())]);
         if (e.t === 'suggest') {

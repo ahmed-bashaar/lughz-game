@@ -1,6 +1,6 @@
 import { inRoom, type Event, type State } from './game/engine';
 import type { Suspect } from './game/data';
-import { getLang } from './i18n';
+import { getLang, t } from './i18n';
 import { h } from './ui/dom';
 import { asset } from './asset';
 
@@ -118,7 +118,7 @@ export function narrate(voiced: () => boolean) {
   };
 }
 
-/** Sound and music toggles for a header. */
+/** Sound, music and fullscreen toggles for a header. */
 export function audioToggles() {
   const btn = (key: 'sound' | 'music', on: string, off: string) => {
     const b = h('button', { class: 'icon', 'aria-pressed': String(prefs[key]), title: key }, prefs[key] ? on : off);
@@ -134,5 +134,9 @@ export function audioToggles() {
     };
     return b;
   };
-  return h('span', { class: 'audio-toggles' }, btn('sound', '🔊', '🔇'), btn('music', '♫', '♪̸'));
+  // Fullscreen sits with them; hidden where the browser can't (iPhone Safari, or already an installed app)
+  const full = document.fullscreenEnabled && !matchMedia('(display-mode: standalone)').matches &&
+    h('button', { class: 'icon', title: t('fullscreen'), 'aria-label': t('fullscreen'),
+      onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }, '⛶');
+  return h('span', { class: 'audio-toggles' }, btn('sound', '🔊', '🔇'), btn('music', '♫', '♪̸'), full);
 }

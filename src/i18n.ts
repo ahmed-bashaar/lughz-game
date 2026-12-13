@@ -62,6 +62,7 @@ const T = {
   ready: ['أنا جاهز', "I'm ready"],
   board2d: ['لوحة مسطحة', 'Flat board'],
   board3d: ['لوحة مجسّمة', '3D board'],
+  fullscreen: ['ملء الشاشة', 'Full screen'],
   ok: ['حسنًا', 'OK'],
   envelope: ['في الظرف', 'In the envelope'],
   notebook: ['دفتر المحقق', 'Detective notebook'],

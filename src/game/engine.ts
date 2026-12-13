@@ -143,7 +143,7 @@ const fail = (m: string): never => {
   throw new Error(m);
 };
 
-function nextSeat(s: State, from: number): number {
+export function nextSeat(s: State, from: number): number {
   for (let i = 1; i <= s.players.length; i++) {
     const n = (from + i) % s.players.length;
     if (!s.players[n].out) return n;
