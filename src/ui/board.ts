@@ -88,7 +88,7 @@ export class Board {
     // Gold like the 3D board's: a square is one tile, a room one unbroken fill; brighter under the pointer, red once chosen.
     for (const h of this.highlights) {
       const k = JSON.stringify(h);
-      c.fillStyle = k === JSON.stringify(this.selected) ? 'rgba(255,42,42,0.85)' : k === JSON.stringify(this.hover) ? 'rgba(255,214,107,0.75)' : 'rgba(255,190,60,0.42)';
+      c.fillStyle = k === JSON.stringify(this.selected) ? 'rgba(230,30,45,0.38)' : k === JSON.stringify(this.hover) ? 'rgba(255,214,107,0.75)' : 'rgba(255,190,60,0.42)';
       c.beginPath();
       if (inRoom(h)) for (const p of ROOM_CELLS[h.room]) c.rect(p.x * u, p.y * u, u + 0.5, u + 0.5);
       else c.rect(h.x * u + 1, h.y * u + 1, u - 2, u - 2);
