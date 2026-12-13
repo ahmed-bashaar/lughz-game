@@ -9,7 +9,7 @@ import { audioToggles, narrate, say, sfx, tension } from '../audio';
 import { crossRest, deduce, handSize } from './deduce';
 import { autoAnswer, autoRefute, turnStep, type StepAction } from './steps';
 import { pickAccusation, pickSuggestion } from './pickers';
-import { h, modal } from './dom';
+import { h, modal, redraw } from './dom';
 import { asset } from '../asset';
 
 
@@ -19,7 +19,7 @@ export function cardEl(c: Card, images: Images, onclick?: () => void, extra = ''
   return h(
     onclick ? 'button' : 'div',
     { class: `card ${kind} ${extra}`, onclick, style: kind === 'suspect' ? { '--c': COLORS[c as Suspect] } : undefined },
-    h('div', { class: 'art' }, img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : null),
+    h('div', { class: 'art' }, h('img', { src: img?.src ?? asset(`art/${kind}-${c}.webp`), alt: '', decoding: 'async' })),
     h('span', {}, nameOf(c)),
   );
 }
@@ -99,6 +99,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   let stepKey = '';
   let seenLog = -1;
   let dealt = false;
+  let notesDrawn = ''; // the data the notebook was last drawn from
+  const logList = h('ol');
   /** Replay a one-off entrance animation. */
   const restart = (el: HTMLElement, cls: string) => (el.classList.remove(cls), void el.offsetWidth, el.classList.add(cls));
 
@@ -153,9 +155,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       board.draw();
       setNotes(false);
       handle.hidden = true;
-      step.replaceChildren(); // the last player's buttons go now, not after the hand-off scene
-      handPane.replaceChildren();
-      drawer.replaceChildren();
+      redraw(step, null, () => []); // the last player's buttons go now, not after the hand-off scene
+      redraw(handPane, null, () => []), redraw(drawer, null, () => []);
       stageScenes();
       await scenesDone();
       await modal<void>(
@@ -180,7 +181,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     board.draw();
 
     const turnMoved = s.turn !== lastTurn;
-    seats.replaceChildren(...s.players.map((p, i) =>
+    redraw(seats, [s.turn, me, s.players.map((p) => [p.suspect, p.out])], () => s.players.map((p, i) =>
       h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
         portraitEl(images, p.suspect),
         h('span', {}, nameOf(p.suspect)))));
@@ -205,7 +206,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       const key = `${title}|${live && hint}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
       step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
       step.classList.toggle('mine', live && !!next);
-      step.replaceChildren(...([
+      if (!redraw(step, [key, s.log.length, live && next?.pickSquare && s.roll], () => [
         h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), live && hint && h('small', {}, hint)),
         live && next?.pickSquare && diceEl(s),
         live && next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
@@ -213,29 +214,29 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           next.secondary.map((a) => btn(label[a], run[a]))),
         live && next?.solve && h('div', { class: 'actions solve-row' }, btn(t('solveCase'), accuse, 'quiet')),
         h('ol', { class: `feed ${s.log.length !== seenLog ? 'fresh' : ''}`, 'aria-hidden': 'true' }, s.log.slice(-2).map((e) => h('li', {}, describe(e, s)))),
-      ].filter(Boolean) as Node[]));
+      ])) return;
       if (key !== stepKey) restart(step, 'step-in');
       stepKey = key;
       seenLog = s.log.length;
     };
 
     const hand = sess.hand();
-    handPane.replaceChildren(
-      h('div', { class: `hand ${dealt ? '' : 'deal-in'}`, style: { '--n': String(hand.length) } },
-        hand.map((c, i) => {
-          const el = cardEl(c, images);
-          el.style.setProperty('--i', String(i - (hand.length - 1) / 2));
-          return el;
-        })));
-    dealt ||= hand.length > 0;
+    if (redraw(handPane, hand, () => [
+        h('div', { class: `hand ${dealt ? '' : 'deal-in'}`, style: { '--n': String(hand.length) } },
+          hand.map((c, i) => {
+            const el = cardEl(c, images);
+            el.style.setProperty('--i', String(i - (hand.length - 1) / 2));
+            return el;
+          }))])) dealt ||= hand.length > 0;
 
-    drawer.replaceChildren(...([
+    const notesKey = JSON.stringify([s.log.length, s.players.map((p) => p.out), sess.notes(), sess.shown().length, hand]);
+    if (redraw(drawer, [getLang(), me], () => [
       h('button', { class: 'notes-close', onclick: () => setNotes(false) }, t('close')),
       notesEl(),
-      h('details', { class: 'log' },
-        h('summary', {}, t('log')),
-        h('ol', {}, s.log.slice(-60).reverse().map((e) => h('li', {}, describe(e, s))))),
-    ].filter(Boolean) as Node[]));
+      h('details', { class: 'log' }, h('summary', {}, t('log')), logList),
+    ])) notesDrawn = notesKey;
+    else if (notesKey !== notesDrawn) (notesDrawn = notesKey), notesNode?.replaceWith(notesEl());
+    redraw(logList, [s.log.length, getLang()], () => s.log.slice(-60).reverse().map((e) => h('li', {}, describe(e, s))));
 
     stageScenes();
     if (stage.querySelector('.scene')) {
@@ -281,11 +282,10 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const s = sess.state;
     const n = sess.notes();
     const grid = deduce(s, sess.shown());
-    const redraw = () => notesNode?.replaceWith(notesEl());
+    const refresh = () => notesNode?.replaceWith(notesEl());
     const thumb = (c: Card) => {
       const kind = SUSPECTS.includes(c as Suspect) ? 'suspect' : WEAPONS.includes(c as Weapon) ? 'weapon' : 'room';
-      const img = images[`${kind}-${c}`];
-      return h('i', { class: `thumb ${kind}`, style: { '--c': COLORS[c as Suspect] ?? 'var(--gold)', ...(img?.naturalWidth ? { '--img': `url("${img.src}")` } : {}) } });
+      return h('i', { class: `thumb ${kind}`, style: { '--c': COLORS[c as Suspect] ?? 'var(--gold)', '--img': `url("${asset(`art/${kind}-${c}.webp`)}")` } });
     };
     const hand = sess.hand();
     // Under each player: a coloured dot per card I know they hold, grey for the rest.
@@ -306,7 +306,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         if (m === 'v' && mark !== 'v') for (const j of crossRest(grid.get(c)!, i)) if (j !== sess.me) sess.setNote(`${c}@${j}`, 'x');
       };
       return h('div', { class: 'note-pick', role: 'group', 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}`,
-        onkeydown: (e: KeyboardEvent) => e.key === 'Escape' && ((openNote = ''), redraw()) },
+        onkeydown: (e: KeyboardEvent) => e.key === 'Escape' && ((openNote = ''), refresh()) },
         h('span', { class: 'marks' },
           !auto && (['x', 'v', '?', '!'] as Mark[]).map((m) =>
             h('button', { class: `cell m-${MARK_CLASS[m]} ${mark === m ? 'on' : ''}`, 'aria-pressed': String(mark === m), onclick: pick(() => setMark(m)) }, GLYPH[m])),
@@ -343,7 +343,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
                 class: `cell m-${MARK_CLASS[mark]} ${auto ? 'auto' : ''} ${k === freshNote ? 'fresh' : ''}`,
                 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}${auto ? ` (${t('noteAuto')})` : ''}`,
                 'aria-expanded': String(openNote === k),
-                onclick: () => ((openNote = openNote === k ? '' : k), redraw()),
+                onclick: () => ((openNote = openNote === k ? '' : k), refresh()),
               }, h('b', { class: 'glyph' }, GLYPH[mark]), h('span', { class: 'slots' }, ['1', '2', '3', '4', '5'].map((d) => h('i', {}, num.includes(d) ? d : '')))),
               openNote === k && palette(c, i, auto, mark, num));
           }));
@@ -373,7 +373,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       place();
       pick.querySelector('button')?.focus({ preventScroll: true });
       closePick = new AbortController();
-      const shut = (e: globalThis.Event) => !pick.parentElement!.contains(e.target as Node) && ((openNote = ''), redraw());
+      const shut = (e: globalThis.Event) => !pick.parentElement!.contains(e.target as Node) && ((openNote = ''), refresh());
       document.addEventListener('pointerdown', shut, { signal: closePick.signal });
       const hold = (e: globalThis.Event) => e.cancelable && e.preventDefault();
       for (const type of ['wheel', 'touchmove']) document.addEventListener(type, hold, { signal: closePick.signal, passive: false });
@@ -451,7 +451,7 @@ export function pips(n: number) {
 
 export function portraitEl(images: Images, who: Suspect, cls = '') {
   const img = images[`suspect-${who}`];
-  return h('span', { class: `portrait ${cls}`, style: { '--c': COLORS[who] } }, img?.naturalWidth ? h('img', { src: img.src, alt: '' }) : null);
+  return h('span', { class: `portrait ${cls}`, style: { '--c': COLORS[who] } }, h('img', { src: img?.src ?? asset(`art/suspect-${who}.webp`), alt: '', decoding: 'async' }));
 }
 
 type Pose = 'innocent' | 'sneak' | 'caught' | 'accuse' | 'defeated' | 'secret';
@@ -488,8 +488,12 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
     timers.push(window.setTimeout(() => b.el.isConnected && done(), b.ms));
   };
   // A cue at a negative time is visual and runs on every device; a positive one is sound, on voiced devices only.
-  const scene = (cls: string, bg: string | null, by: Suspect, ms: number, kids: Parameters<typeof h>[2][], cues: Beat['cues'] = []) =>
-    queue.push({ el: h('div', { class: `scene ${cls}`, style: { '--c': COLORS[by], '--art': bg ? `url(${artSrc(bg)})` : 'none' } }, ...kids), ms, cues });
+  const scene = (cls: string, bg: string | null, by: Suspect, ms: number, kids: Parameters<typeof h>[2][], cues: Beat['cues'] = []) => {
+    const el = h('div', { class: `scene ${cls}`, style: { '--c': COLORS[by], '--art': bg ? `url(${artSrc(bg)})` : 'none' } }, ...kids);
+    // Decode its paintings while it waits its turn, so showing it doesn't stall a frame.
+    for (const src of [...(bg ? [artSrc(bg)] : []), ...[...el.querySelectorAll('img')].map((i) => i.src)]) Object.assign(new Image(), { src }).decode().catch(() => {});
+    queue.push({ el, ms, cues });
+  };
   const cards = (c: Suggestion, cls = '') => h('div', { class: `cards ${cls}` }, [c.suspect, c.weapon, c.room].map((k) => cardEl(k, images)));
   const line = (text: string, cls = '') => h('p', { class: cls }, text);
   return {

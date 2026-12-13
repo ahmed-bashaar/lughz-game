@@ -15,6 +15,7 @@ export class Board {
   highlights: Pos[] = [];
   onPick?: (p: Pos) => void;
   images: Images = {};
+  private drawn = ''; // what the canvas last showed: the same again isn't repainted
 
   constructor(private getState: () => State) {
     this.canvas.className = 'board';
@@ -39,6 +40,10 @@ export class Board {
     this.cell = this.canvas.width / SIZE;
     const u = this.cell;
     const s = this.getState();
+    const key = JSON.stringify([this.canvas.width, s.tokens, s.turn, s.players.map((p) => p.suspect), this.highlights, nameOf('maktaba'),
+      Object.values(this.images).filter((i) => i?.complete).length]);
+    if (key === this.drawn) return;
+    this.drawn = key;
     c.fillStyle = '#1c1530';
     c.fillRect(0, 0, this.canvas.width, this.canvas.height);
 

@@ -9,7 +9,7 @@ import { NetSession } from '../net/session';
 import { wsSignaler } from '../net/ws';
 import type { Images } from './board';
 import { BoardView } from './boardview';
-import { h, modal } from './dom';
+import { h, modal, redraw } from './dom';
 import { cardEl, describe, diceEl, gameScreen, portraitEl, sceneStage } from './game';
 import { qrEl, scanner } from './qr';
 import { audioToggles, narrate } from '../audio';
@@ -185,9 +185,16 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
   const players = rs.members.filter((m) => m.role === 'player');
   const ready = players.filter((m) => m.suspect && room.online(m.id)).length;
   const taken = new Map(rs.members.filter((m) => m.suspect).map((m) => [m.suspect!, m]));
-  ctx.app.replaceChildren(
-    h('section', { class: 'lobby' },
-      h('div', { class: 'lobby-main' },
+  let v = lobbies.get(room);
+  if (!v?.root.isConnected) {
+    const main = h('div', { class: 'lobby-main' }), side = h('aside', { class: 'lobby-side' });
+    v = { root: h('section', { class: 'lobby' }, main, side), main, side };
+    lobbies.set(room, v);
+    ctx.app.replaceChildren(v.root);
+  }
+  // Each half redraws only when what it shows changed: presence pings and other members' traffic leave it alone.
+  redraw(v.side, [online, rs.code, getLang()], () => [shareBlock(room, online, mesh)]);
+  redraw(v.main, [getLang(), room.isHost, ready, rs.host, rs.members.map((m) => [m.id, m.name, m.suspect, m.role, room.online(m.id)])], () => [
         h('h2', {}, t('players')),
         h('ul', { class: 'members' },
           rs.members.map((m) =>
@@ -210,10 +217,10 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
         room.isHost
           ? h('button', { class: 'primary big', disabled: ready < 2 || undefined, onclick: () => room.intent({ t: 'start' }) }, `${t('start')} (${ready})`)
           : h('p', { class: 'muted' }, t('waitingHost')),
-        h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('cancel'))),
-      h('aside', { class: 'lobby-side' }, shareBlock(room, online, mesh))),
-  );
+        h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('cancel')),
+  ]);
 }
+const lobbies = new WeakMap<Room, { root: HTMLElement; main: HTMLElement; side: HTMLElement }>();
 
 function auditBlock(room: Room) {
   const rs = room.rs!;
@@ -266,10 +273,12 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
   const board = new BoardView(() => room.rs!.game!, ctx.images);
   const stage = h('div', { class: 'board-wrap' }, board.el);
   const scenes = sceneStage(stage, ctx.images, () => true, () => !board.is3D());
-  const side = h('aside', { class: 'display-side' });
-  const root = h('main', { class: 'game display' }, stage, side);
   const toggles = audioToggles();
   const logo = h('img', { class: 'logo', src: asset(`art/ui-logo${getLang() === 'en' ? '-en' : ''}.webp`), alt: t('title') });
+  // Parts of the side panel, each redrawn only when what it shows changed.
+  const turn = h('div', { class: 'turn' }), seats = h('div', { class: 'seats' }), now = h('div', { class: 'now' }), foot = h('footer');
+  const side = h('aside', { class: 'display-side' }, h('header', {}, logo, toggles), turn, seats, now, foot);
+  const root = h('main', { class: 'game display' }, stage, side);
   let seen = -1; // log length last drawn: only something new animates in
   const render = () => {
     const rs = room.rs;
@@ -280,19 +289,18 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
     board.draw();
     scenes.push(g);
     const lead = g.players[g.winner ?? g.turn];
-    side.replaceChildren(...([
-      h('header', {}, logo, toggles),
-      h('div', { class: 'turn', style: { '--c': COLORS[lead.suspect] } },
+    turn.style.setProperty('--c', COLORS[lead.suspect]);
+    redraw(turn, [lead.suspect, g.phase, g.winner, g.phase === 'move' && g.roll, g.turn], () => [
         portraitEl(ctx.images, lead.suspect, 'big'),
         h('strong', {}, g.phase === 'over'
           ? g.winner !== undefined ? `${t('winner')}: ${nameOf(lead.suspect)}` : t('noWinner')
           : `${t('turnOf')} ${nameOf(lead.suspect)}`),
-        g.phase === 'move' && g.roll ? diceEl(g) : null),
-      h('div', { class: 'seats' },
+        g.phase === 'move' && g.roll ? diceEl(g) : null]);
+    redraw(seats, [g.turn, g.players.map((p) => [p.suspect, p.out])], () =>
         g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
-          portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect))))),
-      // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
-      h('div', { class: 'now' },
+          portraitEl(ctx.images, p.suspect), h('span', {}, nameOf(p.suspect)))));
+    // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
+    redraw(now, [rs.phase, g.log.length, g.phase === 'over', Object.keys(rs.revealed).length], () => [
         rs.phase === 'done' || rs.phase === 'audit'
           ? [auditBlock(room), (() => {
               const env = auditRoom(rs).envelope;
@@ -300,11 +308,10 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
             })()]
           : g.suggestion && g.phase !== 'over'
             ? h('div', { class: `cards now-cards ${fresh}` }, [g.suggestion.suspect, g.suggestion.weapon, g.suggestion.room].map((c) => cardEl(c, ctx.images)))
-            : h('ol', { class: `big-log ${fresh}` }, g.log.filter((e) => e.t !== 'end').slice(-2).map((e) => h('li', {}, describe(e, g))))),
-      h('footer', {},
+            : h('ol', { class: `big-log ${fresh}` }, g.log.filter((e) => e.t !== 'end').slice(-2).map((e) => h('li', {}, describe(e, g))))]);
+    redraw(foot, [online, rs.code], () => [
         !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
-        h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('newGame'))),
-    ].filter(Boolean) as Node[]));
+        h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('newGame'))]);
   };
   const hear = narrate(() => true);
   room.onChange(() => root.isConnected && room.rs?.game && hear(room.rs.game));

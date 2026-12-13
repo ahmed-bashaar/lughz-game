@@ -500,6 +500,7 @@ export class Board3D {
     this.renderer.toneMappingExposure = 0.9;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // redrawn only when something moved: the flicker and breathing don't need it
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.1;
@@ -872,6 +873,9 @@ export class Board3D {
     if (active) this.ring.position.set(this.pieces.get(active.suspect)!.obj.position.x, 0.06, this.pieces.get(active.suspect)!.obj.position.z);
 
     if (!moving && !live && !this.marks.children.length && !this.dirty && modelsLoaded() === this.seenModels) return;
+    // A painted scene covering the board hides it: skip drawing until it's gone, so the GPU is free for the scene.
+    if (this.canvas.closest('.stage, .board-wrap')?.querySelector('.scene:not(.toast, .beat)') || document.querySelector('.finale')) return void (this.dirty = true);
+    if (moving || this.dirty || modelsLoaded() !== this.seenModels) this.renderer.shadowMap.needsUpdate = true;
     this.seenModels = modelsLoaded();
     // Standees and weapon cards turn to face the camera, like cardboard on a swivel base.
     for (const p of this.pieces.values()) {

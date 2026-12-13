@@ -18,6 +18,16 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
+const drawnWith = new WeakMap<Element, string>();
+/** Replace el's children only when `key` differs from the one it was last drawn with; returns whether it redrew. */
+export function redraw(el: Element, key: unknown, build: () => unknown[]): boolean {
+  const k = JSON.stringify(key);
+  if (drawnWith.get(el) === k) return false;
+  drawnWith.set(el, k);
+  el.replaceChildren(...build().flat().filter((c): c is Node | string => c instanceof Node || (typeof c === 'string' && c !== '')));
+  return true;
+}
+
 /** Modal dialog; resolves with the value passed to `close`. */
 export function modal<T>(build: (close: (v: T) => void) => Node, dismissable = true): Promise<T | undefined> {
   return new Promise((resolve) => {

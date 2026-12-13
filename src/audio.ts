@@ -119,13 +119,22 @@ export function narrate(voiced: () => boolean) {
 }
 
 /** Sound, music and fullscreen toggles for a header. */
+/** Line icons drawn in the button's own colour, so every toggle matches whatever font or platform shows it. */
+const svg = (d: string) => `<svg viewBox="0 0 24 24" width="1.15em" height="1.15em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const SPEAKER = '<path d="M3 9h4l5-4v14l-5-4H3z"/>', NOTE = '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>';
+const ICON = {
+  sound: [svg(SPEAKER + '<path d="M16 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/>'), svg(SPEAKER + '<path d="M16 9l6 6M22 9l-6 6"/>')],
+  music: [svg(NOTE), svg(NOTE + '<path d="M3 3l18 18"/>')],
+};
+
 export function audioToggles() {
-  const btn = (key: 'sound' | 'music', on: string, off: string) => {
-    const b = h('button', { class: 'icon', 'aria-pressed': String(prefs[key]), title: key }, prefs[key] ? on : off);
+  const btn = (key: 'sound' | 'music') => {
+    const b = h('button', { class: 'icon', 'aria-pressed': String(prefs[key]), title: t(key), 'aria-label': t(key) });
+    b.innerHTML = ICON[key][prefs[key] ? 0 : 1];
     b.onclick = () => {
       prefs[key] = !prefs[key];
       localStorage.setItem(`lugz:${key}`, prefs[key] ? 'on' : 'off');
-      b.textContent = prefs[key] ? on : off;
+      b.innerHTML = ICON[key][prefs[key] ? 0 : 1];
       b.setAttribute('aria-pressed', String(prefs[key]));
       if (key === 'music') {
         const w = want;
@@ -137,6 +146,7 @@ export function audioToggles() {
   // Fullscreen sits with them; hidden where the browser can't (iPhone Safari, or already an installed app)
   const full = document.fullscreenEnabled && !matchMedia('(display-mode: standalone)').matches &&
     h('button', { class: 'icon', title: t('fullscreen'), 'aria-label': t('fullscreen'),
-      onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) }, '⛶');
-  return h('span', { class: 'audio-toggles' }, btn('sound', '🔊', '🔇'), btn('music', '♫', '♪̸'), full);
+      onclick: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}) });
+  if (full) full.innerHTML = svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>');
+  return h('span', { class: 'audio-toggles' }, btn('sound'), btn('music'), full);
 }
