@@ -91,8 +91,10 @@ function nextVoice() {
 }
 
 /** Plays sounds for new log events. `voiced` is false on phones that share a TV, so lines aren't heard twice. */
-export function narrate(voiced: () => boolean) {
+/** `settle` resolves once the scenes staged for a state have played: the next player's call waits for it. */
+export function narrate(voiced: () => boolean, settle: (s: State) => Promise<void> = () => Promise.resolve()) {
   let seen = -1;
+  let turns = 0; // only the latest turn's call is made
   return (s: State) => {
     if (seen < 0 || seen > s.log.length) seen = s.log.length; // don't replay history on join
     const fresh = s.log.slice(seen);
@@ -110,8 +112,12 @@ export function narrate(voiced: () => boolean) {
         case 'accuse': return v && say(who(e), 'accuse'); // the verdict scene plays its own reveal
         case 'end':
           if (i !== fresh.length - 1 || s.phase === 'over') return;
-          sfx('turn', 0.5);
-          return v && say(s.players[s.turn].suspect, 'turn');
+          {
+            // After a wrong accusation the turn passes at once: hold the call until its verdict has played.
+            const n = ++turns;
+            void settle(s).then(() => n === turns && (sfx('turn', 0.5), v && say(s.players[s.turn].suspect, 'turn')));
+          }
+          return;
       }
     });
     if (v) music(s.phase === 'over' ? 'finale' : 'game');

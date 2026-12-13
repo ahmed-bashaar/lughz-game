@@ -463,7 +463,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     } while (again);
     running = false;
   }
-  const hear = narrate(() => !opts.controller?.());
+  const hear = narrate(() => !opts.controller?.(), () => (stageScenes(), scenesDone()));
   sess.onChange(() => (hear(sess.state), void update()));
   hear(sess.state);
   void update();

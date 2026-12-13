@@ -352,7 +352,7 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
         !online ? addDevicePanel(room, mesh) : h('div', { class: 'code small-code' }, h('small', {}, t('roomCode')), h('b', {}, rs.code)),
         h('button', { onclick: () => (remember(null), mesh.close(), ctx.home()) }, t('newGame'))]);
   };
-  const hear = narrate(() => true);
+  const hear = narrate(() => true, (g) => (scenes.push(g), scenes.done()));
   room.onChange(() => root.isConnected && room.rs?.game && hear(room.rs.game));
   room.onChange(render);
   queueMicrotask(render);
