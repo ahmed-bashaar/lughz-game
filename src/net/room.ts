@@ -278,6 +278,7 @@ export class Room {
     const known = this.memberOf(m.id);
     if (known) {
       if (known.pk !== m.pk) return; // someone else claiming this id
+      if (known.name !== m.name.slice(0, 24)) return this.rename(m.id, m.name); // rejoined under a new name
       return this.alive(m.id) ? this.sendRs(m.id) : undefined;
     }
     if (rs.phase !== 'lobby' && m.role !== 'display') return; // games are closed once started
@@ -325,9 +326,14 @@ export class Room {
     this.settleShown();
     if (!this.isHost) for (const g of this.guests) this.sendRs(g);
     this.runJobs();
-    if (this.isHost) queueMicrotask(() => this.autopilot());
+    if (this.isHost) queueMicrotask(() => (this.memberOf(this.me.id)?.name !== this.me.name ? this.rename(this.me.id, this.me.name) : this.autopilot()));
     this.save();
     this.emit();
+  }
+
+  private rename(id: string, name: string) {
+    const rs = this.rs!;
+    this.commitRs({ ...rs, members: rs.members.map((m) => (m.id === id ? { ...m, name: name.slice(0, 24) } : m)) });
   }
 
   private beginDeal() {

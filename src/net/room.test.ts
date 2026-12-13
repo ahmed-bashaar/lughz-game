@@ -217,3 +217,20 @@ it('a display can join and host without a seat', async () => {
   expect(tv.priv.hand).toEqual([]);
   expect(b.priv.hand.length + c.priv.hand.length).toBe(18);
 });
+
+it('a member who rejoins under a new name is renamed for everyone', async () => {
+  const hub = new Hub();
+  const keys = keypair();
+  const a = node(hub, 'a', { create: 'ROOM1' });
+  const b = new Room(new MemNet('b', hub), { id: 'b', name: 'Bee', role: 'player' }, keys, mkStore(), { join: 'ROOM1' }, () => clock);
+  hub.link('b', 'a');
+  await drain();
+  hub.kill('b');
+  await drain();
+  const b2 = new Room(new MemNet('b', hub), { id: 'b', name: 'Buzz', role: 'player' }, keys, mkStore(), { join: 'ROOM1' }, () => clock);
+  hub.link('b', 'a');
+  await drain();
+  expect(a.rs!.members.find((m) => m.id === 'b')!.name).toBe('Buzz');
+  expect(b2.rs!.members.find((m) => m.id === 'b')!.name).toBe('Buzz');
+  expect(b.rs).toBeDefined();
+});

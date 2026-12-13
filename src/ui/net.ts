@@ -42,9 +42,10 @@ const remember = (g: Saved | null) => store.set('current', JSON.stringify(g));
 
 type Ctx = { app: HTMLElement; images: Images; home: () => void };
 
+/** Asked every time a room opens, rejoins included, filled with the last name used. */
 async function askName(me: Identity): Promise<Identity> {
-  if (me.name) return me;
-  const input = h('input', { maxlength: 24, autocomplete: 'nickname', 'aria-label': t('yourName') });
+  const input = h('input', { maxlength: 24, autocomplete: 'nickname', 'aria-label': t('yourName'), value: me.name }) as HTMLInputElement;
+  requestAnimationFrame(() => (input.focus(), input.select()));
   const name = await modal<string>(
     (close) =>
       h('form', { onsubmit: (e: Event) => (e.preventDefault(), input.value.trim() && close(input.value.trim())) },
