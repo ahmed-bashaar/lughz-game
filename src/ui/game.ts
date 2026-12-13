@@ -8,6 +8,7 @@ import { BoardView } from './boardview';
 import { audioToggles, narrate, say, sfx, tension } from '../audio';
 import { crossRest, deduce, handSize } from './deduce';
 import { autoAnswer, autoRefute } from './steps';
+import { pickAccusation, pickSuggestion } from './pickers';
 import { h, modal } from './dom';
 import { asset } from '../asset';
 
@@ -336,44 +337,16 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     return notesNode;
   }
 
-  function picker<T extends Card>(title: string, options: readonly T[], selected: { v?: T }) {
-    const row = h('div', { class: 'cards pick' });
-    const draw = () =>
-      row.replaceChildren(...options.map((c) => cardEl(c, images, () => ((selected.v = c), draw()), `${selected.v === c ? 'sel' : ''} ${sess.notes()[c] === 'o' ? 'circled' : ''}`)));
-    draw();
-    return h('div', {}, h('h4', {}, title), row);
-  }
-
+  const circled = (c: Card) => sess.notes()[c] === 'o';
   async function suggest() {
     const room = (sess.state.tokens[sess.state.players[sess.me].suspect] as { room: Room }).room;
-    const s: { v?: Suspect } = {};
-    const w: { v?: Weapon } = {};
-    const ok = await modal<boolean>((close) =>
-      h('div', {},
-        h('h3', {}, `${t('suggest')} · ${nameOf(room)}`),
-        picker(t('suspects'), SUSPECTS, s),
-        picker(t('weapons'), WEAPONS, w),
-        h('div', { class: 'actions' },
-          h('button', { class: 'primary', onclick: () => s.v && w.v && close(true) }, t('suggest')),
-          h('button', { onclick: () => close(false) }, t('cancel')))));
-    if (ok && s.v && w.v) await sess.send({ t: 'suggest', suspect: s.v, weapon: w.v });
+    const v = await pickSuggestion(images, room, circled);
+    if (v) await sess.send({ t: 'suggest', ...v });
   }
 
   async function accuse() {
-    const s: { v?: Suspect } = {};
-    const w: { v?: Weapon } = {};
-    const r: { v?: Room } = {};
-    const ok = await modal<boolean>((close) =>
-      h('div', {},
-        h('h3', {}, t('accuse')),
-        h('p', { class: 'warn' }, t('accuseWarn')),
-        picker(t('suspects'), SUSPECTS, s),
-        picker(t('weapons'), WEAPONS, w),
-        picker(t('rooms'), ROOMS, r),
-        h('div', { class: 'actions' },
-          h('button', { class: 'danger', onclick: () => s.v && w.v && r.v && close(true) }, t('accuse')),
-          h('button', { onclick: () => close(false) }, t('cancel')))));
-    if (ok && s.v && w.v && r.v) await sess.send({ t: 'accuse', suspect: s.v, weapon: w.v, room: r.v });
+    const v = await pickAccusation(images, circled);
+    if (v) await sess.send({ t: 'accuse', ...v });
   }
 
   async function refute() {
