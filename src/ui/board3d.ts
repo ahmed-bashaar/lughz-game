@@ -46,7 +46,7 @@ const inFront = (room: Room) => {
 };
 /** Gateways in from the grounds, at the west and east walks: the line x of the vertical edge, its row, and which way is in. */
 const GATES = [{ x: 0, y: 12, inward: 1 }, { x: SIZE, y: 12, inward: -1 }];
-const OVERVIEW_POS = new THREE.Vector3(0, 30, 30);
+const OVERVIEW_POS = new THREE.Vector3(0, 36.4, 21); // looks down at 60°, steep enough that the far rooms don't crowd
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 // Corners of the house, roofs and dome included: the overview keeps them all in frame.
 const HOUSE = [-HALF, HALF].flatMap((x) => [-HALF, HALF].flatMap((z) => [0, 2.1].map((y) => new THREE.Vector3(x, y, z))));
@@ -788,8 +788,20 @@ export class Board3D {
     // Plaques keep one size on screen whatever the zoom, so they never shrink out of reach.
     const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2));
     const px = Math.max(LABEL_PX, h * 0.07);
+    // Where plaques would touch on screen, all shrink together just enough to part, but no smaller than legible.
+    const rects = this.labels.children.map((sp) => {
+      const q = sp.position.clone().project(this.camera);
+      return { x: q.x * w * 0.5, y: q.y * h * 0.5, hw: (px * (sp.scale.x / sp.scale.y) * 0.5 - px * 0.12) * 1.04, hh: px * 0.38 * 1.04 }; // the plaque inside the texture's shadow margin
+    });
+    let f = 1;
+    for (let i = 0; i < rects.length; i++)
+      for (let j = i + 1; j < rects.length; j++) {
+        const [a, b] = [rects[i], rects[j]];
+        f = Math.min(f, Math.max(Math.abs(a.x - b.x) / (a.hw + b.hw), Math.abs(a.y - b.y) / (a.hh + b.hh)));
+      }
+    f = Math.max(f, 0.6, 22 / px);
     for (const sp of this.labels.children) {
-      const k = (px * sp.position.distanceTo(this.camera.position)) / perUnit;
+      const k = (f * px * sp.position.distanceTo(this.camera.position)) / perUnit;
       if (Math.abs(sp.scale.y - k) > 0.005) (sp.scale.set((k * sp.scale.x) / sp.scale.y, k, 1), (this.dirty = true));
     }
     if (this.tilt.length) {
