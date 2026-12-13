@@ -6,7 +6,7 @@ import { asset } from './asset';
 
 // Files live in public/audio: music/<track>.mp3, sfx/<name>.mp3, voice/<suspect>-<line>-<ar|en>.mp3.
 type Track = 'menu' | 'game' | 'finale' | 'tension';
-type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'win' | 'lose' | 'tick' | 'turn' | 'note' | 'whoosh' | 'heartbeat' | 'reveal' | 'stamp' | 'gasp' | 'sting';
+type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'win' | 'lose' | 'tick' | 'turn' | 'note' | 'whoosh' | 'heartbeat' | 'reveal' | 'stamp' | 'gasp' | 'sting' | 'fanfare';
 type Line = 'turn' | 'suggest' | 'show' | 'none' | 'accuse' | 'right' | 'wrong';
 
 const url = (p: string) => asset(`audio/${p}.mp3`);

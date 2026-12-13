@@ -474,6 +474,7 @@ export class Board3D {
   private rig = [0, 1, 2].map(() => ({ t: OVERVIEW_AT.clone(), off: OVERVIEW_DIR.clone().multiplyScalar(42) }));
   private rate = 4.7; // how briskly it eases: about 4.7 / seconds to settle
   private enter = entrance && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private afterRoll = 0;
   private enterEnd = 0; // until then a tap skips the entrance
   private swayK = 0; // how much of the idle sway is applied, eased so it never jumps
   private lastTurn = -1;
@@ -632,7 +633,16 @@ export class Board3D {
       piece.key = key;
     }
     const roll = fresh.findLast((e): e is Extract<typeof e, { t: 'roll' }> => e.t === 'roll');
-    if (roll && !first) this.throwDice(this.pieces.get(s.players[roll.p].suspect)!.obj.position, roll.dice ?? [Math.ceil(roll.value / 2), Math.floor(roll.value / 2)]);
+    if (roll && !first) {
+      const near = this.pieces.get(s.players[roll.p].suspect)!.obj.position;
+      const dice = roll.dice ?? [Math.ceil(roll.value / 2), Math.floor(roll.value / 2)];
+      this.throwDice(near, dice);
+      // The camera leans in on the throw; the choices are framed once the dice have landed.
+      this.flyTo(near.clone().setY(0).add(new THREE.Vector3(0.9, 0, 0.4)), 11, 0.7);
+      clearTimeout(this.afterRoll);
+      this.afterRoll = window.setTimeout(() => (this.highlights.length ? this.frameChoices() : this.flyTo(near.clone().setY(0), 22, 1.2, OVERVIEW_DIR)), 1300);
+      if (dice[0] === dice[1]) this.flash(near.clone().add(new THREE.Vector3(1, 0.8, 0.5))); // doubles
+    }
     const active = s.players[s.turn];
     this.ring.visible = !!active && s.phase !== 'over';
 
@@ -660,7 +670,10 @@ export class Board3D {
       this.flyTo(this.pieces.get(active.suspect)!.obj.position.clone().setY(0), 22, 1.4, OVERVIEW_DIR);
       this.focus = null;
     }
-    else if (choices !== this.lastChoices && this.highlights.length) this.frameChoices();
+    else if (choices !== this.lastChoices && this.highlights.length && !(roll && !first)) this.frameChoices();
+    // 5: an accusation: close on the accuser, alone in the light.
+    const accuser = fresh.findLast((e) => e.t === 'accuse');
+    if (accuser && !first) this.flyTo(this.pieces.get(s.players[accuser.p].suspect)!.obj.position.clone().setY(0.6), 8, 0.9);
     // Roofs stay on over the whole board; every roof lifts while choosing a move, and the one over the room the camera came in to see.
     const offered = this.highlights.flatMap((p) => (inRoom(p) ? [p.room] : []));
     this.reveal = new Set(this.highlights.length ? ROOMS : this.focus ? [this.focus] : []);
@@ -804,7 +817,7 @@ export class Board3D {
         this.enter = entrance = false;
         this.rate = 4.7 / 2.2; // brief
         this.enterEnd = now + 2200;
-        sfx('whoosh', 0.5), sfx('sting', 0.6);
+        sfx('whoosh', 0.4), sfx('fanfare', 0.7);
       }
     }
     if (this.follow) {
@@ -1375,6 +1388,33 @@ export class Board3D {
     for (const [room, set] of facingBy) this.shells.get(room)!.group.add(...build(set));
 
     // Night: dim moonlight, warm lantern pools in each room and along the courtyard walks.
+    // Life in the lamplight: moths circling each lantern, and glints on the plaza fountain's water.
+    const pools = [...lamps, at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)].map((v) => v.clone());
+    const N_MOTH = 3, N_GLINT = 14;
+    const lpos = new Float32Array((pools.length * N_MOTH + N_GLINT) * 3);
+    const life = new THREE.Points(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(lpos, 3)),
+      new THREE.PointsMaterial({ color: '#fff1c4', size: 0.07, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }),
+    );
+    const fount = at(SIZE / 2, SIZE / 2, 0.42);
+    life.userData.animate = (t: number) => {
+      pools.forEach((c, i) => {
+        for (let m = 0; m < N_MOTH; m++) {
+          const a = t * (1.3 + m * 0.4) + i * 2.1 + m * 2.4, r = 0.32 + 0.14 * Math.sin(t * 0.9 + m + i);
+          lpos.set([c.x + Math.cos(a) * r, c.y + 0.12 * Math.sin(t * 2.3 + m * 1.7 + i), c.z + Math.sin(a) * r], (i * N_MOTH + m) * 3);
+        }
+      });
+      for (let g = 0; g < N_GLINT; g++) {
+        // Each glint holds a spot on the water for a moment, then jumps to another.
+        const spot = Math.floor(t * 1.5 + g * 0.37) * 12.9898 + g * 78.233, a = spot % (Math.PI * 2), r = 0.25 + ((spot * 0.61) % 0.6);
+        const on = (t * 1.5 + g * 0.37) % 1 < 0.45;
+        lpos.set([fount.x + Math.cos(a) * r, on ? fount.y : -5, fount.z + Math.sin(a) * r], (pools.length * N_MOTH + g) * 3);
+      }
+      life.geometry.attributes.position.needsUpdate = true;
+    };
+    life.userData.animate(0);
+    life.frustumCulled = false;
+    this.scene.add(life);
     for (const v of [...lamps, at(12, 12, 1.6), at(7, 6, 1.2), at(16, 6, 1.2), at(7, 17, 1.2), at(16, 17, 1.2)]) {
       const l = new THREE.PointLight(0xffb35c, 3.5, 5.5, 1.6);
       l.position.copy(v);
@@ -1485,6 +1525,22 @@ export class Board3D {
     }
     p.tilt.rotation.set(rx, 0, rz);
     p.tilt.scale.set(1 + sq / 2, 1 - sq, 1 + sq / 2);
+  }
+
+  /** A burst of gold light at `p` that dies away in under a second. */
+  private flash(p: THREE.Vector3) {
+    const l = new THREE.PointLight(0xffd36b, 0, 9, 1.4);
+    l.position.copy(p);
+    this.scene.add(l);
+    const t0 = performance.now() + 700; // as the dice land
+    const step = () => {
+      const k = (performance.now() - t0) / 800;
+      l.intensity = k < 0 ? 0 : 60 * (1 - k);
+      this.dirty = true;
+      if (k < 1 && this.canvas.isConnected) requestAnimationFrame(step);
+      else this.scene.remove(l);
+    };
+    step();
   }
 
   /** Roll a die onto the table beside the roller, landing with `value` up. */

@@ -776,3 +776,36 @@ input { border-color: #c9a24a88; background: #0e0b1ccc; box-shadow: inset 0 2px 
   .chronicle li { padding: .3em .7em; border-inline-start: 2px solid #8a6224; background: #0e0b1c77; border-radius: 4px; }
   .chronicle li:last-child { color: var(--ink); border-color: var(--gold-hi); background: #2a204a99; animation: fade-up .3s ease-out; }
 }
+
+/* ================= Excitement pass ================= */
+/* Entering a room: the nameplate carries the room's painting in a gilt roundel. */
+.scene.toast { display: flex; align-items: center; gap: .6em; }
+.scene.toast .vignette { width: 3.2em; height: 3.2em; margin: -1.1em 0 -1.1em -1.6em; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 2px #f3d99a, 0 0 0 4px #3a2410, 0 0 0 5px #c9a24a, 0 4px 10px #000a; }
+[dir=rtl] .scene.toast .vignette { margin: -1.1em -1.6em -1.1em 0; }
+/* A suggestion's three cards slam down one after another. */
+.scene .cards.slam .card { animation: card-slam .32s cubic-bezier(.3, 1.5, .6, 1) .3s both; }
+.scene .cards.slam .card:nth-child(2) { animation-delay: .75s; }
+.scene .cards.slam .card:nth-child(3) { animation-delay: 1.2s; }
+@keyframes card-slam { from { opacity: 0; scale: 2.3; rotate: -9deg; } }
+/* The breath before an accusation: everything dark but the accuser. */
+.scene.beat.spot { background: radial-gradient(circle at 50% 46%, #0e0b1c22 0, #0e0b1c66 16%, #05030cf5 48%); gap: 1rem; }
+.scene.beat.spot .portrait.big { width: clamp(120px, 24cqh, 190px); animation: pop .5s cubic-bezier(.2, .9, .3, 1.3) both, spot-pulse 1s ease-in-out .5s infinite alternate; }
+.scene.beat.spot .stamp { position: static; translate: none; }
+@keyframes spot-pulse { to { box-shadow: 0 0 0 3px var(--c), 0 0 0 6px #0009, 0 0 70px var(--c); } }
+/* The finale stands in its own painting. */
+.finale { background: radial-gradient(closest-side, #0e0b1c66, #0e0b1ce6), var(--art, none) center / cover, #0e0b1c; }
+/* A shooting star crosses the title screen's sky now and then. */
+@media (prefers-reduced-motion: no-preference) {
+  .home::after { content: ''; position: fixed; top: 12%; left: 62%; width: 130px; height: 2px; border-radius: 2px; pointer-events: none; z-index: -1; opacity: 0;
+    background: linear-gradient(90deg, #fff, #ffe9ae88 30%, transparent); rotate: 152deg; animation: star 11s ease-in 3s infinite; }
+  @keyframes star { 0% { opacity: 0; translate: 0 0; } 2% { opacity: 1; } 7% { opacity: 0; translate: -38vw 20vh; } 100% { opacity: 0; translate: -38vw 20vh; } }
+}
+/* A touch of cinema, no more: painted scenes play between two black bars, and the board's corners fall into shadow.
+   The frame, the dice and the cards stay a board game's. */
+.scene:not(.toast, .beat) { padding-bottom: calc(6cqh + .9rem); }
+.scene:not(.toast, .beat)::before { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  background: linear-gradient(#000 0 0) top / 100% 6cqh no-repeat, linear-gradient(#000 0 0) bottom / 100% 6cqh no-repeat; animation: bars .45s ease-out; }
+@keyframes bars { from { background-size: 100% 0; } }
+.scene:not(.toast, .beat, .verdict) .cards { top: calc(6cqh + .6rem); }
+.scene .skip { position: relative; z-index: 6; }
+.play .board-box::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: 10px; background: radial-gradient(ellipse at 50% 50%, transparent 58%, #05030c8c 100%); }

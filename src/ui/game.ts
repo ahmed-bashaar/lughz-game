@@ -279,7 +279,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     liveStep = () => drawStep(true);
 
     if (s.phase === 'over' && sess.solution && !root.querySelector('.finale')) {
-      root.append(h('div', { class: 'finale' },
+      root.append(h('div', { class: 'finale', style: { '--art': `url(${asset('art/event-finale.webp')})` } },
         h('div', { class: 'finale-card' },
           h('img', { class: 'envelope', src: asset('art/ui-envelope.webp'), alt: '' }),
           h('h2', {}, t('solution')),
@@ -575,12 +575,15 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
           scene('beat handoff', null, next, 1400, [portraitEl(images, next, 'big'), line(`${t('turnOf')} ${nameOf(next)}`)]);
         }
         // Not every move gets a painting: room entries and passages are a nameplate over the board.
-        if ((e.t === 'move' && inRoom(e.to)) || e.t === 'passage') scene('toast', null, by, 1800, [line(said())]);
+        if ((e.t === 'move' && inRoom(e.to)) || e.t === 'passage') {
+          const to = e.t === 'move' ? (e.to as { room: string }).room : s.tokens[by] && inRoom(s.tokens[by]) ? s.tokens[by].room : '';
+          scene('toast', null, by, 2000, [to && h('img', { class: 'vignette', src: artSrc(`room-${to}`), alt: '' }), line(said())]);
+        }
         if (e.t === 'suggest') {
           const who = e.s.suspect;
           scene('suggest', `room-${e.s.room}`, who, 4600,
-            [pose(who, 'sneak', 'ghost'), pose(who, 'innocent', 'lead'), cards(e.s), h('div', { class: 'plaque' }, h('b', {}, t('whoWhatWhere')), line(said()))],
-            [[150, () => (tension(true), sfx('sting'))]]);
+            [pose(who, 'sneak', 'ghost'), pose(who, 'innocent', 'lead'), cards(e.s, 'slam'), h('div', { class: 'plaque' }, h('b', {}, t('whoWhatWhere')), line(said()))],
+            [[150, () => (tension(true), sfx('sting'))], [350, () => sfx('stamp', 0.45)], [800, () => sfx('stamp', 0.45)], [1250, () => sfx('stamp', 0.6)]]);
         }
         if (e.t === 'pass') scene('pass', room ? `room-${room}` : null, by, 1500, [pose(by, 'innocent', 'lead small'), h('b', { class: 'stamp no' }, '✗'), line(said())], [[200, () => sfx('tick', 0.6)]]);
         if (e.t === 'show') scene('show', room ? `room-${room}` : null, by, 2800, [pose(by, 'secret', 'lead'), line(said())], [[300, () => sfx('flip')]]);
@@ -590,6 +593,7 @@ export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boo
         }
         if (e.t === 'accuse') {
           const v = { p: nameOf(by), s: nameOf(e.s.suspect), w: nameOf(e.s.weapon), r: nameOf(e.s.room) };
+          scene('beat spot', null, by, 1500, [portraitEl(images, by, 'big'), h('b', { class: 'stamp' }, t('stampAccuse'))], [[100, () => (tension(true), sfx('gasp', 0.5))]]);
           scene('accuse', 'event-accuse', by, 3600,
             [pose(by, 'accuse', 'lead'), cards(e.s), h('b', { class: 'stamp' }, t('stampAccuse')), line(fmt('ev_accusing', v, by))],
             [[100, () => tension(true)], [450, () => sfx('stamp')], [900, () => (heart = sfx('heartbeat', 0.9, true))]]);

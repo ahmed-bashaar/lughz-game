@@ -15,7 +15,7 @@ export const MODELS = [
   'tierfountain', 'trapdoor', 'traytable', ...SUSPECTS,
 ];
 export const SURFACES = [...ROOMS, 'hedge', 'plaster', 'rug-indigo', 'rug-majlis', 'rug-runner', 'rug-wine'];
-export const SFX = ['deal', 'dice', 'door', 'flip', 'gasp', 'heartbeat', 'lose', 'note', 'reveal', 'stamp', 'step', 'sting', 'tick', 'turn', 'whoosh', 'win'];
+export const SFX = ['deal', 'dice', 'fanfare', 'door', 'flip', 'gasp', 'heartbeat', 'lose', 'note', 'reveal', 'stamp', 'step', 'sting', 'tick', 'turn', 'whoosh', 'win'];
 export const POSES = ['sneak', 'innocent', 'secret', 'accuse', 'caught', 'defeated'];
 export const LINES = ['turn', 'suggest', 'show', 'none', 'accuse', 'right', 'wrong'];
 
