@@ -15,6 +15,8 @@ export function deduce(s: State, shown: { by: number; card: Card }[]) {
     if (e.t === 'pass') for (const c of last) grid.get(c)![e.p] = 'not';
   }
   for (const { by, card } of shown) grid.get(card)![by] = 'has';
+  // A card someone holds is nobody else's: the game's check crosses the rest of its row.
+  for (const row of grid.values()) if (row.includes('has')) row.forEach((v, j) => v || (row[j] = 'not'));
   return grid;
 }
 

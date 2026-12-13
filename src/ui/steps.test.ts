@@ -29,7 +29,7 @@ describe('turnStep', () => {
   it('offers the suggestion first after entering a room', () => {
     let s: State = apply(game(), 0, { t: 'roll', value: 5 });
     s = apply(s, 0, { t: 'move', to: { room: 'diwan' } });
-    expect(turnStep(s, 0)).toEqual({ primary: 'suggest', secondary: ['end'], solve: true, pickSquare: false });
+    expect(turnStep(s, 0)).toEqual({ primary: 'suggest', secondary: [], solve: true, pickSquare: false });
   });
   it('offers the end of the turn, or solving the case, after a move into the hall', () => {
     let s: State = apply(game(), 0, { t: 'roll', value: 2 });

@@ -78,6 +78,10 @@ describe('turns', () => {
     expect(() => apply(s, 0, { t: 'roll', value: 7 })).toThrow('bad roll');
   });
 
+  it('entering a room means suggesting: the turn cannot end first', () => {
+    expect(() => apply(toDiwan(), 0, { t: 'end' })).toThrow('must suggest');
+  });
+
   it('suggest pulls the suspect and weapon, then refuters go in seat order', () => {
     let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'banafsaj', weapon: 'samm' });
     expect(s.tokens.banafsaj).toEqual({ room: 'diwan' });
@@ -119,7 +123,8 @@ describe('turns', () => {
   });
 
   it('secret passage moves to the opposite corner room', () => {
-    let s = toDiwan();
+    let s = apply(toDiwan(), 0, { t: 'suggest', suspect: 'qurmuz', weapon: 'samm' });
+    s = apply(apply(s, 1, { t: 'refute', shown: false }), 2, { t: 'refute', shown: false });
     s = apply(s, 0, { t: 'end' });
     s = apply(apply(s, 1, { t: 'roll', value: 1 }), 1, { t: 'move', to: { x: 10, y: 13 } });
     s = apply(apply(s, 1, { t: 'end' }), 2, { t: 'roll', value: 1 });

@@ -249,6 +249,7 @@ export function apply(prev: State, p: number, a: Action): State {
     }
     case 'end': {
       if (s.phase === 'start' || (s.phase === 'move' && reachable(s, me.suspect, s.roll).length)) fail('must move first');
+      if (s.phase === 'act' && s.canSuggest) fail('must suggest'); // entering a room means suggesting
       return endTurn(s, p);
     }
   }

@@ -21,8 +21,7 @@ export function turnStep(s: State, me: number): Step | null {
       return { ...step, pickSquare: true };
     case 'act':
       step.solve = true;
-      if (inRoom(pos) && s.canSuggest) (step.primary = 'suggest'), step.secondary.push('end');
-      else step.primary = 'end';
+      step.primary = inRoom(pos) && s.canSuggest ? 'suggest' : 'end'; // entering a room means suggesting
       break;
     case 'post':
       step.solve = true;

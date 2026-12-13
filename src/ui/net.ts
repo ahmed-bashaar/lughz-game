@@ -249,7 +249,14 @@ function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
         class: 'danger', onclick: async () => {
           const ok = await modal<boolean>((close) => h('div', {}, h('p', { class: 'warn' }, t('leaveWarn')),
             h('div', { class: 'actions' }, h('button', { class: 'danger', onclick: () => close(true) }, t('leave')), h('button', { onclick: () => close(false) }, t('cancel')))));
-          if (ok) room.leave();
+          if (!ok) return;
+          // Go home once the host has opened my hand, so closing the link can't lose the leave; give up waiting after 4s.
+          const seat = room.seat;
+          let gone = false;
+          const exit = () => gone || ((gone = true), document.querySelector('.more-menu')?.closest('.modal-back')?.remove(), remember(null), mesh.close(), ctx.home());
+          room.onChange(() => room.rs?.revealed[seat] && exit());
+          setTimeout(exit, 4000);
+          room.leave();
         },
       }, t('leave')));
 }
