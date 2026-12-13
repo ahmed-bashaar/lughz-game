@@ -10,7 +10,7 @@ import { asset } from './asset';
 // The service worker (public/sw.js) keeps every fetched file, so later visits and offline games start instantly.
 
 export const MODELS = [
-  'armchair', 'arrow', 'bench', 'bookcase', 'brazier', 'cabinet', 'chest', 'column', 'counter', 'desk', 'feasttray', 'floorseat', 'jar', 'kitchentable',
+  'armchair', 'bench', 'bookcase', 'brazier', 'cabinet', 'chest', 'column', 'counter', 'desk', 'feasttray', 'floorseat', 'jar', 'kitchentable',
   'lantern', 'lectern', 'oven', 'palm', 'pomegranate', 'pottedplant', 'sack', 'sofa', 'spiceshelf', 'starfountain', 'storeshelf', 'sufra',
   'tierfountain', 'trapdoor', 'traytable', ...SUSPECTS,
 ];

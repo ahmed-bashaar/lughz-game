@@ -474,7 +474,7 @@ export class Board3D {
   private camera = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
   private controls: OrbitControls;
   private marks = new THREE.Group();
-  private arrow = new THREE.Group(); // over the chosen square; kept, not rebuilt, as model clones share the cached mesh
+  private gem = new THREE.Group(); // over the chosen square; kept, not rebuilt each draw
   private labels = new THREE.Group();
   private labelLang = '';
   private pieces = new Map<string, Piece>();
@@ -549,19 +549,14 @@ export class Board3D {
       }
       this.composer.addPass(new OutputPass());
     }
-    this.scene.add(moon, this.marks, this.hot, this.arrow);
-    this.arrow.visible = false;
-    model('arrow', { h: 2.2 }).then((a) => {
-      a.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        m.castShadow = false; // it bobs; the shadow map is not redrawn each frame
-        // Lit from within, so it stays bright red and gold against the night board.
-        const mat = (m.material = (m.material as THREE.MeshStandardMaterial).clone());
-        Object.assign(mat, { emissive: new THREE.Color('#ffffff'), emissiveMap: mat.map, emissiveIntensity: 0.55 });
-      });
-      this.arrow.add(a);
-    });
+    this.scene.add(moon, this.marks, this.hot, this.gem);
+    this.gem.visible = false;
+    // A faceted ruby: a long diamond, lit from within so it glows through the bloom.
+    const ruby = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.42).scale(1, 1.7, 1),
+      new THREE.MeshPhysicalMaterial({ color: '#e3122d', emissive: '#8a0014', emissiveIntensity: 0.9, roughness: 0.12, metalness: 0.1, clearcoat: 1, flatShading: true }),
+    );
+    this.gem.add(ruby);
     this.overlay.add(this.labels); // drawn after post-processing, so names stay crisp
 
     this.camera.position.copy(OVERVIEW_AT).addScaledVector(OVERVIEW_DIR, 42);
@@ -949,11 +944,10 @@ export class Board3D {
     if (this.idlers.length && !this.burst && ![...this.pieces.values()].some((p) => p.path.length)) this.idlers.splice(0).forEach((r) => r());
     const pulse = 0.75 + 0.25 * Math.sin(now / 400);
     const [line, wash] = this.marks.children as THREE.Mesh[];
-    if (this.arrow.visible) {
-      // Floats upright over the square, pointing straight down at it, its face turned toward the viewer with a slight sway.
-      const a = this.arrow, cam = this.camera.position;
-      a.position.y = a.userData.bob + 0.12 * Math.sin(now / 260);
-      a.rotation.set(0, Math.atan2(cam.x - a.position.x, cam.z - a.position.z) + 0.35 * Math.sin(now / 900), 0);
+    if (this.gem.visible) {
+      // Floats over the square, turning slowly and bobbing.
+      this.gem.position.y = this.gem.userData.bob + 0.1 * Math.sin(now / 300);
+      this.gem.rotation.y = now / 700;
     }
     if (line) ((line.material as THREE.MeshBasicMaterial).opacity = pulse, ((wash.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.14 * pulse));
 
@@ -1447,7 +1441,7 @@ export class Board3D {
 
   private drawMarks() {
     clear(this.marks);
-    this.arrow.visible = false;
+    this.gem.visible = false;
     if (!this.highlights.length) return;
     // A soft gold outline round each square on offer, and round the whole of each room (a room is one tile).
     const m = new THREE.Mesh(
@@ -1463,7 +1457,7 @@ export class Board3D {
     this.marks.add(m, wash);
     const sel = this.selected && this.highlights.find((h) => JSON.stringify(h) === JSON.stringify(this.selected));
     if (sel) {
-      // The chosen square or room, unlike the gold choices around it: a red rim and wash, and a red label for a room or an arrow over a square,
+      // The chosen square or room, unlike the gold choices around it: a red rim and wash, and a red label for a room or a gem over a square,
       // until the move is made or another is chosen.
       const flat = { transparent: true, depthWrite: false, toneMapped: false } as const;
       const rim = new THREE.Mesh(inRoom(sel) ? outline(ROOM_CELLS[sel.room], 0.22, 0.22) : outline([sel], 0.04, 0.12), new THREE.MeshBasicMaterial({ color: '#ff2a2a', side: THREE.DoubleSide, ...flat }));
@@ -1472,10 +1466,10 @@ export class Board3D {
       fill.position.y = 0.036;
       this.marks.add(rim, fill);
       if (!inRoom(sel)) {
-        // A square has no label to turn red: the red-and-brass arrow floats over it instead.
-        this.arrow.visible = true;
-        this.arrow.position.copy(at(sel.x + 0.5, sel.y + 0.5, 0.45));
-        this.arrow.userData.bob = this.arrow.position.y;
+        // A square has no label to turn red: a ruby floats over it instead.
+        this.gem.visible = true;
+        this.gem.position.copy(at(sel.x + 0.5, sel.y + 0.5, 1.4));
+        this.gem.userData.bob = this.gem.position.y;
       }
     }
   }
