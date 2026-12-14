@@ -40,7 +40,7 @@ const MOON = new THREE.Vector3(-10, 12, -9);
 const LABEL_PX = 34; // room plaques' least height on screen, in CSS pixels; larger boards get larger plaques, the same at every zoom
 const OPEN_AIR: Room[] = ['bustan', 'sahn', 'sath'];
 /** Grand rooms stand taller than the house's middle height, service rooms lower. */
-const ROOM_H: Partial<Record<Room, number>> = { diwan: 2.1, majlis: 2.1, qaa: 2.1, matbakh: 1.45, makhzan: 1.45 };
+const ROOM_H: Partial<Record<Room, number>> = { diwan: 2.45, majlis: 2.45, qaa: 2.45, maktaba: 2.15, matbakh: 2.1, makhzan: 2.1 } // every roof clears a figure's head (1.84);
 const roomH = (r: Room) => ROOM_H[r] ?? WALL_BACK;
 /** A wall stands as tall as the taller roofed room it bounds. */
 const wallH = (a: XY, b: XY) => Math.max(...[roomAt(a), roomAt(b)].map((r) => (r && !OPEN_AIR.includes(r) ? roomH(r) : 0))) || WALL_BACK;
@@ -58,7 +58,7 @@ const OVERVIEW_DIR = tilt(60);
 const CHOOSE_DIR = tilt(72);
 const OVERVIEW_AT = new THREE.Vector3(0, 0, -1.5);
 // Corners of the house, roofs and dome included: the overview keeps them all in frame.
-const HOUSE = [-HW, HW].flatMap((x) => [-HW, HW].flatMap((z) => [0, 2.1].map((y) => new THREE.Vector3(x, y, z))));
+const HOUSE = [-HW, HW].flatMap((x) => [-HW, HW].flatMap((z) => [0, 2.45].map((y) => new THREE.Vector3(x, y, z))));
 const VIEW_DIR = tilt(45);
 const at = (x: number, y: number, h = 0) => new THREE.Vector3((x - HALF) * U, h, (y - HALF) * U);
 const BAND = 0.26; // height of the tiled dado along the foot of the walls
@@ -812,6 +812,7 @@ export class Board3D {
       this.dirty = true;
     }
     let moving = false;
+    let cast = false; // something that throws a shadow moved; the camera gliding does not redraw the shadow map
     if (this.fadeShells(dt)) moving = true;
     const [goal, mid, cur] = this.rig;
     if (this.enter) {
@@ -892,7 +893,7 @@ export class Board3D {
 
     for (const p of this.pieces.values()) {
       if (!p.path.length) continue;
-      moving = true;
+      moving = cast = true;
       if (p.walk) {
         const w = p.walk;
         w.t += dt;
@@ -933,7 +934,7 @@ export class Board3D {
         this.scene.remove(d.mesh);
         this.dice = this.dice.filter((x) => x !== d);
       }
-      moving = true;
+      moving = cast = true;
     }
     // The house and its people never quite hold still: lanterns flicker, fountains run, figures breathe.
     // Every frame, so nothing steps: a lower rate here read as jitter.
@@ -953,7 +954,7 @@ export class Board3D {
       const want = using ? -1.9 : 0;
       if (Math.abs(lid.rotation.x - want) > 0.001) {
         lid.rotation.x += (want - lid.rotation.x) * Math.min(dt * 6, 1);
-        moving = true;
+        moving = cast = true;
       }
     }
     // Pulse the highlighted squares so the choices read at a glance.
@@ -979,7 +980,7 @@ export class Board3D {
     if (!moving && !live && !this.marks.children.length && !this.dirty && modelsLoaded() === this.seenModels) return;
     // A painted scene covering the board hides it: skip drawing until it's gone, so the GPU is free for the scene.
     if (this.canvas.closest('.stage, .board-wrap')?.querySelector('.scene:not(.toast, .beat)') || document.querySelector('.finale')) return void (this.dirty = true);
-    if (moving || this.dirty || modelsLoaded() !== this.seenModels) this.renderer.shadowMap.needsUpdate = true;
+    if (cast || this.dirty || modelsLoaded() !== this.seenModels) this.renderer.shadowMap.needsUpdate = true;
     this.seenModels = modelsLoaded();
     // Standees and weapon cards turn to face the camera, like cardboard on a swivel base.
     for (const p of this.pieces.values()) {
@@ -1581,7 +1582,7 @@ export class Board3D {
       new THREE.Mesh(new THREE.TorusGeometry(0.385, 0.018, 8, 48).rotateX(Math.PI / 2).translate(0, 0.05, 0), new THREE.MeshStandardMaterial({ color: '#d4a63c', roughness: 0.3, metalness: 0.9 })),
     );
     const card = new THREE.Group();
-    const H = 2.2;
+    const H = 1.7;
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(1, H),
       new THREE.MeshBasicMaterial({ color: COLORS[who], transparent: true, alphaTest: 0.4, side: THREE.DoubleSide }),
@@ -1592,7 +1593,7 @@ export class Board3D {
     if (tex) Object.assign(plane.material, { map: tex, color: new THREE.Color('#ffffff') });
     card.add(plane);
     // The 3D figure takes the cardboard's place once it loads; offline, the standee stays.
-    model(who, { h: 1.9 })
+    model(who, { h: 1.7 })
       .then((fig) => {
         fig.position.y = 0.14;
         card.remove(plane);
