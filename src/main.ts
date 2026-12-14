@@ -97,6 +97,7 @@ function localSetup() {
     draw();
   };
   const names = new Map<Suspect, string>(); // what each player typed, kept while they change their mind about a character
+  const cards = new Map<Suspect, HTMLElement>();
   const humans = () => [...picked.values()].filter((v) => v === 'human').length;
   const draw = () =>
     app.replaceChildren(
@@ -107,12 +108,20 @@ function localSetup() {
         h('div', { class: 'cards pick' },
           SUSPECTS.map((s) => {
             const el = cardEl(s, images, () => tap(s), picked.has(s) ? `sel ${picked.get(s)}` : '');
+            // Every picked card says who plays it: the computer, or the name typed below.
             if (picked.get(s) === 'bot') el.dataset.tag = t('bot');
+            else if (names.get(s)) el.dataset.tag = names.get(s)!;
+            cards.set(s, el);
             return el;
           })),
         h('ul', { class: 'roster' }, [...picked].map(([s, v]) => h('li', { style: { color: COLORS[s], '--c': COLORS[s] } }, v === 'bot' ? `${nameOf(s)} (${t('bot')})`
-          : h('input', { maxlength: 16, autocomplete: 'off', placeholder: nameOf(s), 'aria-label': `${t('yourName')}: ${nameOf(s)}`, value: names.get(s) ?? '',
-              oninput: (e: Event) => names.set(s, (e.target as HTMLInputElement).value.trim()) })))),
+          : h('label', {}, nameOf(s), h('input', { maxlength: 16, autocomplete: 'off', placeholder: t('playerName'), value: names.get(s) ?? '',
+              oninput: (e: Event) => {
+                const v = (e.target as HTMLInputElement).value.trim();
+                names.set(s, v);
+                if (v) cards.get(s)!.dataset.tag = v;
+                else delete cards.get(s)!.dataset.tag;
+              } }))))),
         humans() > 0 && h('small', { class: 'hint' }, t('nameHint')),
         h('label', { class: 'opt', title: t('candleHint') }, h('input', { type: 'checkbox', checked: candleOn, onchange: (e: Event) => (candleOn = (e.target as HTMLInputElement).checked) }), t('candleClock'), h('small', {}, t('candleHint'))),
         h('div', { class: 'actions' },

@@ -727,11 +727,12 @@ button.hold span { position: relative; }
 .setup { align-content: safe center; padding-top: 4rem; }
 .setup .hint { color: var(--muted); }
 .setup .roster input { width: 7.5rem; padding: .15rem .5rem; text-align: center; font: inherit; color: var(--ink); background: #120d22cc; border: 1px solid var(--c); border-radius: 6px; }
-.setup .roster input::placeholder { color: var(--c); opacity: .8; }
+.setup .roster input::placeholder { color: var(--muted); }
+.setup .roster label { display: inline-flex; align-items: center; gap: .4rem; }
 /* The person at a seat, under the character's name plate. */
 .seat .who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .62rem; line-height: 1.3; color: var(--ink); opacity: .85; }
 .card[data-tag] { position: relative; }
-.card[data-tag]::after { content: attr(data-tag); position: absolute; top: 4px; inset-inline-end: 4px; padding: 0 .45em; border-radius: 6px; font: 700 .7rem/1.5 var(--display); color: #2a1a08; background: var(--gilt, #d4a63c); box-shadow: 0 1px 3px #000a; }
+.card[data-tag]::after { content: attr(data-tag); max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: absolute; top: 4px; inset-inline-end: 4px; padding: 0 .45em; border-radius: 6px; font: 700 .7rem/1.5 var(--display); color: #2a1a08; background: var(--gilt, #d4a63c); box-shadow: 0 1px 3px #000a; }
 /* A bot's seat: a cog on its name plate, clear of the face. */
 /* A bot's cog: a small badge on the rim of the medallion, opposite the hand count, clear of the face and the name. */
 .seat[data-tag]::after { content: '⚙'; position: absolute; top: -3px; inset-inline-start: calc(50% - var(--pw, 48px) / 2 - 6px); width: 1.5em; height: 1.5em; display: grid; place-items: center; border-radius: 50%;
