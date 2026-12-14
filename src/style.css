@@ -420,7 +420,7 @@ button:active:not(:disabled) { scale: .96; }
   font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; }
 .notebook table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .84rem; }
 /* The name column keeps to a band; every player column gets an equal share of the rest, which is what gives the portraits their size. */
-.notebook thead th:first-child { width: clamp(92px, 31%, 132px); }
+.notebook thead th:first-child { width: 35%; } /* a plain percentage: fixed table layout ignores clamp() here */
 .notebook thead th { padding: 6px 2px 6px; vertical-align: top; }
 .notebook .thumb { display: block; flex: none; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
@@ -443,7 +443,7 @@ button:active:not(:disabled) { scale: .96; }
 .notebook tr.cat span::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, #8a6f2e, #8a6f2e00); }
 [dir=rtl] .notebook tr.cat span::after { background: linear-gradient(-90deg, #8a6f2e, #8a6f2e00); }
 .notebook tbody tr:not(.cat):hover > * { background-color: #8a6f2e14; }
-.notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; line-height: 1.1; overflow-wrap: anywhere; }
+.notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; line-height: 1.1; }
 .notebook tbody tr:not(.cat) th { vertical-align: middle; text-align: start; }
 .notebook tbody .thumb { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 2px #a8842e, 0 2px 3px #2b1f1455; }
 .notebook tbody th span { position: relative; }
@@ -476,7 +476,7 @@ button:active:not(:disabled) { scale: .96; }
 .notebook td { text-align: center; padding: 0; border: 0 solid #8a6f2e77; border-width: 0 0 1px; border-inline-end-width: 1px; }
 .notebook th + td { border-inline-start-width: 1px; }
 .notebook tr.cat + tr td { border-top-width: 1px; }
-.notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: auto; min-height: 30px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: #fffaf033; box-shadow: none;
+.notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: 34px; padding: 0; border: 0; border-radius: 0; background: #fffaf033; box-shadow: none;
   color: var(--ink-dark); font-family: var(--display); font-size: 1.05rem; font-weight: 700; line-height: 1; transition: background-color .15s, box-shadow .15s; }
 .notebook button.cell:hover { background-color: color-mix(in srgb, var(--c) 18%, #fffaf0); }
 .notebook button.cell:active { background-color: color-mix(in srgb, var(--c) 30%, #fffaf0); }
@@ -497,11 +497,12 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .cell.auto.m-x .glyph::before { width: 46%; }
 /* Along the foot of the box: five fixed places, one per number 1-5, on a rail of their own so they never crowd the mark. */
 .notebook .cell .slots { position: absolute; inset: auto 2px 1px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); direction: ltr;
-  font-family: var(--body, inherit); font-size: .5rem; font-weight: 800; line-height: 1.15; color: #2c2378; }
+  font-family: var(--body, inherit); font-size: .58rem; font-weight: 800; line-height: 1.15; color: #2c2378; }
 .notebook .cell .slots i { font-style: normal; text-align: center; min-height: 1em; }
 /* With numbers under it the mark moves up a touch, so both read at a glance. */
 .notebook td > .cell.has-num .glyph { inset: 0 0 22%; }
-.notebook td > .cell.has-num:not(.m-none) .glyph { font-size: .88em; }
+.notebook td > .cell.has-num:is(.m-q, .m-bang) .glyph { font-size: .88em; }
+.notebook td > .cell.has-num:is(.m-v, .m-x) .glyph::before { width: 50%; }
 .note-pick { position: fixed; z-index: 30; display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; --c: var(--gold);
   border: 2px solid transparent; background: linear-gradient(#fbf3dc, #efe2c2) padding-box, var(--gilt) border-box; box-shadow: 0 14px 30px #000a, 0 0 0 1px #2b1f1488, inset 0 1px 0 #fff; color: var(--ink-dark); }
 .note-pick .marks, .note-pick .nums { display: flex; gap: 4px; justify-content: space-between; }
@@ -520,7 +521,7 @@ button:active:not(:disabled) { scale: .96; }
 .notebook footer p { margin: 0 0 .3rem; color: #5a4630; }
 .notebook footer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem .8rem; }
 .notebook footer li { display: flex; align-items: center; gap: .3rem; }
-.notebook footer .cell { width: 20px; min-width: 20px; min-height: 0; height: 20px; border: 1px solid #8a6f2e77; font-size: .85rem; --c: var(--gold); }
+.notebook footer .cell { width: 20px; min-width: 20px; height: 20px; border: 1px solid #8a6f2e77; font-size: .85rem; --c: var(--gold); }
 @keyframes ink { from { transform: scale(1.5) rotate(-8deg); opacity: 0; } }
 @keyframes stamp { from { transform: scale(2) rotate(-20deg); opacity: 0; } }
 
