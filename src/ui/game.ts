@@ -473,8 +473,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('th', {}, h('button', { class: 'name', disabled: locked, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : shownMe ? t('noteAuto') : t('noteName'), onclick: next },
             thumb(c), h('span', {}, nameOf(c)))),
           others.map((i) => {
-            // My own card: nothing to note, no mark or number of the game's or mine. A hidden box keeps the row's height.
-            if (mine) return h('td', { class: col(i) }, h('span', { class: 'cell', 'aria-hidden': 'true', style: { visibility: 'hidden', verticalAlign: 'top' } }));
+            // My own card: nothing to note, no mark or number of the game's or mine. The box shows but cannot be tapped.
+            if (mine) return h('td', { class: col(i) }, h('span', { class: 'cell', 'aria-hidden': 'true' }));
             const auto = row[i], k = `${c}@${i}`;
             const mark: Mark = auto === 'has' ? 'v' : auto === 'not' ? 'x' : ((n[k] ?? '') as Mark);
             const num = n[`${k}#`] ?? '';

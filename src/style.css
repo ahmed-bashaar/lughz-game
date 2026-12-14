@@ -466,8 +466,8 @@ button:active:not(:disabled) { scale: .96; }
 @media (prefers-reduced-motion: reduce) { .notebook tr.reach th { animation: none; } }
 /* Ruled out: ink through the name only. A full strike also fades the row's boxes, so no line ever runs across the marks. */
 .notebook tr.struck td { background-color: #8a6f2e1f; }
-/* My own cards: no boxes at all, and one stroke of ink across the whole row. */
-.notebook tr.mine td { background: none; border-inline-color: transparent; border-bottom-color: #8a6f2e3d; }
+/* My own cards: the boxes show, shaded and untappable, under one stroke of ink across the whole row. */
+.notebook tr.mine td { background: repeating-linear-gradient(-45deg, #8a6f2e3d 0 1.5px, transparent 1.5px 7px) #8a6f2e14; cursor: not-allowed; } /* hatched: these boxes are closed */
 .notebook tr.mine th span::after { display: none; }
 .notebook { container-type: inline-size; }
 .notebook tr.mine th { position: relative; }
