@@ -3,7 +3,7 @@ import './fonts';
 import { COLORS, SUSPECTS, type Suspect } from './game/data';
 import { getLang, nameOf, setLang, t, type Key } from './i18n';
 import { LocalSession } from './local';
-import { cardEl, gameScreen } from './ui/game';
+import { cardEl, gameScreen, portraitEl } from './ui/game';
 import { h } from './ui/dom';
 import { loadImages } from './assets';
 import { audioToggles, music, sfx } from './audio';
@@ -114,8 +114,8 @@ function localSetup() {
             cards.set(s, el);
             return el;
           })),
-        h('ul', { class: 'roster' }, [...picked].map(([s, v]) => h('li', { style: { color: COLORS[s], '--c': COLORS[s] } }, v === 'bot' ? h('label', {}, nameOf(s), h('input', { value: t('bot'), disabled: true }))
-          : h('label', {}, nameOf(s), h('input', { maxlength: 16, autocomplete: 'off', placeholder: t('playerName'), value: names.get(s) ?? '',
+        h('ul', { class: 'roster' }, [...picked].map(([s, v]) => h('li', { style: { color: COLORS[s], '--c': COLORS[s] } }, v === 'bot' ? h('label', { class: 'bot' }, portraitEl(images, s), h('b', {}, nameOf(s)), h('input', { value: `⚙ ${t('bot')}`, disabled: true }))
+          : h('label', {}, portraitEl(images, s), h('b', {}, nameOf(s)), h('input', { maxlength: 16, autocomplete: 'off', placeholder: t('playerName'), value: names.get(s) ?? '',
               oninput: (e: Event) => {
                 const v = (e.target as HTMLInputElement).value.trim();
                 names.set(s, v);
