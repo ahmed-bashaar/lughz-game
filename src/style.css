@@ -472,38 +472,32 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 30px; margin: 4px auto 0; }
 .notebook .dots i { width: 6px; height: 6px; border-radius: 50%; background: #e9dcba; box-shadow: inset 0 1px 1px #2b1f1466; }
 .notebook .dots i.on { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, white), var(--c) 70%); box-shadow: 0 0 0 1px #2b1f1488; }
-/* The boxes: wells pressed into the paper, with marks stamped in ink at their centre. */
-.notebook td { text-align: center; padding: 3px; }
-.notebook .cell { position: relative; display: inline-grid; place-items: center; width: 100%; min-width: 24px; max-width: 36px; height: auto; aspect-ratio: 1; padding: 0; border-radius: 7px;
-  border: 1px solid #a8842e99; background: linear-gradient(#eadbb4, #f8efd6 45%, #fdf7e6); box-shadow: inset 0 2px 3px #5a3d1a40, inset 0 -1px 0 #fff, 0 1px 0 #fff9;
-  color: var(--ink-dark); font-family: var(--display); font-size: 1rem; font-weight: 700; line-height: 1; transition: border-color .15s, box-shadow .15s, transform .1s; }
-.notebook button.cell:hover { border-color: var(--c); box-shadow: inset 0 2px 3px #5a3d1a40, inset 0 -1px 0 #fff, 0 0 0 2px color-mix(in srgb, var(--c) 35%, transparent); }
-.notebook button.cell:active { transform: scale(.94); }
-.notebook button.cell:focus-visible { outline: 2px solid var(--ink-red); outline-offset: 1px; }
-.notebook .cell[aria-expanded='true'] { border-color: var(--c); box-shadow: inset 0 2px 3px #5a3d1a40, 0 0 0 2px var(--c); }
+/* The boxes: one ruled ledger grid in fine ink, like a real notebook page, with marks written in ink at the centre of each box. */
+.notebook td { text-align: center; padding: 0; border: 0 solid #8a6f2e77; border-width: 0 0 1px; border-inline-end-width: 1px; }
+.notebook th + td { border-inline-start-width: 1px; }
+.notebook tr.cat + tr td { border-top-width: 1px; }
+.notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: auto; min-height: 30px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 0; background: #fffaf033; box-shadow: none;
+  color: var(--ink-dark); font-family: var(--display); font-size: 1.05rem; font-weight: 700; line-height: 1; transition: background-color .15s, box-shadow .15s; }
+.notebook button.cell:hover { background-color: color-mix(in srgb, var(--c) 18%, #fffaf0); }
+.notebook button.cell:active { background-color: color-mix(in srgb, var(--c) 30%, #fffaf0); }
+.notebook button.cell:focus-visible { outline: 2px solid var(--ink-red); outline-offset: -2px; }
+.notebook .cell[aria-expanded='true'] { box-shadow: inset 0 0 0 2px var(--c); }
 .notebook .cell:disabled { opacity: 1; cursor: inherit; }
 /* The mark sits dead centre whatever else the box holds; the check and the cross are drawn, not typed. */
 .notebook td > .cell .glyph { position: absolute; inset: 0; display: grid; place-items: center; font: inherit; }
 .notebook td > .cell:is(.m-v, .m-x) .glyph { font-size: 0; }
-.notebook td > .cell:is(.m-v, .m-x) .glyph::before { content: ''; width: 58%; aspect-ratio: 1; background: currentColor; mask: var(--mark) center / contain no-repeat; filter: drop-shadow(0 1px 0 #fff8); }
+.notebook td > .cell:is(.m-v, .m-x) .glyph::before { content: ''; width: 62%; aspect-ratio: 1; background: currentColor; mask: var(--mark) center / contain no-repeat; }
 .notebook .cell.m-v { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 12.8l5 5.2L19.8 6.2' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); color: var(--ink-green); }
 .notebook .cell.m-x { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E"); color: var(--ink-red); }
-/* My own check and cross: ink on a tinted box. */
-.notebook td > .cell.m-v:not(.auto) { background: linear-gradient(#cfe6c8, #e6f3dc); border-color: #2f6b3a99; }
-.notebook td > .cell.m-x:not(.auto) { background: linear-gradient(#f0d2c8, #fae6dc); border-color: #9b2a1f88; }
-.notebook .cell.m-q { color: #7a5a12; background: linear-gradient(#f0d489, #fae7ae); border-color: #b8860b; }
-.notebook .cell.m-bang { color: #1f5a2c; background: linear-gradient(#a8d9ae, #cdeccf); border-color: var(--ink-green); box-shadow: inset 0 2px 3px #1f5a2c40, 0 0 0 1px #2f6b3a55; }
-/* Marks the game made are fixed: a card they hold is a seal in their colour, a card they lack a quiet cross on bare paper. */
-.notebook .cell.auto.m-v { border-color: color-mix(in srgb, var(--c) 70%, #2b1f14); color: #fff;
-  background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--c) 55%, white), var(--c) 62%, color-mix(in srgb, var(--c) 70%, #140f24));
-  box-shadow: inset 0 0 0 1.5px #fff7, inset 0 -3px 5px #0004, 0 2px 4px #2b1f1466; }
-.notebook .cell.auto.m-v .glyph::before { filter: drop-shadow(0 1px 1px #0008); }
-.notebook .cell.auto.m-x { background: none; border-color: #8a6f2e33; box-shadow: none; color: #8a6f2eaa; }
-.notebook .cell.auto.m-x .glyph::before { width: 42%; filter: none; }
+.notebook .cell.m-q { color: #7a5a12; background: #f1d48a77; }
+.notebook .cell.m-bang { color: var(--ink-green); background: #9fd6a888; box-shadow: inset 0 0 0 2px var(--ink-green); }
+/* Marks the game made are fixed: a card they hold is a check on a green wash, a card they lack a faded cross. */
+.notebook .cell.auto.m-v { background: #cfe6c8; }
+.notebook .cell.auto.m-x { color: #8a6f2e99; }
+.notebook .cell.auto.m-x .glyph::before { width: 46%; }
 /* Along the foot of the box: five fixed places, one per number 1-5, on a rail of their own so they never crowd the mark. */
 .notebook .cell .slots { position: absolute; inset: auto 2px 1px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); direction: ltr;
   font-family: var(--body, inherit); font-size: .5rem; font-weight: 800; line-height: 1.15; color: #2c2378; }
-.notebook .cell.has-num .slots { border-radius: 0 0 5px 5px; background: #fffc; box-shadow: 0 -1px 0 #2c237833; }
 .notebook .cell .slots i { font-style: normal; text-align: center; min-height: 1em; }
 /* With numbers under it the mark moves up a touch, so both read at a glance. */
 .notebook td > .cell.has-num .glyph { inset: 0 0 22%; }
@@ -526,10 +520,10 @@ button:active:not(:disabled) { scale: .96; }
 .notebook footer p { margin: 0 0 .3rem; color: #5a4630; }
 .notebook footer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem .8rem; }
 .notebook footer li { display: flex; align-items: center; gap: .3rem; }
-.notebook footer .cell { width: 20px; min-width: 20px; height: 20px; font-size: .85rem; --c: var(--gold); }
+.notebook footer .cell { width: 20px; min-width: 20px; min-height: 0; height: 20px; border: 1px solid #8a6f2e77; font-size: .85rem; --c: var(--gold); }
 @keyframes ink { from { transform: scale(1.5) rotate(-8deg); opacity: 0; } }
 @keyframes stamp { from { transform: scale(2) rotate(-20deg); opacity: 0; } }
-@media (pointer: coarse) { .notebook td > .cell { min-width: 28px; } }
+
 .play .log { margin-top: .8rem; }
 .play .log summary { color: var(--muted); }
 
@@ -798,7 +792,7 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 .notebook thead th.answered { border-radius: 10px 10px 0 0; }
 .notebook thead th.answered .thumb { animation: answered 1.2s ease-in-out infinite alternate; }
 /* Where the two meet is where a mark may go. */
-.notebook tr.asked td.answered .cell { border-color: var(--c); box-shadow: inset 0 2px 3px #5a3d1a40, 0 0 0 2px var(--c), 0 0 10px color-mix(in srgb, var(--c) 70%, transparent); }
+.notebook tr.asked td.answered .cell { box-shadow: inset 0 0 0 2px var(--c), inset 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
 @keyframes answered { to { box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 0 10px 3px var(--c); } }
 @media (prefers-reduced-motion: reduce) { .notebook thead th.answered .thumb { animation: none; } }
 /* The hand: light slides across the card under the pointer. */
