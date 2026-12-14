@@ -57,11 +57,12 @@ export type Action =
   | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: Room; correct: boolean }
   | { t: 'end' };
 
-export function newGame(players: { id: string; suspect: Suspect }[]): State {
+/** With `rand`, the turn order is drawn at random; without it, seats follow the suspect order (tests). */
+export function newGame(players: { id: string; suspect: Suspect }[], rand?: () => number): State {
   if (players.length < 3 || players.length > 6) throw new Error('3-6 players');
   if (new Set(players.map((p) => p.suspect)).size !== players.length) throw new Error('duplicate suspect');
-  // Classic order: seats follow the suspect order.
   const seated = [...players].sort((a, b) => SUSPECTS.indexOf(a.suspect) - SUSPECTS.indexOf(b.suspect));
+  if (rand) shuffle(seated, rand);
   return {
     seq: 0,
     players: seated.map((p) => ({ ...p, out: false })),

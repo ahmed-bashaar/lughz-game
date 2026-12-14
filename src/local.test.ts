@@ -5,7 +5,7 @@ import { LocalSession } from './local';
 import { matching } from './game/engine';
 
 it('local session rejects false refutes and records shown cards', async () => {
-  const s = new LocalSession(['qurmuz', 'fayruz', 'banafsaj']);
+  const s = new LocalSession(['qurmuz', 'fayruz', 'banafsaj'], Math.random, null);
   s.state.tokens.qurmuz = { room: 'diwan' };
   s.state.phase = 'act';
   s.state.canSuggest = true;
@@ -28,7 +28,7 @@ it('local session rejects false refutes and records shown cards', async () => {
 
 it('passes automatically only for a refuter with no matching card', async () => {
   const { autoRefute } = await import('./ui/steps');
-  const s = new LocalSession(['qurmuz', 'fayruz', 'banafsaj']);
+  const s = new LocalSession(['qurmuz', 'fayruz', 'banafsaj'], Math.random, null);
   s.state.tokens.qurmuz = { room: 'diwan' };
   s.state.phase = 'act';
   s.state.canSuggest = true;

@@ -6,7 +6,7 @@ import { keypair, pointCard } from './crypto';
 import { Hub, MemNet } from './memnet';
 import { Room, type RoomState } from './room';
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => (vi.useFakeTimers(), (Room.seatRand = undefined)));
 afterEach(() => vi.useRealTimers());
 const drain = () => vi.runAllTimersAsync();
 

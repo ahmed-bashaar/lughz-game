@@ -107,6 +107,8 @@ export const threshold = (n: number) => Math.min(n - 1, Math.floor(n / 2) + 1);
 type Job = { key: string; who: string; seat?: number; kind: string };
 
 export class Room {
+  /** Draws the turn order at the start; tests set it to undefined to keep the suspect order. */
+  static seatRand: (() => number) | undefined = Math.random;
   rs?: RoomState;
   priv: Priv;
   private subs: (() => void)[] = [];
@@ -514,7 +516,7 @@ export class Room {
           if (rs.phase !== 'lobby' || from !== rs.host) return;
           const players = next.members.filter((m) => m.role === 'player' && m.suspect && this.alive(m.id));
           if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) return;
-          next.game = newGame(players.map((m) => ({ id: m.id, suspect: m.suspect! })));
+          next.game = newGame(players.map((m) => ({ id: m.id, suspect: m.suspect! })), Room.seatRand);
           next.seats = next.game.players.map((p) => p.id);
           const pts = (cs: readonly Card[]) => cs.map(cardPoint);
           next.deck = { r1: [{ s: pts(SUSPECTS), w: pts(WEAPONS), r: pts(ROOMS) }], r2: [], u: [] };

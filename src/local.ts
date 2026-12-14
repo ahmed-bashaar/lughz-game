@@ -16,8 +16,9 @@ export class LocalSession implements Session {
   private subs: (() => void)[] = [];
   solution?: Envelope;
 
-  constructor(suspects: Suspect[], rand: () => number = Math.random) {
-    this.state = newGame(suspects.map((s, i) => ({ id: `p${i}`, suspect: s })));
+  /** `order` draws the turn order; `null` keeps the suspect order (tests). */
+  constructor(suspects: Suspect[], rand: () => number = Math.random, order: (() => number) | null = rand) {
+    this.state = newGame(suspects.map((s, i) => ({ id: `p${i}`, suspect: s })), order ?? undefined);
     const d = dealLocal(suspects.length, rand);
     this.hands = d.hands;
     this.envelope = d.envelope;

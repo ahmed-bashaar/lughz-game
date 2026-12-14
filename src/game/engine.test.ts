@@ -269,3 +269,8 @@ describe('board', () => {
     for (const s of SUSPECTS) expect(isCorridor(STARTS[s])).toBe(true);
   });
 });
+
+it('draws the turn order at random when asked', () => {
+  const ps = (['qurmuz', 'lulu', 'fayruz'] as const).map((suspect, i) => ({ id: String(i), suspect }));
+  expect(newGame(ps, () => 0).players.map((p) => p.suspect)).not.toEqual(newGame(ps).players.map((p) => p.suspect));
+});
