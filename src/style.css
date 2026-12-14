@@ -200,6 +200,8 @@ button.big { font-size: 1.2rem; padding: 0.5em; }
 .members .off { opacity: 0.55; }
 .members .off .dot { background: #c66; }
 /* The host's remove control: a quiet mark at the row's end, not a plaque. */
+ul.members button.rename { all: unset; cursor: pointer; color: inherit; }
+ul.members button.rename:focus-visible { outline: 2px solid var(--gold, #e8c66a); outline-offset: 2px; }
 ul.members button.kick { margin-inline-start: auto; min-width: 0; padding: .1em .45em; font-size: .85rem; line-height: 1; color: #e6b3a8;
   background: #0005; border: 1px solid #8a622488; border-image: none; border-radius: 6px; box-shadow: none; text-shadow: none; }
 ul.members button.kick:hover { color: #fff; background: #7a1f1f; }

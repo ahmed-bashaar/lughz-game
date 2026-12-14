@@ -44,7 +44,7 @@ const remember = (g: Saved | null) => store.set('current', JSON.stringify(g));
 
 type Ctx = { app: HTMLElement; images: Images; home: () => void };
 
-/** Asked every time a room opens, rejoins included, filled with the last name used. */
+/** Asked the first time a room opens, and from the lobby to change it; filled with the last name used. */
 async function askName(me: Identity): Promise<Identity> {
   const input = h('input', { maxlength: 24, autocomplete: 'nickname', 'aria-label': t('yourName'), value: me.name }) as HTMLInputElement;
   requestAnimationFrame(() => (input.focus(), input.select()));
@@ -63,7 +63,7 @@ let live: Mesh | undefined; // the room this device is in; opening another one l
 
 /** Open (or rejoin) a room and show it. */
 export async function openRoom(ctx: Ctx, g: { code?: string; online: boolean; role: Role; create: boolean }) {
-  const me = await askName(identity());
+  const me = identity().name ? identity() : await askName(identity());
   const code = g.code ?? newCode();
   live?.close(); // two links under one id would keep knocking each other off the signalling server
   const mesh = (live = new Mesh(me.id, g.online ? await iceServers() : []));
@@ -90,7 +90,7 @@ export function joinOnlineScreen(ctx: Ctx) {
 
 /** Offline join: scan an offer, show the answer, wait for the link. */
 export async function joinOfflineScreen(ctx: Ctx) {
-  const me = await askName(identity());
+  const me = identity().name ? identity() : await askName(identity());
   const mesh = new Mesh(me.id, []);
   const body = h('div', {});
   ctx.app.replaceChildren(h('section', { class: 'setup' }, h('h2', {}, t('joinOffline')), body, h('button', { onclick: () => (sc.stop(), ctx.home()) }, t('cancel'))));
@@ -156,25 +156,13 @@ function shareBlock(room: Room, online: boolean, mesh: Mesh) {
 
 let current: { room: Room } | undefined;
 
-/** Why the game is held or over, if it is: someone dropped, or too few are left. */
+/** Why the game is held, if it is: someone is away and no bot could take their seat. */
 function roomStatus(room: Room): string {
   const rs = room.rs;
-  if (rs?.ended === 'few') return t('tooFew');
-  if (!rs?.away?.length) return '';
-  const names = rs.away.map((id) => rs.members.find((m) => m.id === id)?.name ?? '?');
+  const held = room.held();
+  if (!rs || !held.length) return '';
+  const names = held.map((id) => rs.members.find((m) => m.id === id)?.name ?? '?');
   return fmt('paused', { n: names.join(getLang() === 'ar' ? '، ' : ', ') });
-}
-
-async function confirmKick(room: Room, id: string) {
-  const rs = room.rs!;
-  const m = rs.members.find((x) => x.id === id);
-  if (!m) return;
-  if (m.bot) return room.intent({ t: 'kick', id });
-  const ok = await modal<boolean>((close) => h('div', {},
-    h('p', {}, fmt('kickAsk', { n: m.name })),
-    rs.phase !== 'lobby' && rs.seats.includes(id) && h('p', { class: 'warn' }, t('kickCards')),
-    h('div', { class: 'actions' }, h('button', { class: 'danger', onclick: () => close(true) }, t('remove')), h('button', { onclick: () => close(false) }, t('cancel')))));
-  if (ok) room.intent({ t: 'kick', id });
 }
 
 function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
@@ -184,14 +172,6 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
   const draw = () => {
     if (current?.room !== room) return;
     const rs = room.rs;
-    if (rs?.kicked?.includes(room.me.id)) {
-      current = undefined;
-      remember(null);
-      mesh.close();
-      ctx.home();
-      void modal<void>((close) => h('div', {}, h('p', {}, t('kickedOut')), h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => close() }, t('ok')))));
-      return;
-    }
     const want = !rs ? 'wait' : rs.phase === 'lobby' ? 'lobby' : room.seat >= 0 ? 'game' : 'display';
     if (want === 'lobby') return lobby(ctx, room, mesh, online);
     if (want === screen) return;
@@ -202,7 +182,7 @@ function roomView(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
       const sess = new NetSession(room);
       ctx.app.replaceChildren(gameScreen(sess, ctx.images, () => (remember(null), mesh.close(), ctx.home()), {
         extras: () => netExtras(room, mesh, online, ctx),
-        waiting: () => sess.waiting || !!room.rs?.away?.length,
+        waiting: () => sess.waiting || !!room.held().length,
         status: () => roomStatus(room),
         controller: () => !!room.rs?.members.some((m) => m.role === 'display' && room.present(m.id)),
         timer: () => !!room.rs?.timer,
@@ -228,20 +208,21 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
   }
   // Each half redraws only when what it shows changed: presence pings and other members' traffic leave it alone.
   redraw(v.side, [online, rs.code, getLang()], () => [shareBlock(room, online, mesh)]);
-  const kickable = room.kickable();
   const full = !mine && players.length >= MAX_PLAYERS;
-  redraw(v.main, [getLang(), room.isHost, ready, rs.host, full, kickable, rs.members.map((m) => [m.id, m.name, m.suspect, m.role, room.online(m.id)])], () => [
+  redraw(v.main, [getLang(), room.isHost, ready, rs.host, full, rs.members.map((m) => [m.id, m.name, m.suspect, m.role, room.online(m.id)])], () => [
         h('h2', {}, t('players')),
         h('ul', { class: 'members' },
           rs.members.map((m) =>
             h('li', { class: room.online(m.id) ? 'on' : 'off' },
               h('span', { class: 'dot' }),
               m.suspect && portraitEl(ctx.images, m.suspect, 'sm'),
-              h('b', {}, m.bot ? t('bot') : m.name),
+              m.id === room.me.id
+                ? h('button', { class: 'rename', title: t('yourName'), 'aria-label': `${t('yourName')}: ${m.name}`, onclick: async () => room.setName((await askName(identity())).name) }, h('b', {}, m.name), ' ✎')
+                : h('b', {}, m.bot ? t('bot') : m.name),
               m.suspect && h('span', {}, ` · ${nameOf(m.suspect)}`),
               m.role === 'display' && h('small', {}, ` · ${t('display')}`),
               m.id === rs.host && h('small', {}, ` · ${t('host')}`),
-              kickable.includes(m.id) && h('button', { class: 'kick', 'aria-label': `${t('remove')} ${m.name}`, title: t('remove'), onclick: () => confirmKick(room, m.id) }, '✕')))),
+              room.isHost && m.bot && h('button', { class: 'kick', 'aria-label': t('remove'), title: t('remove'), onclick: () => room.intent({ t: 'unbot', id: m.id }) }, '✕')))),
         room.isHost && h('button', { disabled: players.length >= MAX_PLAYERS || undefined, onclick: () => room.intent({ t: 'bot' }) }, t('addBot')),
         full && h('p', { class: 'warn' }, t('roomFull')),
         mine?.role === 'player' &&
@@ -279,28 +260,25 @@ function auditBlock(room: Room) {
 
 function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
   const rs = room.rs!;
-  const kickable = room.kickable();
   return h('div', { class: 'net-extras' },
     rs.phase === 'deal' && h('p', { class: 'muted' }, t('dealing')),
     auditBlock(room),
     h('ul', { class: 'members small' },
-      rs.members.filter((m) => !rs.kicked?.includes(m.id) || rs.seats.includes(m.id)).map((m) =>
+      rs.members.map((m) =>
         h('li', { class: room.online(m.id) ? 'on' : 'off' },
           h('span', { class: 'dot' }), m.bot ? t('bot') : m.name, m.suspect && ` · ${nameOf(m.suspect)}`, m.id === rs.host && ` · ${t('host')}`,
-          !m.bot && rs.revealed[rs.seats.indexOf(m.id)] && ` · ${t('bot')}`,
-          kickable.includes(m.id) && h('button', { class: 'kick', 'aria-label': `${t('remove')} ${m.name}`, title: t('remove'), onclick: () => confirmKick(room, m.id) }, '✕')))),
+          !m.bot && room.botSeat(rs.seats.indexOf(m.id)) && ` · ${t('bot')}`))),
     !online && addDevicePanel(room, mesh),
-    rs.phase === 'play' && !rs.revealed[room.seat] &&
+    rs.phase === 'play' &&
       h('button', {
         class: 'danger', onclick: async () => {
           const ok = await modal<boolean>((close) => h('div', {}, h('p', { class: 'warn' }, t('leaveWarn')),
             h('div', { class: 'actions' }, h('button', { class: 'danger', onclick: () => close(true) }, t('leave')), h('button', { onclick: () => close(false) }, t('cancel')))));
           if (!ok) return;
-          // Go home once the host has opened my hand, so closing the link can't lose the leave; give up waiting after 4s.
-          const seat = room.seat;
+          // Go home once the host has handed my seat to a bot, so closing the link can't lose the leave; give up waiting after 4s.
           let gone = false;
           const exit = () => gone || ((gone = true), document.querySelector('.more-menu')?.closest('.modal-back')?.remove(), remember(null), mesh.close(), ctx.home());
-          room.onChange(() => room.rs?.revealed[seat] && exit());
+          room.onChange(() => room.rs?.away?.includes(room.me.id) && exit());
           setTimeout(exit, 4000);
           room.leave();
         },
@@ -342,10 +320,8 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
           portraitEl(ctx.images, p.suspect, '', face(g, p.suspect)), h('span', {}, nameOf(p.suspect)))));
     // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
     const status = roomStatus(room);
-    const kickAway = (rs.away ?? []).filter((id) => room.kickable().includes(id));
-    redraw(now, [getLang(), rs.phase, g.log.length, g.phase === 'over', Object.keys(rs.revealed).length, status, kickAway], () => [
+    redraw(now, [getLang(), rs.phase, g.log.length, g.phase === 'over', status], () => [
         status && h('p', { class: 'warn' }, status),
-        kickAway.map((id) => h('button', { class: 'danger', onclick: () => confirmKick(room, id) }, `${t('remove')} ${rs.members.find((m) => m.id === id)?.name ?? ''}`)),
         rs.phase === 'done' || rs.phase === 'audit'
           ? [auditBlock(room), (() => {
               const env = auditRoom(rs).envelope;

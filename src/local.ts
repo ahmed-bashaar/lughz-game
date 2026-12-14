@@ -3,7 +3,7 @@ import type { Card, Suspect } from './game/data';
 import { dealLocal, type Envelope } from './game/deal';
 import { apply, matching, newGame, type State } from './game/engine';
 import type { Intent, Session } from './session';
-import { botDelay, botIntent } from './bot';
+import { botIntent, botStep } from './bot';
 
 const die = () => 1 + Math.floor(Math.random() * 6);
 
@@ -17,10 +17,8 @@ export class LocalSession implements Session {
   private subs: (() => void)[] = [];
   solution?: Envelope;
   private human = 0; // the last seat a person acted for: what the screen shows while bots play
-  private botTimer?: ReturnType<typeof setTimeout>;
-  /** Suspects played by the computer; `botDelay` paces them so each step can be followed on screen. */
+  /** Suspects played by the computer. */
   bots = new Set<Suspect>();
-  botDelay: (s: State) => number = botDelay;
 
   /** `order` draws the turn order; `null` keeps the suspect order (tests). */
   constructor(suspects: Suspect[], rand: () => number = Math.random, order: (() => number) | null = rand) {
@@ -47,15 +45,13 @@ export class LocalSession implements Session {
   }
   /** Start the computer players: call once the bots are set. */
   runBots() {
-    clearTimeout(this.botTimer);
     const seat = this.actor;
     if (this.state.phase === 'over' || !this.isBot(seat)) return;
     const seq = this.state.seq;
-    this.botTimer = setTimeout(() => {
-      if (this.state.seq !== seq) return;
+    botStep(this.state, () => this.state.seq === seq, () => {
       const i = botIntent(this.state, seat, this.hands[seat], this.seen[seat]);
       if (i) void this.send(i);
-    }, this.botDelay(this.state));
+    });
   }
   hand() {
     return this.hands[this.me];

@@ -80,5 +80,14 @@ export function botIntent(s: State, me: number, hand: readonly Card[], shown: re
   return null;
 }
 
-/** Pause before a bot's step, so each one can be followed on screen. */
-export const botDelay = (s: State) => (['suggest', 'show', 'pass', 'noRefute', 'accuse'].includes(s.log.at(-1)?.t ?? '') ? 3600 : 1400);
+/** Pause before a bot's step, so each one can be followed on screen: time for the dice to land and the piece to walk. */
+export const botDelay = (s: State) => (['suggest', 'show', 'pass', 'noRefute', 'accuse'].includes(s.log.at(-1)?.t ?? '') ? 3600 : 2600);
+
+/** A scene is playing or a dialog is open on this device (the menu aside): the table is still following the last step. */
+const tableBusy = () => typeof document !== 'undefined' && !!document.querySelector('.scene, .curtain, .reveal, .finale, .modal-back:not(:has(.more-menu))');
+
+/** Run a bot's step after its pause, and never over a scene or a dialog: it waits for those to clear, then a moment more. */
+export function botStep(s: State, still: () => boolean, act: () => void) {
+  const tick = (ms: number): unknown => setTimeout(() => still() && (tableBusy() ? tick(1500) : act()), ms);
+  tick(botDelay(s));
+}

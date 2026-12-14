@@ -3,8 +3,8 @@
 // dice, accusations, audit) is a "job" that every device derives from RoomState
 // itself, so a new host simply carries on from the last signed state.
 import { ROOMS, SUSPECTS, WEAPONS, isRoom, isSuspect, isWeapon, type Card, type Room as RoomId, type Suspect, type Weapon } from '../game/data';
-import { apply, canAccuse, forfeit, matching, newGame, shuffle, terminate, type State } from '../game/engine';
-import { botIntent, botDelay } from '../bot';
+import { apply, canAccuse, forfeit, matching, newGame, shuffle, type State } from '../game/engine';
+import { botIntent, botStep } from '../bot';
 import {
   cardPoint, combine, commit, hexScalar, lock, nonce, pointCard, randInt, randScalar, scalarHex, sign, split, unlock, verify,
 } from './crypto';
@@ -47,17 +47,15 @@ export type RoomState = {
   seats: string[]; // member id for each engine seat
   game?: State;
   deck?: Deck;
-  dice?: { seat: number; partner: string; c?: string; r2?: number };
+  dice?: { seat: number; partner: string; c?: string; by?: string; r2?: number }; // by: who made the commitment c
   accuse?: { seat: number; s: Suspect; w: Weapon; r: RoomId; order: number[]; step: number; vals: string[] };
   refutes: { at: number; seat: number; commit?: string }[]; // at = log index of the suggestion
   autoShown: { at: number; card: Card }[]; // shown on behalf of a seat whose keys are public
-  revealed: Record<number, { k1: string; k2: string }>; // keys made public (a bot seat from the start, or its player left or was removed): the host plays the seat
+  revealed: Record<number, { k1: string; k2: string }>; // keys made public: a bot seat from the start, or one whose player went away (the host plays it until they are back)
   quorum?: number; // key shares needed to rebuild a removed player's keys, fixed at the start
   removal?: { seat: number; shares: Record<number, [number, string, string]> };
   audit: Record<number, Audit>;
-  kicked?: string[]; // removed by the host: never let back in
-  away?: string[]; // seated members whose link dropped without leaving: the game waits for them
-  ended?: 'few'; // stopped early: no human player is left
+  away?: string[]; // seated members who left or whose link dropped: a bot plays for each until they are back
   timer?: boolean; // the host's choice at the start: every step is on a candle clock
 };
 
@@ -70,6 +68,7 @@ export type Msg =
   | { t: 'res'; key: string; d: any }
   | { t: 'shown'; at: number; card: Card; nonce: string }
   | { t: 'share'; owner: number; x: number; y1: string; y2: string }
+  | { t: 'seen'; seen: { by: number; card: Card }[] } // host, to a player who is back: what their bot was shown
   | { t: 'emote'; k: string; by?: string }; // `by` is set only by the host, passing one on to devices the sender has no link to
 
 export type RoomIntent =
@@ -83,7 +82,7 @@ export type RoomIntent =
   | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: RoomId }
   | { t: 'end' }
   | { t: 'leave'; k1: string; k2: string }
-  | { t: 'kick'; id: string };
+  | { t: 'unbot'; id: string };
 
 type Priv = {
   k1?: string;
@@ -100,13 +99,14 @@ type Priv = {
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 6;
-/** A dropped link pauses the game only if it stays down this long (a device stutters while it builds its board). */
+/** A bot takes a seat only if its player's link stays down this long (a device stutters while it builds its board). */
 export const PAUSE_GRACE_MS = 4000;
 export const HOST_GRACE_MS = 1500;
 const N_CARDS = SUSPECTS.length + WEAPONS.length + ROOMS.length;
 
-/** Shares needed to rebuild a player's key: a majority, out of the others. */
-export const threshold = (n: number) => Math.min(n - 1, Math.floor(n / 2) + 1);
+/** Shares needed to rebuild the keys of a player who went away: two of the others, so a game can lose players down to its last two.
+ * With two players there is only the other one. */
+export const threshold = (humans: number) => (humans > 2 ? 2 : 1);
 
 type Job = { key: string; who: string; seat?: number; kind: string };
 
@@ -121,6 +121,7 @@ export class Room {
   readonly me: Member;
   private joinCode?: string;
   private guests = new Set<string>(); // linked peers not yet linked to the host
+  private gone = new Set<string>(); // host: members who left on purpose, until they link again
 
   constructor(
     private net: Net,
@@ -173,6 +174,12 @@ export class Room {
     this.lastEmote.set(from, this.now());
     this.emoteSubs.forEach((f) => f(seat, k));
   }
+  /** Change my name, for everyone. */
+  setName(name: string) {
+    this.me.name = name;
+    if (this.isHost) this.rename(this.me.id, name);
+    else if (this.rs) this.net.send(this.rs.host, { t: 'hello', m: this.me });
+  }
   note(card: string, mark: string) {
     this.priv.notes[card] = mark;
     this.save();
@@ -188,18 +195,16 @@ export class Room {
     const gone = this.lastSeen.get(id);
     return this.alive(id) || gone === undefined || this.now() - gone < graceMs;
   }
-  /** Members the host may kick now. */
-  kickable(): string[] {
-    const rs = this.rs;
-    if (!rs || !this.isHost || (rs.phase !== 'lobby' && rs.phase !== 'play') || rs.removal) return [];
-    // Mid-game, enough of the others must still hold a share of the player's keys to rebuild them.
-    const holders = rs.seats.filter((_, s) => !rs.revealed[s]).length - 1;
-    if (rs.phase === 'play' && holders < this.quorum()) return [];
-    return rs.members
-      .filter((m) => m.id !== this.me.id && !rs.kicked?.includes(m.id) && !rs.revealed[rs.seats.indexOf(m.id)])
-      .map((m) => m.id);
+  /** The host plays this seat: a bot's, or one whose player is away and whose keys are public. */
+  botSeat(seat: number, rs = this.rs!) {
+    const id = rs.seats[seat];
+    return !!rs.revealed[seat] && (!!rs.away?.includes(id) || !!rs.members.find((m) => m.id === id)?.bot);
   }
-  /** Leave on purpose: publish my keys so the host can play my seat as a bot. */
+  /** Members the game is waiting for: away, with keys the others could not rebuild. */
+  held(rs = this.rs): string[] {
+    return rs?.away?.filter((id) => !rs.revealed[rs.seats.indexOf(id)]) ?? [];
+  }
+  /** Leave on purpose: publish my keys so a bot can play my seat until I am back. */
   leave() {
     if (this.priv.k1) this.intent({ t: 'leave', k1: this.priv.k1, k2: this.priv.k2! });
   }
@@ -226,9 +231,9 @@ export class Room {
     if (this.isHost) this.onMsg(this.me.id, msg);
     else if (this.rs) this.net.send(this.rs.host, msg);
   }
-  /** Who acts for a seat: its member, or the host once the seat's keys are public. */
+  /** Who acts for a seat: its member, or the host for a seat it plays. */
   private actor(seat: number) {
-    return this.rs!.revealed[seat] ? this.rs!.host : this.rs!.seats[seat];
+    return this.botSeat(seat) ? this.rs!.host : this.rs!.seats[seat];
   }
   private keysOf(seat: number): [bigint, bigint] {
     const r = this.rs!.revealed[seat];
@@ -236,7 +241,12 @@ export class Room {
     return [hexScalar(this.priv.k1!), hexScalar(this.priv.k2!)];
   }
   private quorum() {
-    return this.rs!.quorum ?? threshold(this.rs!.seats.length);
+    return this.rs!.quorum ?? 2;
+  }
+  /** Seats whose players are here and hold a share of this seat's keys. */
+  private holders(seat: number) {
+    const rs = this.rs!;
+    return rs.seats.map((_, s) => s).filter((s) => s !== seat && !rs.away?.includes(rs.seats[s]) && !this.memberOf(rs.seats[s])?.bot);
   }
   private owner(pos: number) {
     return pos % this.rs!.seats.length;
@@ -246,6 +256,7 @@ export class Room {
   private onPeer(id: string, up: boolean) {
     if (up) {
       this.lastSeen.delete(id);
+      this.gone.delete(id);
       this.net.send(id, { t: 'hello', m: this.me });
       if (this.isHost && this.rs) this.sendRs(id);
       this.resendShares(id);
@@ -261,21 +272,30 @@ export class Room {
     this.emit();
   }
 
-  /** Host: the seated members whose link has been down past the grace, signed into the shared state. */
+  /** Host: the seated members who left or whose link has been down past the grace, signed into the shared state. */
   private syncAway() {
     const rs = this.rs;
     if (!rs || !this.isHost) return;
-    const away = rs.phase === 'deal' || rs.phase === 'play'
-      ? rs.seats.filter((id, s) => !rs.revealed[s] && !rs.kicked?.includes(id) && !this.present(id, PAUSE_GRACE_MS))
+    const away = rs.phase !== 'lobby' && rs.phase !== 'done'
+      ? rs.seats.filter((id) => !this.memberOf(id)?.bot && (this.gone.has(id) || !this.present(id, PAUSE_GRACE_MS)))
       : [];
-    if (away.join() !== (rs.away ?? []).join()) this.commitRs({ ...rs, away });
+    if (away.join() === (rs.away ?? []).join()) return;
+    // Back: hand over what their bot was shown while it played for them.
+    for (const id of rs.away ?? []) {
+      const seat = rs.seats.indexOf(id);
+      const seen = this.priv.botSeen?.[seat];
+      if (away.includes(id) || !seen?.length) continue;
+      this.net.send(id, { t: 'seen', seen });
+      delete this.priv.botSeen![seat];
+    }
+    this.commitRs({ ...rs, away });
   }
 
   /** Become host if the host is gone and I am the first live member. */
   elect() {
     const rs = this.rs;
     if (!rs || this.alive(rs.host)) return;
-    const next = rs.members.find((m) => this.alive(m.id) && !rs.kicked?.includes(m.id));
+    const next = rs.members.find((m) => this.alive(m.id));
     if (next?.id !== this.me.id) return;
     const old = rs.members.find((m) => m.id === rs.host)!;
     this.commitRs({ ...rs, host: this.me.id, members: [...rs.members.filter((m) => m !== old), old] });
@@ -312,6 +332,12 @@ export class Room {
       case 'share':
         this.priv.shares[msg.owner] = [msg.x, msg.y1, msg.y2];
         return this.save();
+      case 'seen': {
+        if (from !== this.rs?.host || !Array.isArray(msg.seen)) return;
+        for (const x of msg.seen) if (typeof x?.by === 'number' && typeof x.card === 'string' && !this.priv.seen.some((y) => y.by === x.by && y.card === x.card)) this.priv.seen.push({ by: x.by, card: x.card });
+        this.save();
+        return this.emit();
+      }
       case 'emote': {
         if (msg.by && from !== this.rs?.host) return;
         if (this.isHost) for (const id of this.net.peers()) if (id !== from) this.net.send(id, { t: 'emote', k: msg.k, by: from });
@@ -331,7 +357,6 @@ export class Room {
     }
     if (m.id !== from && !via) return;
     const rs = this.rs;
-    if (rs.kicked?.includes(m.id)) return;
     const known = this.memberOf(m.id);
     if (known) {
       if (known.pk !== m.pk) return; // someone else claiming this id
@@ -457,8 +482,8 @@ export class Room {
   /** Where cards shown to a seat are kept on this device: mine, or (host) those of a seat I play. */
   private seenOf(seat: number) {
     if (seat === this.seat) return this.priv.seen;
-    // shortcut: a new host starts without what the old one saw for its bots; hand it over if bots must stay sharp across host changes
-    return this.isHost && this.rs!.revealed[seat] ? ((this.priv.botSeen ??= {})[seat] ??= []) : undefined;
+    // shortcut: a new host starts without what the old one saw for its bots, hand it over if bots must stay sharp across host changes
+    return this.isHost && this.botSeat(seat) ? ((this.priv.botSeen ??= {})[seat] ??= []) : undefined;
   }
 
   // ---------- intents (host) ----------
@@ -516,7 +541,6 @@ export class Room {
   /** `as`: the host acting for a seat it plays. */
   private onIntent(from: string, i: RoomIntent, as?: number) {
     const rs = this.rs!;
-    if (rs.kicked?.includes(from)) return;
     const seat = as ?? rs.seats.indexOf(from);
     const next = structuredClone(rs);
     try {
@@ -546,8 +570,7 @@ export class Room {
           next.seats = next.game.players.map((p) => p.id);
           // Bot seats: the host makes their keys and publishes them, so whoever hosts can play them.
           for (const m of players) if (m.bot) next.revealed[next.seats.indexOf(m.id)] = { k1: scalarHex(randScalar()), k2: scalarHex(randScalar()) };
-          // Two at least, so no one player can rebuild another's keys alone.
-          next.quorum = Math.max(2, threshold(humans));
+          next.quorum = threshold(humans);
           const pts = (cs: readonly Card[]) => cs.map(cardPoint);
           next.deck = { r1: [{ s: pts(SUSPECTS), w: pts(WEAPONS), r: pts(ROOMS) }], r2: [], u: [] };
           next.phase = 'deal';
@@ -555,30 +578,29 @@ export class Room {
           return this.commitRs(next);
         }
         case 'leave': {
-          if (seat < 0 || rs.phase !== 'play' || rs.revealed[seat]) return;
-          if (!this.keysMatch(seat, i.k1, i.k2)) return;
-          next.revealed[seat] = { k1: i.k1, k2: i.k2 };
-          return this.commitRs(this.checkOver(this.checkFew(next)));
+          if (seat < 0 || rs.phase !== 'play' || rs.away?.includes(from)) return;
+          if (!rs.revealed[seat]) {
+            if (!this.keysMatch(seat, i.k1, i.k2)) return;
+            next.revealed[seat] = { k1: i.k1, k2: i.k2 };
+          }
+          this.gone.add(from);
+          next.away = [...(rs.away ?? []), from];
+          return this.commitRs(next);
         }
-        case 'kick': {
-          if (from !== rs.host || !this.kickable().includes(i.id)) return;
-          if (!this.memberOf(i.id)?.bot) next.kicked = [...(rs.kicked ?? []), i.id];
-          next.away = rs.away?.filter((id) => id !== i.id);
-          const target = rs.seats.indexOf(i.id);
-          // Not seated (the lobby, or a display): just gone. Seated: the others rebuild its keys and a bot takes the seat.
-          if (target < 0) next.members = rs.members.filter((m) => m.id !== i.id);
-          else next.removal = { seat: target, shares: {} };
+        case 'unbot': {
+          if (from !== rs.host || rs.phase !== 'lobby' || !this.memberOf(i.id)?.bot) return;
+          next.members = rs.members.filter((m) => m.id !== i.id);
           return this.commitRs(next);
         }
       }
-      if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse || rs.away?.length) return;
-      if (as === undefined && rs.revealed[seat]) return; // left: the seat is the host's to play
+      if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse || this.held().length) return;
+      if (as === undefined && this.botSeat(seat)) return; // away: the seat is the host's to play
       const g = rs.game;
       switch (i.t) {
         case 'roll': {
           if (g.turn !== seat || g.phase !== 'start') return;
           // With no other player to roll with (a host alone among bots), the host rolls alone.
-          const partner = from !== rs.host ? rs.host : rs.seats.find((id, s) => s !== seat && this.alive(id) && !rs.revealed[s]) ?? rs.host;
+          const partner = from !== rs.host ? rs.host : rs.seats.find((id, s) => s !== seat && this.alive(id) && !this.botSeat(s)) ?? rs.host;
           next.dice = { seat, partner };
           return this.commitRs(next);
         }
@@ -618,16 +640,6 @@ export class Room {
     }
   }
 
-  /** Only bots still in (everyone left or was removed): the game stops with no winner. */
-  private checkFew(next: RoomState): RoomState {
-    const left = next.seats.filter((_, s) => !next.revealed[s]).length;
-    if (next.phase === 'play' && next.game && next.game.phase !== 'over' && !left) {
-      next.game = terminate(next.game);
-      next.ended = 'few';
-    }
-    return next;
-  }
-
   private checkOver(next: RoomState): RoomState {
     if (next.game?.phase === 'over' && next.phase === 'play') next.phase = 'audit';
     return next;
@@ -639,14 +651,25 @@ export class Room {
     const rs = this.rs;
     if (!this.isHost || !rs?.game || rs.phase !== 'play') return;
     const g = rs.game;
+    // A player away with keys still private: the others here rebuild them from their shares, and a bot takes the seat.
+    const lost = this.held().map((id) => rs.seats.indexOf(id));
+    if (rs.removal ? !lost.includes(rs.removal.seat) : lost.some((t) => this.holders(t).length >= this.quorum())) {
+      const next = structuredClone(rs);
+      const seat = lost.find((t) => this.holders(t).length >= this.quorum());
+      if (rs.removal || seat === undefined) delete next.removal;
+      else next.removal = { seat, shares: {} };
+      return this.commitRs(next);
+    }
     const dice = rs.dice;
-    // A roll its player or partner left in the middle of cannot finish: drop it, and it is rolled again.
-    if (dice && (rs.revealed[rs.seats.indexOf(dice.partner)] || (rs.revealed[dice.seat] && dice.c && !this.priv.answered[`d:${g.seq}:c:secret`]))) {
+    // A roll whose player or partner changed hands in the middle cannot finish: drop it, and it is rolled again.
+    const ps = dice ? rs.seats.indexOf(dice.partner) : -1;
+    if (dice && !lost.length && ((dice.c && dice.by !== this.actor(dice.seat)) || (dice.partner !== rs.host && (ps < 0 || this.botSeat(ps))))) {
       const next = structuredClone(rs);
       delete next.dice;
       return this.commitRs(next);
     }
-    if (dice || rs.accuse || rs.away?.length || g.phase === 'over') return;
+    // With every player away there is nobody to play for.
+    if (dice || rs.accuse || lost.length || g.phase === 'over' || rs.seats.every((_, s) => this.botSeat(s))) return;
     const refuting = g.phase === 'refute';
     const seat = refuting ? g.suggestion!.refuter : g.turn;
     if (g.players[g.turn].out && !refuting) {
@@ -655,10 +678,9 @@ export class Room {
       next.game = forfeit({ ...g, players: g.players.map((p, i) => (i === g.turn ? { ...p, out: false } : p)) }, g.turn);
       return this.commitRs(next);
     }
-    if (!rs.revealed[seat] || this.botV === rs.v) return;
+    if (!this.botSeat(seat) || this.botV === rs.v) return;
     const v = (this.botV = rs.v);
-    setTimeout(() => {
-      if (!this.isHost || this.rs?.v !== v) return;
+    botStep(g, () => this.isHost && this.rs?.v === v, () => {
       if (!refuting) {
         const i = botIntent(g, seat, this.publicHand(seat), this.priv.botSeen?.[seat] ?? []);
         return i && i.t !== 'refute' && this.onIntent(this.me.id, i, seat);
@@ -670,7 +692,7 @@ export class Room {
       next.refutes.push({ at, seat });
       if (card) next.autoShown.push({ at, card });
       this.commitRs(next);
-    }, botDelay(g));
+    });
   }
 
   // ---------- jobs ----------
@@ -699,13 +721,13 @@ export class Room {
       else out.push({ key: `${k}:f`, kind: 'af', seat: a.seat, who: this.actor(a.seat) });
     }
     if (rs.removal) {
-      for (let s = 0; s < n; s++)
-        if (s !== rs.removal.seat && !rs.revealed[s] && !rs.removal.shares[s])
+      for (const s of this.holders(rs.removal.seat))
+        if (!rs.removal.shares[s])
           out.push({ key: `rm:${rs.removal.seat}:${s}`, kind: 'rm', seat: s, who: rs.seats[s] });
     }
     if (rs.phase === 'audit') {
       for (let s = 0; s < n; s++)
-        if (!rs.audit[s] && !rs.revealed[s]) out.push({ key: `au:${s}`, kind: 'audit', seat: s, who: rs.seats[s] });
+        if (!rs.audit[s] && !this.botSeat(s)) out.push({ key: `au:${s}`, kind: 'audit', seat: s, who: rs.seats[s] });
     }
     return out;
   }
@@ -808,6 +830,7 @@ export class Room {
         case 'dc':
           if (typeof data !== 'string') return;
           next.dice!.c = data;
+          next.dice!.by = from;
           break;
         case 'dp':
           if (!Number.isInteger(data) || data < 0 || data > 35) return;
@@ -844,14 +867,13 @@ export class Room {
             if (!this.keysMatch(rm.seat, k1, k2)) return;
             next.revealed[rm.seat] = { k1, k2 };
             delete next.removal;
-            this.checkFew(next);
           }
           break;
         }
         case 'audit':
           if (typeof data?.k1 !== 'string' || typeof data?.k2 !== 'string' || !Array.isArray(data.refutes)) return;
           next.audit[j.seat!] = data;
-          if (rs.seats.every((_, s) => next.audit[s] || next.revealed[s])) next.phase = 'done';
+          if (rs.seats.every((_, s) => next.audit[s] || this.botSeat(s))) next.phase = 'done';
           break;
       }
     } catch (e) {
