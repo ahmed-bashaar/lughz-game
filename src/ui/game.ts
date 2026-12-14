@@ -148,6 +148,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
   let seenCount = new Map<number, number>();
   let busy = false;
+  let ackTimer: number | undefined;
 
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -232,10 +233,11 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     board.draw();
 
     const turnMoved = s.turn !== lastTurn;
-    redraw(seats, [getLang(), s.turn, me, s.players.map((p, i) => [p.suspect, p.out, face(s, p.suspect), sess.isBot(i)])], () => s.players.map((p, i) =>
-      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect), ...(sess.isBot(i) && { 'data-tag': t('bot') }) },
+    redraw(seats, [getLang(), s.turn, me, s.players.map((p, i) => [p.suspect, p.out, face(s, p.suspect), sess.isBot(i)]), s.log.length], () => s.players.map((p, i) =>
+      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: sess.isBot(i) ? `${nameOf(p.suspect)} · ${t('bot')}` : nameOf(p.suspect), ...(sess.isBot(i) && { 'data-tag': t('bot') }) },
         portraitEl(images, p.suspect, '', face(s, p.suspect)),
         h('i', { class: 'count', title: t('hand') }, String(handSize(i, s.players.length))),
+        replyEl(s, i),
         h('span', {}, nameOf(p.suspect)))));
 
     const btn = (label: string, on: () => void, cls = '') =>
@@ -243,7 +245,11 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     if (s.turn === me && lastTurn !== s.turn) setTab('turn');
     lastTurn = s.turn;
 
-    const next = waiting ? null : turnStep(s, me);
+    const review = sess.review();
+    // Nobody is held for ever by a player who never continues.
+    if (review !== 'mine') (clearTimeout(ackTimer), (ackTimer = undefined));
+    else ackTimer ??= window.setTimeout(() => sess.ack(), CLOCK_MS);
+    const next = waiting || review ? null : turnStep(s, me);
     const label: Record<StepAction, string> = { roll: t('roll'), end: t('end') };
     const run: Record<StepAction, () => unknown> = { roll: () => sess.send({ t: 'roll' }), end: () => sess.send({ t: 'end' }) };
     const title = s.phase === 'over'
@@ -251,6 +257,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       : myTurn ? t('yourTurn') : `${t('turnOf')} ${nameOf(s.players[s.turn].suspect)}`;
     const status = opts.status?.() || '';
     const hintNow = status || waiting ? status || t('waiting')
+      : review ? t(review === 'mine' ? 'reviewHint' : 'reviewWait')
       : !next ? ''
       : next.pickSquare ? t('pickMove')
       : next.primary === 'roll' ? t('rollHint') : s.phase === 'act' && s.canSuggest ? t('actHint') : t('postHint');
@@ -258,9 +265,9 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const drawStep = (live: boolean) => {
       const hint = status || waiting || !next?.pickSquare ? hintNow : chosen ? t('confirmMove') : t('pickMove');
       // Picking a square changes the card in place; only a new step slides it in again.
-      const key = `${title}|${(live || status) && hintNow}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
+      const key = `${title}|${(live || status) && hintNow}|${live && review}|${live && next ? [next.primary, ...next.secondary, next.solve, next.pickSquare].join() : ''}`;
       step.style.setProperty('--c', COLORS[s.players[s.winner ?? s.turn]?.suspect ?? mine.suspect]);
-      step.classList.toggle('mine', live && !!next);
+      step.classList.toggle('mine', live && (!!next || review === 'mine'));
       if (!redraw(step, [key, hint, JSON.stringify(chosen), s.log.length, live && next?.pickSquare && s.roll], () => [
         h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), (live || status) && hint && h('small', {}, hint)),
         live && next?.pickSquare && diceEl(s),
@@ -269,6 +276,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         live && next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
           next.primary && btn(label[next.primary], run[next.primary], 'primary'),
           next.secondary.map((a) => btn(label[a], run[a]))),
+        live && review === 'mine' && !status && !waiting && h('div', { class: 'actions' }, btn(t('continue'), () => sess.ack(), 'primary')),
         live && next?.solve && h('div', { class: 'actions solve-row' }, btn(t('solveCase'), accuse, 'quiet')),
         h('ol', { class: `feed ${s.log.length !== seenLog ? 'fresh' : ''}`, 'aria-hidden': 'true' }, s.log.slice(-2).map((e) => h('li', {}, describe(e, s)))),
       ])) return;
@@ -354,7 +362,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   const expiry = new Set<() => void>(); // an open picker or answer dialog settles itself when the candle goes out
   const onExpire = (fn: () => void) => (expiry.add(fn), () => void expiry.delete(fn));
   const clockSeat = (s: State) => (s.phase === 'refute' ? s.suggestion!.refuter : s.turn);
-  const clockKeyOf = (s: State) => (opts.timer?.() && !opts.waiting?.() && s.phase !== 'over' ? `${s.seq}|${clockSeat(s)}` : '');
+  const clockKeyOf = (s: State) => (opts.timer?.() && !opts.waiting?.() && !sess.review() && s.phase !== 'over' ? `${s.seq}|${clockSeat(s)}` : '');
   function stopClock() {
     clockKey = '';
     clockTimers.forEach(clearTimeout);
@@ -413,11 +421,15 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const hand = sess.hand();
     const reach = board.highlights.flatMap((p) => (inRoom(p) ? [p.room] : [])); // rooms the move on offer can reach
     // Under each player: a coloured dot per card I know they hold, grey for the rest.
+    // The suggestion on the table: its three rows stand out, and once it is answered the column of whoever answered, showing where a mark may go.
+    const sg = s.phase === 'refute' || s.phase === 'post' ? s.suggestion : undefined;
+    const asked: Card[] = sg ? [sg.suspect, sg.weapon, sg.room] : [];
+    const col = (i: number) => (i === sg?.shownBy ? 'answered' : '');
     const others = s.players.map((_, i) => i).filter((i) => i !== sess.me); // my own column is my hand: struck rows say it
     const known = (i: number) => [...grid].filter(([c, row]) => row[i] === 'has' || (!row[i] && n[`${c}@${i}`] === 'v')).length;
     const head = h('tr', {}, h('th', {}), others.map((i) => {
       const p = s.players[i], size = handSize(i, s.players.length), k = Math.min(known(i), size);
-      return h('th', { style: { '--c': COLORS[p.suspect] }, title: `${nameOf(p.suspect)} · ${k}/${size}` },
+      return h('th', { class: col(i), style: { '--c': COLORS[p.suspect] }, title: `${nameOf(p.suspect)} · ${k}/${size}` },
         thumb(p.suspect),
         h('span', { class: 'dots', 'aria-label': `${k}/${size}` }, Array.from({ length: size }, (_, d) => h('i', { class: d < k ? 'on' : '' }))));
     }));
@@ -455,16 +467,16 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         const half = !mine && !look && (shownMe || myCheck); // my own line or circle takes its place, never both
         // Tap a card's name: line, then circle, then nothing.
         const next = () => (sfx('note', 0.5), sess.setNote(c, look === '' ? 's' : look === 's' ? 'o' : ''));
-        return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${half ? 'half' : ''} ${reach.includes(c as Room) ? 'reach' : ''}`, 'data-card': c },
+        return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${half ? 'half' : ''} ${reach.includes(c as Room) ? 'reach' : ''} ${asked.includes(c) ? 'asked' : ''}`, 'data-card': c },
           h('th', {}, h('button', { class: 'name', disabled: locked, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : shownMe ? t('noteAuto') : t('noteName'), onclick: next },
             thumb(c), h('span', {}, nameOf(c)))),
           others.map((i) => {
             // My own card: nothing to note, no mark or number of the game's or mine. A hidden box keeps the row's height.
-            if (mine) return h('td', {}, h('span', { class: 'cell', 'aria-hidden': 'true', style: { visibility: 'hidden', verticalAlign: 'top' } }));
+            if (mine) return h('td', { class: col(i) }, h('span', { class: 'cell', 'aria-hidden': 'true', style: { visibility: 'hidden', verticalAlign: 'top' } }));
             const auto = row[i], k = `${c}@${i}`;
             const mark: Mark = auto === 'has' ? 'v' : auto === 'not' ? 'x' : ((n[k] ?? '') as Mark);
             const num = n[`${k}#`] ?? '';
-            return h('td', { style: { '--c': COLORS[s.players[i].suspect] } },
+            return h('td', { class: col(i), style: { '--c': COLORS[s.players[i].suspect] } },
               h('button', {
                 class: `cell m-${MARK_CLASS[mark]} ${auto ? 'auto' : ''} ${k === freshNote ? 'fresh' : ''}`,
                 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}${auto ? ` (${t('noteAuto')})` : ''}`,
@@ -603,6 +615,20 @@ const pose = (who: Suspect, p: Pose, cls = '') => h('img', { class: `pose ${cls}
  * Public moments staged over the board, one at a time, with their sound: suggestions and the round of answers,
  * accusations and the envelope opening card by card. `voiced` is false on phones that share a TV, so sound plays once.
  */
+/** A seat's part in the suggestion on the table, as a small sign on its portrait: asking, being asked, could not answer, showed a card. */
+export function replyEl(s: State, seat: number): HTMLElement | null {
+  const sg = s.suggestion;
+  if (!sg || s.phase === 'over') return null;
+  const since = s.log.slice(s.log.findLastIndex((e) => e.t === 'suggest'));
+  const kind = seat === sg.by ? 'ask'
+    : since.some((e) => e.t === 'show' && e.p === seat) ? 'show'
+    : since.some((e) => e.t === 'pass' && e.p === seat) ? 'pass'
+    : s.phase === 'refute' && seat === sg.refuter ? 'asked' : '';
+  if (!kind) return null;
+  const label = { ask: t('replyAsk'), asked: t('replyAsked'), pass: t('replyPass'), show: t('replyShow') }[kind];
+  return h('b', { class: `reply ${kind}`, title: label, 'aria-label': label }, { ask: '?', asked: '…', pass: '✕', show: '✓' }[kind]);
+}
+
 export function sceneStage(stage: HTMLElement, images: Images, voiced: () => boolean = () => true, flatRoll: () => boolean = () => false) {
   type Beat = { el: HTMLElement; ms: number; cues: [number, () => void][] };
   const queue: Beat[] = [];

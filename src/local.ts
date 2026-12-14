@@ -35,6 +35,14 @@ export class LocalSession implements Session {
     const s = this.state;
     return s.phase === 'refute' ? s.suggestion!.refuter : s.turn;
   }
+  private gate = false;
+  review() {
+    return this.gate ? ('mine' as const) : null;
+  }
+  ack() {
+    this.gate = false;
+    this.emit();
+  }
   isBot(seat: number) {
     return this.bots.has(this.state.players[seat].suspect);
   }
@@ -46,7 +54,7 @@ export class LocalSession implements Session {
   /** Start the computer players: call once the bots are set. */
   runBots() {
     const seat = this.actor;
-    if (this.state.phase === 'over' || !this.isBot(seat)) return;
+    if (this.state.phase === 'over' || this.gate || !this.isBot(seat)) return;
     const seq = this.state.seq;
     botStep(this.state, () => this.state.seq === seq, () => {
       const i = botIntent(this.state, seat, this.hands[seat], this.seen[seat]);
@@ -89,6 +97,8 @@ export class LocalSession implements Session {
         if (i.card) {
           this.seen[s.suggestion!.by].push({ by: me, card: i.card });
         }
+        // A bot would play straight on: it waits for the player at the device to note the answer. A player's own turn waits for them anyway.
+        this.gate = this.state.phase === 'post' && this.isBot(this.state.turn) && this.bots.size < this.state.players.length;
         break;
       }
       case 'accuse': {

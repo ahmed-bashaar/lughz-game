@@ -10,7 +10,7 @@ import { wsSignaler } from '../net/ws';
 import type { Images } from './board';
 import { BoardView } from './boardview';
 import { h, modal, redraw } from './dom';
-import { cardEl, describe, diceEl, gameScreen, popEmote, portraitEl, sceneStage } from './game';
+import { cardEl, describe, diceEl, gameScreen, popEmote, portraitEl, replyEl, sceneStage } from './game';
 import { face, heat } from './heat';
 import { EMOTES, type Emote } from '../session';
 import { qrEl, scanner } from './qr';
@@ -315,9 +315,9 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
           ? g.winner !== undefined ? `${t('winner')}: ${nameOf(lead.suspect)}` : t('noWinner')
           : `${t('turnOf')} ${nameOf(lead.suspect)}`),
         g.phase === 'move' && g.roll ? diceEl(g) : null]);
-    redraw(seats, [getLang(), g.turn, g.players.map((p, i) => [p.suspect, p.out, face(g, p.suspect), room.botSeat(i)])], () =>
-        g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect), ...(room.botSeat(i) && { 'data-tag': t('bot') }) },
-          portraitEl(ctx.images, p.suspect, '', face(g, p.suspect)), h('span', {}, nameOf(p.suspect)))));
+    redraw(seats, [getLang(), g.turn, g.players.map((p, i) => [p.suspect, p.out, face(g, p.suspect), room.botSeat(i)]), g.log.length], () =>
+        g.players.map((p, i) => h('div', { class: `seat ${i === g.turn ? 'on' : ''} ${p.out ? 'out' : ''}`, style: { '--c': COLORS[p.suspect] }, title: room.botSeat(i) ? `${nameOf(p.suspect)} · ${t('bot')}` : nameOf(p.suspect), ...(room.botSeat(i) && { 'data-tag': t('bot') }) },
+          portraitEl(ctx.images, p.suspect, '', face(g, p.suspect)), replyEl(g, i), h('span', {}, nameOf(p.suspect)))));
     // One region for what is happening now: the suggestion on the table, the last two events, or the verdict. It never grows.
     const status = roomStatus(room);
     redraw(now, [getLang(), rs.phase, g.log.length, g.phase === 'over', status], () => [

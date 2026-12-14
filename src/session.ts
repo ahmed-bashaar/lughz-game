@@ -24,6 +24,10 @@ export interface Session {
   readonly me: number;
   /** Local play hands the device around: the UI curtains when `me` changes. */
   readonly shared: boolean;
+  /** After a suggestion is answered, the table gets time to note it: 'mine' while this screen has yet to continue, 'others' while it waits for the rest. */
+  review(): 'mine' | 'others' | null;
+  /** Continue after the review. */
+  ack(): void;
   /** The computer plays this seat right now. */
   isBot(seat: number): boolean;
   hand(): Card[];

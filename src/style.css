@@ -693,9 +693,10 @@ button.hold span { position: relative; }
 .setup .roster { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .8rem; min-height: 1.6em; margin: 0; }
 .setup { align-content: safe center; padding-top: 4rem; }
 .setup .hint { color: var(--muted); }
-.card[data-tag], .seat[data-tag] { position: relative; }
-:is(.card, .seat)[data-tag]::after { content: attr(data-tag); position: absolute; top: 4px; inset-inline-end: 4px; padding: 0 .45em; border-radius: 6px; font: 700 .7rem/1.5 var(--display); color: #2a1a08; background: var(--gilt, #d4a63c); box-shadow: 0 1px 3px #000a; }
-.seat[data-tag]::after { font-size: .55rem; top: -3px; inset-inline: -3px auto; } /* the start corner: the hand count has the other */
+.card[data-tag] { position: relative; }
+.card[data-tag]::after { content: attr(data-tag); position: absolute; top: 4px; inset-inline-end: 4px; padding: 0 .45em; border-radius: 6px; font: 700 .7rem/1.5 var(--display); color: #2a1a08; background: var(--gilt, #d4a63c); box-shadow: 0 1px 3px #000a; }
+/* A bot's seat: a cog on its name plate, clear of the face. */
+.seat[data-tag] > span::before { content: '⚙'; margin-inline-end: .25em; color: var(--gold-hi); }
 .setup .cards { gap: .8rem; max-width: 26rem; } /* two even rows of three */
 .setup .cards .card { width: clamp(88px, 13vw, 128px); font-size: .9rem; }
 input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px #d4a63c40; }
@@ -743,6 +744,21 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 .seat .count { position: absolute; top: -3px; inset-inline-end: -5px; min-width: 17px; height: 22px; display: grid; place-items: center; font: 700 .68rem/1 var(--display); font-style: normal; color: #f6ecd2;
   border-radius: 3px; border: 1px solid #c9a24a; background: url(/art/ui-cardback.webp) center / cover, #231b42; box-shadow: 0 2px 4px #000a; text-shadow: 0 1px 2px #000, 0 0 3px #000; rotate: 8deg; }
 [dir=rtl] .seat .count { rotate: -8deg; }
+/* A seat's part in the suggestion on the table. */
+.seat { position: relative; }
+/* Hung off the lower corner, over the shoulder and the gap between seats: never on the face. */
+.seat .reply { position: absolute; bottom: 1.15rem; inset-inline-start: -10px; width: 1.5em; height: 1.5em; display: grid; place-items: center; border-radius: 50%; font: 700 .8rem/1 var(--display);
+  color: #fff; border: 2px solid #fff2c4; box-shadow: 0 2px 6px #000c; animation: pop .35s cubic-bezier(.2, .9, .3, 1.3) backwards; }
+.seat .reply.ask { background: #b8860b; }
+.seat .reply.asked { background: #3d3566; animation: pop .35s backwards, reply-wait 1.1s ease-in-out .35s infinite alternate; }
+.seat .reply.pass { background: #9c2b2b; }
+.seat .reply.show { background: #2e7d4f; }
+@keyframes reply-wait { to { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .seat .reply { animation: none !important; } }
+/* A suggestion just answered: the rows asked about and the column of whoever answered. */
+.notebook tbody tr.asked { background: #f0c45a40; box-shadow: inset 0 2px 0 #b8860b88, inset 0 -2px 0 #b8860b88; }
+.notebook :is(th, td).answered { background: color-mix(in srgb, var(--c, #b8860b) 30%, transparent); }
+.notebook tr.asked td.answered { background: color-mix(in srgb, var(--c, #b8860b) 55%, #ffd36b 30%); box-shadow: inset 0 0 0 2px var(--c, #b8860b); }
 /* The hand: light slides across the card under the pointer. */
 .hand .card { position: relative; overflow: hidden; }
 .hand .card::before { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: linear-gradient(115deg, transparent 35%, #fff5 48%, #fff2 52%, transparent 65%) 150% 0 / 250% 100% no-repeat; transition: background-position .6s ease; }

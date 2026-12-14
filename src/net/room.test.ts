@@ -56,6 +56,9 @@ function hostEdit(host: Room, f: (rs: RoomState) => void) {
   (host as any).commitRs(next);
 }
 
+/** Everyone continues after an answered suggestion. */
+const ackAll = async (rooms: Record<string, Room>) => (Object.values(rooms).forEach((r) => r.intent({ t: 'ack' })), await drain());
+
 const bySeat = (rooms: Record<string, Room>, r: Room, seat: number) => rooms[r.rs!.seats[seat]];
 
 it('deals privately: each hand is 6 cards, all distinct, none in the envelope', async () => {
@@ -99,6 +102,13 @@ it('plays dice, private refute, accusation and a clean audit', async () => {
     await drain();
   }
   expect(seat0.priv.seen).toHaveLength(1);
+  // The table gets time to note the answer: nothing moves until the two others have continued.
+  expect(a.rs!.acks!.seats).toEqual([0]);
+  seat0.intent({ t: 'end' });
+  await drain();
+  expect(a.rs!.game!.turn).toBe(0);
+  await ackAll(rooms);
+  expect(a.rs!.acks).toBeUndefined();
   expect([s, w, 'diwan']).toContain(seat0.priv.seen[0].card);
 
   // Seat 0 accuses with the true answer (worked out here from everyone's hands).
@@ -134,6 +144,7 @@ it('flags a player who passes while holding a match', async () => {
   if (!s && !w) return; // liar holds neither (rare): nothing to lie about
   (liar as any).toHost({ t: 'intent', i: { t: 'refute', shown: false } });
   await drain();
+  await ackAll(rooms);
   bySeat(rooms, a, 0).intent({ t: 'accuse', suspect: 'lulu', weapon: 'sayf', room: 'sahn' });
   await drain();
   // Everyone else accuses wrong too so the game ends.
@@ -142,6 +153,7 @@ it('flags a player who passes while holding a match', async () => {
     if (g.phase === 'refute') {
       const r = bySeat(rooms, a, g.suggestion!.refuter);
       r.refute(matching(r.priv.hand, g.suggestion!)[0] ?? null);
+      await ackAll(rooms);
     } else {
       hostEdit(a, (rs) => void (rs.game!.phase = 'post')); // accusing ends a turn
       await drain();

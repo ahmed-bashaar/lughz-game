@@ -50,6 +50,7 @@ export type RoomState = {
   dice?: { seat: number; partner: string; c?: string; by?: string; r2?: number }; // by: who made the commitment c
   accuse?: { seat: number; s: Suspect; w: Weapon; r: RoomId; order: number[]; step: number; vals: string[] };
   refutes: { at: number; seat: number; commit?: string }[]; // at = log index of the suggestion
+  acks?: { seats: number[] }; // a suggestion was just answered: play waits until every player here has continued (seats that have)
   autoShown: { at: number; card: Card }[]; // shown on behalf of a seat whose keys are public
   revealed: Record<number, { k1: string; k2: string }>; // keys made public: a bot seat from the start, or one whose player went away (the host plays it until they are back)
   quorum?: number; // key shares needed to rebuild a removed player's keys, fixed at the start
@@ -81,6 +82,7 @@ export type RoomIntent =
   | { t: 'refute'; shown: boolean; commit?: string }
   | { t: 'accuse'; suspect: Suspect; weapon: Weapon; room: RoomId }
   | { t: 'end' }
+  | { t: 'ack' }
   | { t: 'leave'; k1: string; k2: string }
   | { t: 'unbot'; id: string };
 
@@ -590,13 +592,18 @@ export class Room {
           next.away = [...(rs.away ?? []), from];
           return this.commitRs(next);
         }
+        case 'ack': {
+          if (!rs.acks || seat < 0 || rs.acks.seats.includes(seat)) return;
+          next.acks!.seats.push(seat);
+          return this.commitRs(this.review(next));
+        }
         case 'unbot': {
           if (from !== rs.host || rs.phase !== 'lobby' || !this.memberOf(i.id)?.bot) return;
           next.members = rs.members.filter((m) => m.id !== i.id);
           return this.commitRs(next);
         }
       }
-      if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse || this.held().length) return;
+      if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse || rs.acks || this.held().length) return;
       if (as === undefined && this.botSeat(seat)) return; // away: the seat is the host's to play
       const g = rs.game;
       switch (i.t) {
@@ -612,7 +619,7 @@ export class Room {
           if (i.shown && typeof i.commit !== 'string') return;
           next.game = apply(g, seat, { t: 'refute', shown: i.shown });
           next.refutes.push({ at: g.log.findLastIndex((e) => e.t === 'suggest'), seat, commit: i.shown ? i.commit : undefined });
-          return this.commitRs(next);
+          return this.commitRs(this.review(next, true));
         }
         case 'accuse': {
           if (g.turn !== seat || !canAccuse(g)) return;
@@ -643,6 +650,14 @@ export class Room {
     }
   }
 
+  /** Time to note an answer: opened once a suggestion is settled, closed when every player here has continued.
+   * The one whose turn it is paces themselves, so they count from the start. */
+  private review(next: RoomState, open = false): RoomState {
+    if (open && next.game!.phase === 'post') next.acks = { seats: [next.game!.turn] };
+    if (next.acks && next.seats.every((_, s) => next.acks!.seats.includes(s) || this.botSeat(s, next))) delete next.acks;
+    return next;
+  }
+
   private checkOver(next: RoomState): RoomState {
     if (next.game?.phase === 'over' && next.phase === 'play') next.phase = 'audit';
     return next;
@@ -663,6 +678,8 @@ export class Room {
       else next.removal = { seat, shares: {} };
       return this.commitRs(next);
     }
+    // A player the review was waiting for went away.
+    if (rs.acks && !this.review(structuredClone(rs)).acks) return this.commitRs(this.review(structuredClone(rs)));
     const dice = rs.dice;
     // A roll whose player or partner changed hands in the middle cannot finish: drop it, and it is rolled again.
     const ps = dice ? rs.seats.indexOf(dice.partner) : -1;
@@ -672,7 +689,7 @@ export class Room {
       return this.commitRs(next);
     }
     // With every player away there is nobody to play for.
-    if (dice || rs.accuse || lost.length || g.phase === 'over' || rs.seats.every((_, s) => this.botSeat(s))) return;
+    if (dice || rs.accuse || rs.acks || lost.length || g.phase === 'over' || rs.seats.every((_, s) => this.botSeat(s))) return;
     const refuting = g.phase === 'refute';
     const seat = refuting ? g.suggestion!.refuter : g.turn;
     if (g.players[g.turn].out && !refuting) {
@@ -694,7 +711,7 @@ export class Room {
       next.game = apply(g, seat, { t: 'refute', shown: !!card });
       next.refutes.push({ at, seat });
       if (card) next.autoShown.push({ at, card });
-      this.commitRs(next);
+      this.commitRs(this.review(next, true));
     });
   }
 

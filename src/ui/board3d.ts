@@ -1626,13 +1626,17 @@ export class Board3D {
     for (const { of, fill, alpha, rim } of looks) {
       const hs = this.highlights.filter(of);
       if (!hs.length) continue;
-      const fills = new THREE.Mesh(mergeGeometries(hs.map((h) => (inRoom(h) ? bare(cellsGeometry(ROOM_CELLS[h.room])) : roundTile(h, 0.08, 0.14))))!,
-        new THREE.MeshBasicMaterial({ color: fill, opacity: alpha, ...flat }));
+      // Squares are nearly opaque, so each looks the same whatever shadow or paving lies under it; a room keeps its floor showing through.
+      const fills = [true, false].flatMap((room) => {
+        const part = hs.filter((h) => inRoom(h) === room);
+        return part.length ? [new THREE.Mesh(mergeGeometries(part.map((h) => (inRoom(h) ? bare(cellsGeometry(ROOM_CELLS[h.room])) : roundTile(h, 0.08, 0.14))))!,
+          new THREE.MeshBasicMaterial({ color: fill, opacity: room ? alpha : Math.min(0.9, alpha + 0.36), ...flat }))] : [];
+      });
       const rims = new THREE.Mesh(mergeGeometries(hs.map((h) => (inRoom(h) ? bare(outline(ROOM_CELLS[h.room], 0.05, 0.1, (c, q) => !isOpening(c, q))) : roundTile(h, 0.08, 0.14, 0.05))))!,
         new THREE.MeshBasicMaterial({ color: rim, ...flat }));
-      fills.position.y = 0.03;
+      fills.forEach((f) => (f.position.y = 0.03));
       rims.position.y = 0.036;
-      this.marks.add(fills, rims);
+      this.marks.add(...fills, rims);
     }
     if (sel && !inRoom(sel)) {
       // A square has no label to turn red: a ruby floats over it instead.

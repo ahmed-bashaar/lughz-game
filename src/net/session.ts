@@ -13,6 +13,13 @@ export class NetSession implements Session {
   get me() {
     return this.room.seat;
   }
+  review() {
+    const acks = this.room.rs!.acks;
+    return !acks || this.me < 0 ? null : acks.seats.includes(this.me) ? ('others' as const) : ('mine' as const);
+  }
+  ack() {
+    this.room.intent({ t: 'ack' });
+  }
   isBot(seat: number) {
     return this.room.botSeat(seat);
   }
