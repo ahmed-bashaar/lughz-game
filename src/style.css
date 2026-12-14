@@ -420,13 +420,16 @@ button:active:not(:disabled) { scale: .96; }
   font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; }
 .notebook table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .84rem; }
 /* The name column keeps to a band; every player column gets an equal share of the rest, which is what gives the portraits their size. */
-.notebook thead th:first-child { width: 35%; } /* a plain percentage: fixed table layout ignores clamp() here */
-.notebook thead th { padding: 6px 2px 6px; vertical-align: top; }
+/* Square boxes: every player column is exactly as wide as a row is tall; the name column takes whatever is left. */
+.notebook { --cell: 38px; }
+.notebook thead th:nth-child(n+2) { width: var(--cell); }
+@media (max-width: 899px) { .notebook { --cell: 32px; } }
+.notebook thead th { padding: 6px 0; vertical-align: top; }
 .notebook .thumb { display: block; flex: none; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
 .notebook .thumb.weapon { background: var(--img, none) center / 86% no-repeat, radial-gradient(circle, #3a2e5e, #17112b); }
 .notebook .thumb.room { background: var(--img, none) center / cover, #241b40; }
-.notebook thead .thumb { margin: 0 auto; width: calc(100% - 12px); max-width: 36px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
+.notebook thead .thumb { margin: 0 auto; width: calc(100% - 8px); max-width: 36px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
 .notebook tr.cat th { text-align: start; padding: .55rem 0 .15rem; }
 .notebook tr.cat span { font-family: var(--display); font-size: 1rem; color: #6b3620; display: flex; align-items: center; gap: .4rem; }
 /* Each category opens with its own brass medallion. */
@@ -476,7 +479,7 @@ button:active:not(:disabled) { scale: .96; }
 .notebook td { text-align: center; padding: 0; border: 0 solid #8a6f2e77; border-width: 0 0 1px; border-inline-end-width: 1px; }
 .notebook th + td { border-inline-start-width: 1px; }
 .notebook tr.cat + tr td { border-top-width: 1px; }
-.notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: 34px; padding: 0; border: 0; border-radius: 0; background: #fffaf033; box-shadow: none;
+.notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: var(--cell); padding: 0; border: 0; border-radius: 0; background: #fffaf033; box-shadow: none;
   color: var(--ink-dark); font-family: var(--display); font-size: 1.05rem; font-weight: 700; line-height: 1; transition: background-color .15s, box-shadow .15s; }
 .notebook button.cell:hover { background-color: color-mix(in srgb, var(--c) 18%, #fffaf0); }
 .notebook button.cell:active { background-color: color-mix(in srgb, var(--c) 30%, #fffaf0); }
