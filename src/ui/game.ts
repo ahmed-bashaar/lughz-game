@@ -264,7 +264,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       if (!redraw(step, [key, hint, JSON.stringify(chosen), s.log.length, live && next?.pickSquare && s.roll], () => [
         h('div', { class: 'banner' }, h('strong', { 'aria-live': 'polite' }, title), (live || status) && hint && h('small', {}, hint)),
         live && next?.pickSquare && diceEl(s),
-        live && next?.pickSquare && chosen && h('div', { class: 'actions' }, btn(t('moveHere'), () => chosen && sess.send({ t: 'move', to: chosen }), 'primary')),
+        // Always there, so choosing a square never resizes the board (a resize cuts the 3D camera).
+        live && next?.pickSquare && h('div', { class: 'actions' }, Object.assign(btn(t('moveHere'), () => chosen && sess.send({ t: 'move', to: chosen }), 'primary'), { disabled: !chosen })),
         live && next && (next.primary || next.secondary.length) && h('div', { class: 'actions' },
           next.primary && btn(label[next.primary], run[next.primary], 'primary'),
           next.secondary.map((a) => btn(label[a], run[a]))),

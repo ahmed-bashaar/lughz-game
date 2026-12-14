@@ -833,7 +833,9 @@ export class Board3D {
       goal.off.copy(VIEW_DIR).multiplyScalar(dist);
       if (!piece.path.length) this.follow = null;
     }
-    const k = 1 - Math.exp(-dt * this.rate * 2); // each stage twice as brisk, so the pair settles at `rate`; the same glide whatever the frame rate
+    // While a painted scene or a hand-over covers the board the camera waits, so its glide is seen afterwards instead of landing as a cut.
+    const covered = !!(this.canvas.closest('.stage, .board-wrap')?.querySelector('.scene:not(.toast, .beat)') || document.querySelector('.finale, .curtain'));
+    const k = covered ? 0 : 1 - Math.exp(-dt * this.rate * 2); // each stage twice as brisk, so the pair settles at `rate`; the same glide whatever the frame rate
     mid.t.lerp(goal.t, k), mid.off.lerp(goal.off, k);
     cur.t.lerp(mid.t, k), cur.off.lerp(mid.off, k);
     if (cur.t.distanceToSquared(goal.t) + cur.off.distanceToSquared(goal.off) > 1e-5) moving = true;
@@ -979,7 +981,7 @@ export class Board3D {
 
     if (!moving && !live && !this.marks.children.length && !this.dirty && modelsLoaded() === this.seenModels) return;
     // A painted scene covering the board hides it: skip drawing until it's gone, so the GPU is free for the scene.
-    if (this.canvas.closest('.stage, .board-wrap')?.querySelector('.scene:not(.toast, .beat)') || document.querySelector('.finale')) return void (this.dirty = true);
+    if (covered && !document.querySelector('.curtain')) return void (this.dirty = true);
     if (cast || this.dirty || modelsLoaded() !== this.seenModels) this.renderer.shadowMap.needsUpdate = true;
     this.seenModels = modelsLoaded();
     // Standees and weapon cards turn to face the camera, like cardboard on a swivel base.
