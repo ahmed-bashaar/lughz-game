@@ -419,12 +419,12 @@ button:active:not(:disabled) { scale: .96; }
 .notebook h3 { font-family: var(--display); text-align: center; width: fit-content; white-space: nowrap; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
   font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; }
 .notebook table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .84rem; }
-.notebook thead th { padding: 4px 2px 6px; vertical-align: top; }
+.notebook thead th { padding: 6px 2px 6px; vertical-align: top; }
 .notebook .thumb { display: block; flex: none; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
 .notebook .thumb.weapon { background: var(--img, none) center / 86% no-repeat, radial-gradient(circle, #3a2e5e, #17112b); }
 .notebook .thumb.room { background: var(--img, none) center / cover, #241b40; }
-.notebook thead .thumb { margin: 0 auto; width: calc(100% - 4px); max-width: 30px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 2px #f6ecd2, 0 0 0 3.5px var(--c), 0 0 0 4.5px #2b1f1466, 0 3px 5px #2b1f1455; }
+.notebook thead .thumb { margin: 0 auto; width: calc(100% - 12px); max-width: 28px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
 .notebook tr.cat th { text-align: start; padding: .55rem 0 .15rem; }
 .notebook tr.cat span { font-family: var(--display); font-size: 1rem; color: #6b3620; display: flex; align-items: center; gap: .4rem; }
 /* Each category opens with its own brass medallion. */
@@ -472,7 +472,7 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .dots i { width: 6px; height: 6px; border-radius: 50%; background: #e9dcba; box-shadow: inset 0 1px 1px #2b1f1466; }
 .notebook .dots i.on { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, white), var(--c) 70%); box-shadow: 0 0 0 1px #2b1f1488; }
 /* The boxes: wells pressed into the paper, with marks stamped in ink at their centre. */
-.notebook td { text-align: center; padding: 3px 2px; }
+.notebook td { text-align: center; padding: 3px; }
 .notebook .cell { position: relative; display: inline-grid; place-items: center; width: 100%; min-width: 24px; max-width: 36px; height: auto; aspect-ratio: 1; padding: 0; border-radius: 7px;
   border: 1px solid #a8842e99; background: linear-gradient(#eadbb4, #f8efd6 45%, #fdf7e6); box-shadow: inset 0 2px 3px #5a3d1a40, inset 0 -1px 0 #fff, 0 1px 0 #fff9;
   color: var(--ink-dark); font-family: var(--display); font-size: 1rem; font-weight: 700; line-height: 1; transition: border-color .15s, box-shadow .15s, transform .1s; }
@@ -798,7 +798,7 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 .notebook thead th.answered .thumb { animation: answered 1.2s ease-in-out infinite alternate; }
 /* Where the two meet is where a mark may go. */
 .notebook tr.asked td.answered .cell { border-color: var(--c); box-shadow: inset 0 2px 3px #5a3d1a40, 0 0 0 2px var(--c), 0 0 10px color-mix(in srgb, var(--c) 70%, transparent); }
-@keyframes answered { to { box-shadow: 0 0 0 2px #f6ecd2, 0 0 0 3.5px var(--c), 0 0 0 4.5px #2b1f1466, 0 0 12px 3px var(--c); } }
+@keyframes answered { to { box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 0 10px 3px var(--c); } }
 @media (prefers-reduced-motion: reduce) { .notebook thead th.answered .thumb { animation: none; } }
 /* The hand: light slides across the card under the pointer. */
 .hand .card { position: relative; overflow: hidden; }
@@ -829,6 +829,8 @@ input { border-color: #c9a24a88; background: #0e0b1ccc; box-shadow: inset 0 2px 
   .play .hud > * { flex: none; }
   .seat .count { min-width: 13px; height: 17px; font-size: .56rem; }
   .seat[data-tag]::after { font-size: .52rem; }
+  .seat .reply { font-size: .56rem; translate: -50% -55%; }
+  .play .hud .seats { padding-top: .4rem; } /* room for the sign above the medallion */
   .play .hud .seat > span:not(.portrait) { font-size: .5rem; }
 }
 /* While the 3D board arrives: the wax seal turns in the corner of the flat one. */
