@@ -95,7 +95,7 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 :is(.lang, .audio-toggles .icon):hover { filter: brightness(1.12); }
 .home > .audio-toggles { position: absolute; inset-inline-start: 1rem; top: 1rem; }
 .play .hud .more { margin-inline-start: auto; min-width: 2.4rem; padding: .3rem .5rem; line-height: 1; font-weight: 700; }
-.play .hud .seats { margin-inline-end: auto; }
+.play .hud .seats { margin-inline-end: auto; padding-top: .55rem; } /* room for the answer sign, which sits above the medallion so it never covers a face */
 .roster { list-style: none; padding: 0; font-weight: 700; }
 
 .game.display {
@@ -250,7 +250,7 @@ ul.members button.kick:hover { color: #fff; background: #7a1f1f; }
 /* ================= Player screen (layout A, and B on phones) ================= */
 .play {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-columns: minmax(0, 1fr) minmax(320px, clamp(360px, 31vw, 450px));
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: 'hud drawer' 'stage drawer' 'dock drawer';
   height: 100dvh;
@@ -266,7 +266,7 @@ ul.members button.kick:hover { color: #fff; background: #7a1f1f; }
 .play .stage { grid-area: stage; position: relative; container-type: size; display: grid; place-items: center; min-height: 0; }
 .play .dock { grid-area: dock; display: flex; align-items: flex-end; justify-content: center; gap: 1.5rem; padding: .2rem 1rem .8rem; min-height: 150px; }
 /* No panel: the notebook is the drawer. */
-.play .drawer { grid-area: drawer; overflow-y: auto; padding: 2.6rem 1rem 1rem; }
+.play .drawer { grid-area: drawer; overflow-y: auto; padding: 2.6rem .5rem 1rem; }
 .play .drawer .log { background: #120e24e6; border: 1px solid #3a2e5e; border-radius: 10px; padding: .3rem .8rem .5rem; }
 .play .board-box { width: min(100cqw, 100cqh); aspect-ratio: 1; }
 .play .board { box-shadow: 0 0 0 2px #8a6f2e, 0 24px 60px #000c; border-radius: 10px; }
@@ -424,7 +424,13 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
 .notebook .thumb.weapon { background: var(--img, none) center / 86% no-repeat, radial-gradient(circle, #3a2e5e, #17112b); }
 .notebook .thumb.room { background: var(--img, none) center / cover, #241b40; }
-.notebook thead .thumb { margin: 0 auto; width: calc(100% - 12px); max-width: 28px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
+.notebook thead .thumb { margin: 0 auto; width: calc(100% - 12px); max-width: 32px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
+/* Five or six players: the columns are narrower than a readable face, so the portraits stand in two staggered rows at full size, each centred on its own column. */
+.notebook thead tr:has(th:nth-child(6)) th:nth-child(n+2) { position: relative; height: 104px; padding: 0; }
+.notebook thead tr:has(th:nth-child(6)) th:nth-child(n+2) .thumb { position: absolute; top: 8px; left: 50%; translate: -50%; width: 36px; max-width: none; }
+.notebook thead tr:has(th:nth-child(6)) th:nth-child(n+2) .dots { position: absolute; top: 49px; left: 50%; translate: -50%; width: max-content; margin: 0; }
+.notebook thead tr:has(th:nth-child(6)) th:nth-child(odd) .thumb { top: 54px; }
+.notebook thead tr:has(th:nth-child(6)) th:nth-child(odd) .dots { top: 95px; }
 .notebook tr.cat th { text-align: start; padding: .55rem 0 .15rem; }
 .notebook tr.cat span { font-family: var(--display); font-size: 1rem; color: #6b3620; display: flex; align-items: center; gap: .4rem; }
 /* Each category opens with its own brass medallion. */
@@ -779,7 +785,7 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 /* A seat's part in the suggestion on the table. */
 .seat { position: relative; }
 /* Centred on the top of the medallion's ring, over the hair at most: never on the face. */
-.seat .reply { position: absolute; z-index: 1; top: 0; left: 50%; translate: -50% -45%; width: 1.5em; height: 1.5em; display: grid; place-items: center; border-radius: 50%; font: 700 .8rem/1 var(--display);
+.seat .reply { position: absolute; z-index: 1; top: 0; left: 50%; translate: -50% -78%; width: 1.4em; height: 1.4em; display: grid; place-items: center; border-radius: 50%; font: 700 .68rem/1 var(--display);
   color: #fff; border: 2px solid #fff2c4; box-shadow: 0 2px 6px #000c; animation: pop .35s cubic-bezier(.2, .9, .3, 1.3) backwards; }
 .seat .reply.ask { background: #b8860b; }
 .seat .reply.asked { background: #3d3566; animation: pop .35s backwards, reply-wait 1.1s ease-in-out .35s infinite alternate; }
@@ -829,8 +835,7 @@ input { border-color: #c9a24a88; background: #0e0b1ccc; box-shadow: inset 0 2px 
   .play .hud > * { flex: none; }
   .seat .count { min-width: 13px; height: 17px; font-size: .56rem; }
   .seat[data-tag]::after { font-size: .52rem; }
-  .seat .reply { font-size: .56rem; translate: -50% -55%; }
-  .play .hud .seats { padding-top: .4rem; } /* room for the sign above the medallion */
+  .seat .reply { font-size: .52rem; }
   .play .hud .seat > span:not(.portrait) { font-size: .5rem; }
 }
 /* While the 3D board arrives: the wax seal turns in the corner of the flat one. */
