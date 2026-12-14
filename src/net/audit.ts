@@ -56,6 +56,7 @@ export function auditRoom(rs: RoomState): AuditResult {
       if (can.length) issues.push({ seat: r.seat, what: 'pass' });
     } else {
       const proof = rs.audit[r.seat]?.refutes.find((x) => x.at === r.at);
+      if (!proof && rs.revealed[r.seat]) continue; // left since: its proof went with it
       if (!proof || commit(proof.card, proof.nonce) !== r.commit || !can.includes(proof.card)) issues.push({ seat: r.seat, what: 'refute' });
     }
   }

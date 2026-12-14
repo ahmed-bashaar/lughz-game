@@ -169,6 +169,7 @@ async function confirmKick(room: Room, id: string) {
   const rs = room.rs!;
   const m = rs.members.find((x) => x.id === id);
   if (!m) return;
+  if (m.bot) return room.intent({ t: 'kick', id });
   const ok = await modal<boolean>((close) => h('div', {},
     h('p', {}, fmt('kickAsk', { n: m.name })),
     rs.phase !== 'lobby' && rs.seats.includes(id) && h('p', { class: 'warn' }, t('kickCards')),
@@ -236,11 +237,12 @@ function lobby(ctx: Ctx, room: Room, mesh: Mesh, online: boolean) {
             h('li', { class: room.online(m.id) ? 'on' : 'off' },
               h('span', { class: 'dot' }),
               m.suspect && portraitEl(ctx.images, m.suspect, 'sm'),
-              h('b', {}, m.name),
+              h('b', {}, m.bot ? t('bot') : m.name),
               m.suspect && h('span', {}, ` · ${nameOf(m.suspect)}`),
               m.role === 'display' && h('small', {}, ` · ${t('display')}`),
               m.id === rs.host && h('small', {}, ` · ${t('host')}`),
               kickable.includes(m.id) && h('button', { class: 'kick', 'aria-label': `${t('remove')} ${m.name}`, title: t('remove'), onclick: () => confirmKick(room, m.id) }, '✕')))),
+        room.isHost && h('button', { disabled: players.length >= MAX_PLAYERS || undefined, onclick: () => room.intent({ t: 'bot' }) }, t('addBot')),
         full && h('p', { class: 'warn' }, t('roomFull')),
         mine?.role === 'player' &&
           h('div', {},
@@ -277,8 +279,6 @@ function auditBlock(room: Room) {
 
 function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
   const rs = room.rs!;
-  const g = rs.game!;
-  const open = Object.keys(rs.revealed).map(Number);
   const kickable = room.kickable();
   return h('div', { class: 'net-extras' },
     rs.phase === 'deal' && h('p', { class: 'muted' }, t('dealing')),
@@ -286,10 +286,9 @@ function netExtras(room: Room, mesh: Mesh, online: boolean, ctx: Ctx): Node {
     h('ul', { class: 'members small' },
       rs.members.filter((m) => !rs.kicked?.includes(m.id) || rs.seats.includes(m.id)).map((m) =>
         h('li', { class: room.online(m.id) ? 'on' : 'off' },
-          h('span', { class: 'dot' }), m.name, m.suspect && ` · ${nameOf(m.suspect)}`, m.id === rs.host && ` · ${t('host')}`,
+          h('span', { class: 'dot' }), m.bot ? t('bot') : m.name, m.suspect && ` · ${nameOf(m.suspect)}`, m.id === rs.host && ` · ${t('host')}`,
+          !m.bot && rs.revealed[rs.seats.indexOf(m.id)] && ` · ${t('bot')}`,
           kickable.includes(m.id) && h('button', { class: 'kick', 'aria-label': `${t('remove')} ${m.name}`, title: t('remove'), onclick: () => confirmKick(room, m.id) }, '✕')))),
-    open.map((s) =>
-      h('div', {}, h('h4', {}, `${nameOf(g.players[s].suspect)} · ${t('openHand')}`), h('div', { class: 'cards' }, room.publicHand(s).map((c) => cardEl(c, ctx.images))))),
     !online && addDevicePanel(room, mesh),
     rs.phase === 'play' && !rs.revealed[room.seat] &&
       h('button', {

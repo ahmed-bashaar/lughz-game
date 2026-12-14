@@ -168,13 +168,14 @@ it('the next member takes over when the host drops, and play continues', async (
     await drain();
     expect(b.rs!.game!.roll).toBe(0);
   }
-  // The new host removes a: two players are left, so the game ends and the answer opens.
+  // The new host removes a: a bot takes its seat and the game goes on.
   b.intent({ t: 'kick', id: 'a' });
   await drain();
-  expect(c.rs!.ended).toBe('few');
-  expect(c.rs!.game!.phase).toBe('over');
-  expect(c.rs!.phase).toBe('done');
-  expect(auditRoom(c.rs!).envelope.every(Boolean)).toBe(true);
+  const seat = c.rs!.seats.indexOf('a');
+  expect(c.rs!.revealed[seat]).toBeDefined();
+  expect(c.rs!.ended).toBeUndefined();
+  expect(c.rs!.game!.players[seat].out).toBe(false);
+  expect(c.rs!.away).toEqual([]);
 });
 
 it('takeover mid-deal finishes the deal', async () => {
@@ -283,7 +284,7 @@ it('the host can kick in the lobby, and the kicked player cannot come back', asy
   expect(a.rs!.members.map((m) => m.id)).toEqual(['a']);
 });
 
-it('kicking a seat mid-game: the others rebuild its key, its hand opens, and play goes on with 3', async () => {
+it('kicking a seat mid-game: the others rebuild its key, a bot takes it, and play goes on', async () => {
   const { a, d } = await setup4();
   const seat = a.rs!.seats.indexOf('d');
   const hand = [...d.priv.hand].sort();
@@ -291,10 +292,56 @@ it('kicking a seat mid-game: the others rebuild its key, its hand opens, and pla
   await drain();
   expect(a.rs!.revealed[seat]).toBeDefined();
   expect(a.publicHand(seat).sort()).toEqual(hand);
-  expect(a.rs!.game!.players[seat].out).toBe(true);
+  expect(a.rs!.game!.players[seat].out).toBe(false);
   expect(a.rs!.phase).toBe('play');
   expect(a.rs!.ended).toBeUndefined();
   expect(d.rs!.kicked).toEqual(['d']);
+});
+
+const rolled = (r: Room, seat: number) => r.rs!.game!.log.some((e) => e.t === 'roll' && e.p === seat);
+
+it('a bot plays the seat of a player who leaves', async () => {
+  const { a, b, d } = await setup4();
+  const seat = a.rs!.seats.indexOf('d');
+  d.leave();
+  await drain();
+  expect(b.rs!.revealed[seat]).toBeDefined();
+  expect(b.rs!.game!.players[seat].out).toBe(false);
+  hostEdit(a, (rs) => void (rs.game!.turn = seat));
+  await drain();
+  expect(rolled(b, seat)).toBe(true);
+  d.intent({ t: 'end' }); // the one who left no longer acts for the seat
+  expect(a.rs!.ended).toBeUndefined();
+});
+
+it('the host adds bots in the lobby, and they are dealt in and play', async () => {
+  const hub = new Hub();
+  const a = node(hub, 'a', { create: 'RB' });
+  const b = node(hub, 'b', { join: 'RB' });
+  hub.link('b', 'a');
+  await drain();
+  a.intent({ t: 'pick', suspect: 'lulu' });
+  b.intent({ t: 'bot' }); // only the host adds one
+  a.intent({ t: 'bot' });
+  a.intent({ t: 'bot' });
+  await drain();
+  expect(a.rs!.members.filter((m) => m.bot).map((m) => m.suspect)).toEqual(['qurmuz', 'kahraman']);
+  a.intent({ t: 'kick', id: 'bot:1' });
+  a.intent({ t: 'bot' });
+  b.intent({ t: 'pick', suspect: 'fayruz' });
+  await drain();
+  expect(b.rs!.members.filter((m) => m.bot)).toHaveLength(2);
+  expect(b.rs!.kicked).toBeUndefined();
+  a.intent({ t: 'start' });
+  await drain();
+  expect(a.rs!.phase).toBe('play');
+  expect(a.rs!.seats).toHaveLength(4);
+  const bot = a.rs!.seats.indexOf('bot:1');
+  expect(a.publicHand(bot)).toHaveLength(Math.floor(18 / 4) + (bot < 18 % 4 ? 1 : 0));
+  expect(new Set([...a.priv.hand, ...b.priv.hand, ...a.publicHand(bot)]).size).toBe(a.priv.hand.length + b.priv.hand.length + a.publicHand(bot).length);
+  hostEdit(a, (rs) => void (rs.game!.turn = bot));
+  await drain();
+  expect(rolled(b, bot)).toBe(true);
 });
 
 it('a display can join and host without a seat', async () => {

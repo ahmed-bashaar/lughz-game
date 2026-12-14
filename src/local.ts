@@ -3,7 +3,7 @@ import type { Card, Suspect } from './game/data';
 import { dealLocal, type Envelope } from './game/deal';
 import { apply, matching, newGame, type State } from './game/engine';
 import type { Intent, Session } from './session';
-import { botIntent } from './bot';
+import { botDelay, botIntent } from './bot';
 
 const die = () => 1 + Math.floor(Math.random() * 6);
 
@@ -20,7 +20,7 @@ export class LocalSession implements Session {
   private botTimer?: ReturnType<typeof setTimeout>;
   /** Suspects played by the computer; `botDelay` paces them so each step can be followed on screen. */
   bots = new Set<Suspect>();
-  botDelay = (s: State) => (['suggest', 'show', 'pass', 'noRefute', 'accuse'].includes(s.log.at(-1)?.t ?? '') ? 3600 : 1400);
+  botDelay: (s: State) => number = botDelay;
 
   /** `order` draws the turn order; `null` keeps the suspect order (tests). */
   constructor(suspects: Suspect[], rand: () => number = Math.random, order: (() => number) | null = rand) {

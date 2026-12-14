@@ -4,12 +4,13 @@
 // itself, so a new host simply carries on from the last signed state.
 import { ROOMS, SUSPECTS, WEAPONS, isRoom, isSuspect, isWeapon, type Card, type Room as RoomId, type Suspect, type Weapon } from '../game/data';
 import { apply, canAccuse, forfeit, matching, newGame, shuffle, terminate, type State } from '../game/engine';
+import { botIntent, botDelay } from '../bot';
 import {
   cardPoint, combine, commit, hexScalar, lock, nonce, pointCard, randInt, randScalar, scalarHex, sign, split, unlock, verify,
 } from './crypto';
 
 export type Role = 'player' | 'display';
-export type Member = { id: string; name: string; pk: string; role: Role; suspect?: Suspect };
+export type Member = { id: string; name: string; pk: string; role: Role; suspect?: Suspect; bot?: true };
 
 export interface Net {
   readonly id: string;
@@ -50,12 +51,13 @@ export type RoomState = {
   accuse?: { seat: number; s: Suspect; w: Weapon; r: RoomId; order: number[]; step: number; vals: string[] };
   refutes: { at: number; seat: number; commit?: string }[]; // at = log index of the suggestion
   autoShown: { at: number; card: Card }[]; // shown on behalf of a seat whose keys are public
-  revealed: Record<number, { k1: string; k2: string }>; // keys made public (left or removed)
+  revealed: Record<number, { k1: string; k2: string }>; // keys made public (a bot seat from the start, or its player left or was removed): the host plays the seat
+  quorum?: number; // key shares needed to rebuild a removed player's keys, fixed at the start
   removal?: { seat: number; shares: Record<number, [number, string, string]> };
   audit: Record<number, Audit>;
   kicked?: string[]; // removed by the host: never let back in
   away?: string[]; // seated members whose link dropped without leaving: the game waits for them
-  ended?: 'few'; // stopped early: fewer than MIN_PLAYERS still in
+  ended?: 'few'; // stopped early: no human player is left
   timer?: boolean; // the host's choice at the start: every step is on a candle clock
 };
 
@@ -73,6 +75,7 @@ export type Msg =
 export type RoomIntent =
   | { t: 'pick'; suspect: Suspect | null }
   | { t: 'start'; timer?: boolean }
+  | { t: 'bot' }
   | { t: 'roll' }
   | { t: 'move'; to: any }
   | { t: 'suggest'; suspect: Suspect; weapon: Weapon }
@@ -87,6 +90,7 @@ type Priv = {
   k2?: string;
   hand: Card[];
   seen: { by: number; card: Card }[];
+  botSeen?: Record<number, { by: number; card: Card }[]>; // host: cards shown to the seats it plays
   refutes: { at: number; card: Card; nonce: string }[];
   shares: Record<number, [number, string, string]>; // others' key shares held by me
   answered: Record<string, any>; // job key -> my response (resent after a host change)
@@ -176,7 +180,7 @@ export class Room {
   }
   /** Members as this device sees them, with link state. */
   online(id: string) {
-    return this.alive(id);
+    return this.alive(id) || !!this.memberOf(id)?.bot;
   }
   /** In the room unless its link to this device dropped more than a moment ago: a device that stutters (say, while it
    * builds its board) has not left, and one this device never linked to directly (a strict network) is still there. */
@@ -188,11 +192,14 @@ export class Room {
   kickable(): string[] {
     const rs = this.rs;
     if (!rs || !this.isHost || (rs.phase !== 'lobby' && rs.phase !== 'play') || rs.removal) return [];
+    // Mid-game, enough of the others must still hold a share of the player's keys to rebuild them.
+    const holders = rs.seats.filter((_, s) => !rs.revealed[s]).length - 1;
+    if (rs.phase === 'play' && holders < this.quorum()) return [];
     return rs.members
       .filter((m) => m.id !== this.me.id && !rs.kicked?.includes(m.id) && !rs.revealed[rs.seats.indexOf(m.id)])
       .map((m) => m.id);
   }
-  /** Leave on purpose: publish my keys so my hand opens to everyone. */
+  /** Leave on purpose: publish my keys so the host can play my seat as a bot. */
   leave() {
     if (this.priv.k1) this.intent({ t: 'leave', k1: this.priv.k1, k2: this.priv.k2! });
   }
@@ -227,6 +234,9 @@ export class Room {
     const r = this.rs!.revealed[seat];
     if (r) return [hexScalar(r.k1), hexScalar(r.k2)];
     return [hexScalar(this.priv.k1!), hexScalar(this.priv.k2!)];
+  }
+  private quorum() {
+    return this.rs!.quorum ?? threshold(this.rs!.seats.length);
   }
   private owner(pos: number) {
     return pos % this.rs!.seats.length;
@@ -367,7 +377,7 @@ export class Room {
     const prev = this.rs;
     this.rs = next;
     // Link to every member; the lower id dials to avoid both sides dialling.
-    for (const m of next.members) if (m.id > this.me.id && !this.alive(m.id)) this.net.connect(m.id);
+    for (const m of next.members) if (!m.bot && m.id > this.me.id && !this.alive(m.id)) this.net.connect(m.id);
     if (next.phase === 'deal' && prev?.phase !== 'deal') this.beginDeal();
     if (next.deck && this.seat >= 0 && !this.priv.hand.length) this.takeHand();
     this.trackShown(prev);
@@ -408,7 +418,7 @@ export class Room {
   private shares(tag: '1' | '2', k: bigint, n: number) {
     const mine = (this.priv.myShares ??= {});
     if (!mine[tag]) {
-      mine[tag] = split(k, n, threshold(n));
+      mine[tag] = split(k, n, this.quorum());
       this.save();
     }
     return mine[tag]!;
@@ -439,11 +449,16 @@ export class Room {
     const rs = this.rs!;
     for (const a of rs.autoShown.slice(prev?.autoShown.length ?? 0)) {
       const sug = rs.game!.log[a.at];
-      if (sug?.t === 'suggest' && sug.p === this.seat) {
-        const by = rs.refutes.find((r) => r.at === a.at && r.commit === undefined)?.seat ?? -1;
-        this.priv.seen.push({ by, card: a.card });
-      }
+      const to = sug?.t === 'suggest' && this.seenOf(sug.p);
+      if (to) to.push({ by: rs.refutes.find((r) => r.at === a.at && r.commit === undefined)?.seat ?? -1, card: a.card });
     }
+  }
+
+  /** Where cards shown to a seat are kept on this device: mine, or (host) those of a seat I play. */
+  private seenOf(seat: number) {
+    if (seat === this.seat) return this.priv.seen;
+    // shortcut: a new host starts without what the old one saw for its bots; hand it over if bots must stay sharp across host changes
+    return this.isHost && this.rs!.revealed[seat] ? ((this.priv.botSeen ??= {})[seat] ??= []) : undefined;
   }
 
   // ---------- intents (host) ----------
@@ -463,7 +478,7 @@ export class Room {
       const n = nonce();
       this.priv.refutes.push({ at, card, nonce: n });
       this.save();
-      const to = rs.seats[g.suggestion!.by];
+      const to = this.actor(g.suggestion!.by);
       const m: Msg = { t: 'shown', at, card, nonce: n };
       if (to === this.me.id) this.onShown(to, m);
       else this.net.send(to, m);
@@ -488,8 +503,9 @@ export class Room {
       if (!r) return true;
       const sug = rs.game!.log[p.at];
       const ok = r.commit === commit(p.card, p.nonce) && sug?.t === 'suggest' && [sug.s.suspect, sug.s.weapon, sug.s.room].includes(p.card as never);
-      if (ok && !this.priv.seen.some((s) => s.card === p.card && s.by === r.seat)) {
-        this.priv.seen.push({ by: r.seat, card: p.card });
+      const to = ok && sug?.t === 'suggest' ? this.seenOf(sug.p) : undefined;
+      if (to && !to.some((s) => s.card === p.card && s.by === r.seat)) {
+        to.push({ by: r.seat, card: p.card });
         this.save();
         this.emit();
       }
@@ -497,10 +513,11 @@ export class Room {
     });
   }
 
-  private onIntent(from: string, i: RoomIntent) {
+  /** `as`: the host acting for a seat it plays. */
+  private onIntent(from: string, i: RoomIntent, as?: number) {
     const rs = this.rs!;
     if (rs.kicked?.includes(from)) return;
-    const seat = rs.seats.indexOf(from);
+    const seat = as ?? rs.seats.indexOf(from);
     const next = structuredClone(rs);
     try {
       switch (i.t) {
@@ -512,12 +529,25 @@ export class Room {
           m.suspect = i.suspect ?? undefined;
           return this.commitRs(next);
         }
+        case 'bot': {
+          const free = SUSPECTS.find((s) => !rs.members.some((m) => m.suspect === s));
+          if (rs.phase !== 'lobby' || from !== rs.host || !free || rs.members.filter((m) => m.role === 'player').length >= MAX_PLAYERS) return;
+          let k = 1;
+          while (this.memberOf(`bot:${k}`)) k++;
+          next.members.push({ id: `bot:${k}`, name: 'Bot', pk: '', role: 'player', suspect: free, bot: true });
+          return this.commitRs(next);
+        }
         case 'start': {
           if (rs.phase !== 'lobby' || from !== rs.host) return;
-          const players = next.members.filter((m) => m.role === 'player' && m.suspect && this.alive(m.id));
-          if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS) return;
+          const players = next.members.filter((m) => m.role === 'player' && m.suspect && (m.bot || this.alive(m.id)));
+          const humans = players.filter((m) => !m.bot).length;
+          if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS || !humans) return;
           next.game = newGame(players.map((m) => ({ id: m.id, suspect: m.suspect! })), Room.seatRand);
           next.seats = next.game.players.map((p) => p.id);
+          // Bot seats: the host makes their keys and publishes them, so whoever hosts can play them.
+          for (const m of players) if (m.bot) next.revealed[next.seats.indexOf(m.id)] = { k1: scalarHex(randScalar()), k2: scalarHex(randScalar()) };
+          // Two at least, so no one player can rebuild another's keys alone.
+          next.quorum = Math.max(2, threshold(humans));
           const pts = (cs: readonly Card[]) => cs.map(cardPoint);
           next.deck = { r1: [{ s: pts(SUSPECTS), w: pts(WEAPONS), r: pts(ROOMS) }], r2: [], u: [] };
           next.phase = 'deal';
@@ -528,27 +558,27 @@ export class Room {
           if (seat < 0 || rs.phase !== 'play' || rs.revealed[seat]) return;
           if (!this.keysMatch(seat, i.k1, i.k2)) return;
           next.revealed[seat] = { k1: i.k1, k2: i.k2 };
-          next.game = forfeit(next.game!, seat);
           return this.commitRs(this.checkOver(this.checkFew(next)));
         }
         case 'kick': {
           if (from !== rs.host || !this.kickable().includes(i.id)) return;
-          next.kicked = [...(rs.kicked ?? []), i.id];
+          if (!this.memberOf(i.id)?.bot) next.kicked = [...(rs.kicked ?? []), i.id];
           next.away = rs.away?.filter((id) => id !== i.id);
           const target = rs.seats.indexOf(i.id);
-          // Not seated (the lobby, or a display): just gone. Seated: the others rebuild its keys and its hand opens.
+          // Not seated (the lobby, or a display): just gone. Seated: the others rebuild its keys and a bot takes the seat.
           if (target < 0) next.members = rs.members.filter((m) => m.id !== i.id);
           else next.removal = { seat: target, shares: {} };
           return this.commitRs(next);
         }
       }
       if (rs.phase !== 'play' || !rs.game || seat < 0 || rs.dice || rs.accuse || rs.away?.length) return;
+      if (as === undefined && rs.revealed[seat]) return; // left: the seat is the host's to play
       const g = rs.game;
       switch (i.t) {
         case 'roll': {
           if (g.turn !== seat || g.phase !== 'start') return;
-          const partner = from !== rs.host ? rs.host : rs.seats.find((id, s) => s !== seat && this.alive(id) && !rs.revealed[s]);
-          if (!partner) return;
+          // With no other player to roll with (a host alone among bots), the host rolls alone.
+          const partner = from !== rs.host ? rs.host : rs.seats.find((id, s) => s !== seat && this.alive(id) && !rs.revealed[s]) ?? rs.host;
           next.dice = { seat, partner };
           return this.commitRs(next);
         }
@@ -588,10 +618,10 @@ export class Room {
     }
   }
 
-  /** Fewer than MIN_PLAYERS still in (left or kicked): the game stops with no winner. */
+  /** Only bots still in (everyone left or was removed): the game stops with no winner. */
   private checkFew(next: RoomState): RoomState {
     const left = next.seats.filter((_, s) => !next.revealed[s]).length;
-    if (next.phase === 'play' && next.game && next.game.phase !== 'over' && left < MIN_PLAYERS) {
+    if (next.phase === 'play' && next.game && next.game.phase !== 'over' && !left) {
       next.game = terminate(next.game);
       next.ended = 'few';
     }
@@ -603,13 +633,36 @@ export class Room {
     return next;
   }
 
-  /** Host plays for seats whose keys are public: refutes from their open hand, ends their turns. */
+  private botV = 0;
+  /** Host plays the seats whose keys are public (bots): their turns and their refutes, paced so each step can be followed. */
   private autopilot() {
     const rs = this.rs;
-    if (!this.isHost || !rs?.game || rs.phase !== 'play' || rs.dice || rs.accuse || rs.away?.length) return;
+    if (!this.isHost || !rs?.game || rs.phase !== 'play') return;
     const g = rs.game;
-    if (g.phase === 'refute' && rs.revealed[g.suggestion!.refuter]) {
-      const seat = g.suggestion!.refuter;
+    const dice = rs.dice;
+    // A roll its player or partner left in the middle of cannot finish: drop it, and it is rolled again.
+    if (dice && (rs.revealed[rs.seats.indexOf(dice.partner)] || (rs.revealed[dice.seat] && dice.c && !this.priv.answered[`d:${g.seq}:c:secret`]))) {
+      const next = structuredClone(rs);
+      delete next.dice;
+      return this.commitRs(next);
+    }
+    if (dice || rs.accuse || rs.away?.length || g.phase === 'over') return;
+    const refuting = g.phase === 'refute';
+    const seat = refuting ? g.suggestion!.refuter : g.turn;
+    if (g.players[g.turn].out && !refuting) {
+      const next = structuredClone(rs);
+      // forfeit() ends the turn of a seat it puts out; re-run it for a seat already out.
+      next.game = forfeit({ ...g, players: g.players.map((p, i) => (i === g.turn ? { ...p, out: false } : p)) }, g.turn);
+      return this.commitRs(next);
+    }
+    if (!rs.revealed[seat] || this.botV === rs.v) return;
+    const v = (this.botV = rs.v);
+    setTimeout(() => {
+      if (!this.isHost || this.rs?.v !== v) return;
+      if (!refuting) {
+        const i = botIntent(g, seat, this.publicHand(seat), this.priv.botSeen?.[seat] ?? []);
+        return i && i.t !== 'refute' && this.onIntent(this.me.id, i, seat);
+      }
       const card = matching(this.publicHand(seat), g.suggestion!)[0];
       const next = structuredClone(rs);
       const at = g.log.findLastIndex((e) => e.t === 'suggest');
@@ -617,12 +670,7 @@ export class Room {
       next.refutes.push({ at, seat });
       if (card) next.autoShown.push({ at, card });
       this.commitRs(next);
-    } else if (g.players[g.turn].out && g.phase !== 'refute' && g.phase !== 'over') {
-      const next = structuredClone(rs);
-      // forfeit() ends the turn of a seat it puts out; re-run it for a seat already out.
-      next.game = forfeit({ ...g, players: g.players.map((p, i) => (i === g.turn ? { ...p, out: false } : p)) }, g.turn);
-      this.commitRs(next);
-    }
+    }, botDelay(g));
   }
 
   // ---------- jobs ----------
@@ -648,7 +696,7 @@ export class Room {
       const a = rs.accuse;
       const k = `a:${rs.game!.seq}`;
       if (a.step < a.order.length) out.push({ key: `${k}:${a.step}`, kind: 'au', seat: a.order[a.step], who: this.actor(a.order[a.step]) });
-      else out.push({ key: `${k}:f`, kind: 'af', seat: a.seat, who: rs.seats[a.seat] });
+      else out.push({ key: `${k}:f`, kind: 'af', seat: a.seat, who: this.actor(a.seat) });
     }
     if (rs.removal) {
       for (let s = 0; s < n; s++)
@@ -790,12 +838,11 @@ export class Room {
           const rm = next.removal!;
           rm.shares[j.seat!] = data as [number, string, string];
           const got = Object.values(rm.shares);
-          if (got.length >= threshold(n)) {
+          if (got.length >= this.quorum()) {
             const k1 = scalarHex(combine(got.map(([x, y1]) => [x, y1])));
             const k2 = scalarHex(combine(got.map(([x, , y2]) => [x, y2])));
             if (!this.keysMatch(rm.seat, k1, k2)) return;
             next.revealed[rm.seat] = { k1, k2 };
-            next.game = forfeit(next.game!, rm.seat);
             delete next.removal;
             this.checkFew(next);
           }

@@ -79,3 +79,6 @@ export function botIntent(s: State, me: number, hand: readonly Card[], shown: re
   }
   return null;
 }
+
+/** Pause before a bot's step, so each one can be followed on screen. */
+export const botDelay = (s: State) => (['suggest', 'show', 'pass', 'noRefute', 'accuse'].includes(s.log.at(-1)?.t ?? '') ? 3600 : 1400);
