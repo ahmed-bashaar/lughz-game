@@ -604,6 +604,12 @@ button:active:not(:disabled) { scale: .96; }
 .stepper .cards.pick { gap: .6rem; }
 .stepper .cards.pick .card { width: clamp(84px, 26vw, 112px); }
 .stepper .cards.summary .card { width: clamp(84px, 24vw, 120px); }
+/* The accusation: every row on one scrolling screen. */
+.play .stage > .stepper.all { align-content: start; }
+.stepper.all .cards.pick { gap: .4rem; }
+.stepper.all .cards.pick .card { width: clamp(60px, 20vw, 92px); }
+.stepper.all .actions { flex-wrap: wrap; position: sticky; z-index: 2; width: 100%; box-sizing: content-box; bottom: -1rem; margin: .4rem -1rem 0; padding: .9rem 0 .5rem; background: linear-gradient(#1a070b00, #1a070b 30%); }
+@media (max-width: 700px) { .play:has(.stepper.all) .step { display: none; } } /* the whole height for the three rows; Cancel brings the step card back */
 .stepper .confirm { min-width: 14rem; margin-top: .6rem; }
 .turn-in { animation: turn-in .22s ease-out both; }
 @keyframes turn-in { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 14px)); } }
@@ -611,7 +617,6 @@ button:active:not(:disabled) { scale: .96; }
 /* Solving the case is not like anything else: a full dark-red sheet. */
 .play .stage > .stepper.docked.solve { background: radial-gradient(120% 70% at 50% 0%, #5a1a1a, #2a0b10 60%, #14060a), url(/art/ui-lattice.webp) 0 0 / 256px; border-color: #7a2a2a; }
 .stepper.solve h3 { filter: hue-rotate(-30deg) saturate(1.3); }
-.stepper.solve .actions { background: none; } /* the indigo fade shows as a box on the wine backdrop */
 .stepper.solve .warn { color: #ffb4a8; font-weight: 700; margin: .2rem 0; }
 /* Hold to confirm: the fill grows while pressed and empties on release. */
 /* The notebook drawer. Wide screens: a column, raised over a picker when opened from it. Phones: tucked off the side, slid in by its handle. */
