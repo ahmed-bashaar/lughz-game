@@ -446,6 +446,9 @@ button:active:not(:disabled) { scale: .96; }
 .notebook tr.cat span::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, #8a6f2e, #8a6f2e00); }
 [dir=rtl] .notebook tr.cat span::after { background: linear-gradient(-90deg, #8a6f2e, #8a6f2e00); }
 .notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; line-height: 1.1; }
+/* A ledger line under every name runs into the grid, so each name reads across to its boxes. */
+.notebook tbody tr:not(.cat) th { border-bottom: 1px solid #8a6f2e3d; }
+.notebook tbody tr.cat + tr th { border-top: 1px solid #8a6f2e3d; }
 .notebook tbody tr:not(.cat) th { vertical-align: middle; text-align: start; }
 .notebook tbody .thumb { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 2px #a8842e, 0 2px 3px #2b1f1455; }
 .notebook tbody th span { position: relative; }
@@ -462,7 +465,14 @@ button:active:not(:disabled) { scale: .96; }
 [dir=rtl] .notebook tr.reach.hot th { box-shadow: inset -5px 0 0 var(--gold-hi); }
 @media (prefers-reduced-motion: reduce) { .notebook tr.reach th { animation: none; } }
 /* Ruled out: ink through the name only. A full strike also fades the row's boxes, so no line ever runs across the marks. */
-.notebook tr.struck td .cell { opacity: .38; }
+.notebook tr.struck td { background-color: #8a6f2e1f; }
+/* My own cards: no boxes at all, and one stroke of ink across the whole row. */
+.notebook tr.mine td { background: none; border-inline-color: transparent; border-bottom-color: #8a6f2e3d; }
+.notebook tr.mine th span::after { display: none; }
+.notebook { container-type: inline-size; }
+.notebook tr.mine th { position: relative; }
+.notebook tr.mine th::after { content: ''; position: absolute; z-index: 1; inset-inline-start: 30px; width: calc(100cqw - 32px); top: 50%; height: 10px; margin-top: -5px; background: var(--ink-red); mask: url(/art/ink-strike.svg) center / 100% 100% no-repeat; opacity: .9; pointer-events: none; }
+.notebook tr.struck td .cell > * { opacity: .45; }
 .notebook tr.struck th { color: #2b1f1499; }
 .notebook tr.struck .thumb { filter: grayscale(1) sepia(.4); opacity: .55; }
 .notebook th .name { position: relative; }
@@ -475,10 +485,10 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .dots i { width: 6px; height: 6px; border-radius: 50%; background: #e9dcba; box-shadow: inset 0 1px 1px #2b1f1466; }
 .notebook .dots i.on { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, white), var(--c) 70%); box-shadow: 0 0 0 1px #2b1f1488; }
 /* The boxes: one ruled ledger grid in fine ink, like a real notebook page, with marks written in ink at the centre of each box. */
-.notebook td { text-align: center; padding: 0; border: 0 solid #8a6f2e77; border-width: 0 0 1px; border-inline-end-width: 1px; }
+.notebook td { text-align: center; padding: 0; background-color: #fffaf040; border: 0 solid #8a6f2e99; border-width: 0 0 1px; border-inline-end-width: 1px; }
 .notebook th + td { border-inline-start-width: 1px; }
 .notebook tr.cat + tr td { border-top-width: 1px; }
-.notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: var(--cell); padding: 0; border: 0; border-radius: 0; background: #fffaf033; box-shadow: none;
+.notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: var(--cell); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   color: var(--ink-dark); font-family: var(--display); font-size: 1.05rem; font-weight: 700; line-height: 1; transition: background-color .15s, box-shadow .15s; }
 .notebook button.cell:hover { background-color: color-mix(in srgb, var(--c) 18%, #fffaf0); }
 .notebook button.cell:active { background-color: color-mix(in srgb, var(--c) 30%, #fffaf0); }
@@ -788,11 +798,11 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 /* The suggestion on the table: a flat highlighter wash across its three rows, and a band of their colour down the column of whoever answered. */
 .notebook tbody tr.asked > * { background-color: #ffdc6e66; }
 .notebook tbody tr.asked th { font-weight: 700; }
-.notebook :is(th, td).answered { background-color: color-mix(in srgb, var(--c, #b8860b) 14%, transparent); }
+.notebook :is(th, td).answered { --hl: color-mix(in srgb, var(--c, #b8860b) 62%, #3a2a14); background-color: color-mix(in srgb, var(--hl) 20%, transparent); } /* darkened, so a pale suspect colour still shows on parchment */
 .notebook thead th.answered { border-radius: 10px 10px 0 0; }
 .notebook thead th.answered .thumb { animation: answered 1.2s ease-in-out infinite alternate; }
 /* Where the two meet is where a mark may go. */
-.notebook tr.asked td.answered .cell { box-shadow: inset 0 0 0 2px var(--c), inset 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
+.notebook tr.asked td.answered .cell { box-shadow: inset 0 0 0 2.5px var(--hl); background-color: #fffaf0cc; }
 @keyframes answered { to { box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 0 10px 3px var(--c); } }
 @media (prefers-reduced-motion: reduce) { .notebook thead th.answered .thumb { animation: none; } }
 /* The hand: light slides across the card under the pointer. */

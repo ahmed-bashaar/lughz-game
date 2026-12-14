@@ -469,7 +469,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         const half = !mine && !look && (shownMe || myCheck); // my own line or circle takes its place, never both
         // Tap a card's name: line, then circle, then nothing.
         const next = () => (sfx('note', 0.5), sess.setNote(c, look === '' ? 's' : look === 's' ? 'o' : ''));
-        return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${half ? 'half' : ''} ${reach.includes(c as Room) ? 'reach' : ''} ${asked.includes(c) ? 'asked' : ''}`, 'data-card': c },
+        return h('tr', { class: `${look === 's' ? 'struck' : look === 'o' ? 'circled' : ''} ${mine ? 'mine' : ''} ${half ? 'half' : ''} ${reach.includes(c as Room) ? 'reach' : ''} ${asked.includes(c) ? 'asked' : ''}`, 'data-card': c },
           h('th', {}, h('button', { class: 'name', disabled: locked, 'aria-pressed': look ? 'true' : 'false', title: mine ? t('noteMine') : shownMe ? t('noteAuto') : t('noteName'), onclick: next },
             thumb(c), h('span', {}, nameOf(c)))),
           others.map((i) => {
