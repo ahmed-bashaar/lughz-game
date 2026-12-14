@@ -13,6 +13,9 @@ export class NetSession implements Session {
   get me() {
     return this.room.seat;
   }
+  isBot(seat: number) {
+    return this.room.botSeat(seat);
+  }
   hand() {
     return this.room.priv.hand;
   }

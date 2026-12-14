@@ -24,6 +24,8 @@ export interface Session {
   readonly me: number;
   /** Local play hands the device around: the UI curtains when `me` changes. */
   readonly shared: boolean;
+  /** The computer plays this seat right now. */
+  isBot(seat: number): boolean;
   hand(): Card[];
   /** Cards shown privately to `me`, in order. */
   shown(): { by: number; card: Card }[];

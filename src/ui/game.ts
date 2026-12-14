@@ -232,8 +232,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     board.draw();
 
     const turnMoved = s.turn !== lastTurn;
-    redraw(seats, [getLang(), s.turn, me, s.players.map((p) => [p.suspect, p.out, face(s, p.suspect)])], () => s.players.map((p, i) =>
-      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect) },
+    redraw(seats, [getLang(), s.turn, me, s.players.map((p, i) => [p.suspect, p.out, face(s, p.suspect), sess.isBot(i)])], () => s.players.map((p, i) =>
+      h('div', { class: `seat ${i === s.turn ? 'on' : ''} ${i === s.turn && turnMoved ? 'fresh' : ''} ${p.out ? 'out' : ''} ${i === me ? 'me' : ''}`, style: { '--c': COLORS[p.suspect] }, title: nameOf(p.suspect), ...(sess.isBot(i) && { 'data-tag': t('bot') }) },
         portraitEl(images, p.suspect, '', face(s, p.suspect)),
         h('i', { class: 'count', title: t('hand') }, String(handSize(i, s.players.length))),
         h('span', {}, nameOf(p.suspect)))));

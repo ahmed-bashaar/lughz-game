@@ -693,8 +693,9 @@ button.hold span { position: relative; }
 .setup .roster { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .8rem; min-height: 1.6em; margin: 0; }
 .setup { align-content: safe center; padding-top: 4rem; }
 .setup .hint { color: var(--muted); }
-.card[data-tag] { position: relative; }
-.card[data-tag]::after { content: attr(data-tag); position: absolute; top: 4px; inset-inline-end: 4px; padding: 0 .45em; border-radius: 6px; font: 700 .7rem/1.5 var(--display); color: #2a1a08; background: var(--gilt, #d4a63c); box-shadow: 0 1px 3px #000a; }
+.card[data-tag], .seat[data-tag] { position: relative; }
+:is(.card, .seat)[data-tag]::after { content: attr(data-tag); position: absolute; top: 4px; inset-inline-end: 4px; padding: 0 .45em; border-radius: 6px; font: 700 .7rem/1.5 var(--display); color: #2a1a08; background: var(--gilt, #d4a63c); box-shadow: 0 1px 3px #000a; }
+.seat[data-tag]::after { font-size: .55rem; top: -3px; inset-inline: -3px auto; } /* the start corner: the hand count has the other */
 .setup .cards { gap: .8rem; max-width: 26rem; } /* two even rows of three */
 .setup .cards .card { width: clamp(88px, 13vw, 128px); font-size: .9rem; }
 input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px #d4a63c40; }

@@ -35,7 +35,7 @@ export class LocalSession implements Session {
     const s = this.state;
     return s.phase === 'refute' ? s.suggestion!.refuter : s.turn;
   }
-  private isBot(seat: number) {
+  isBot(seat: number) {
     return this.bots.has(this.state.players[seat].suspect);
   }
   get me() {
