@@ -418,8 +418,7 @@ button:active:not(:disabled) { scale: .96; }
 /* Title on a brass plate riveted across the top of the cover. */
 .notebook h3 { font-family: var(--display); text-align: center; width: fit-content; white-space: nowrap; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
   font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; }
-.notebook table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .84rem; }
-.notebook thead th:first-child { width: 42%; }
+.notebook table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .84rem; }
 .notebook thead th { padding: 4px 2px 6px; vertical-align: top; }
 .notebook .thumb { display: block; flex: none; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
@@ -444,7 +443,7 @@ button:active:not(:disabled) { scale: .96; }
 /* A ledger: a dotted rule under each line, a faint wash under the pointer. */
 .notebook tbody tr:not(.cat) > * { border-bottom: 1px dotted #8a6f2e66; }
 .notebook tbody tr:not(.cat):hover > * { background-color: #8a6f2e14; }
-.notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; white-space: nowrap; }
 .notebook tbody tr:not(.cat) th { vertical-align: middle; text-align: start; }
 .notebook tbody .thumb { width: 26px; height: 26px; border-radius: 6px; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 2px #a8842e, 0 2px 3px #2b1f1455; }
 .notebook tbody th span { position: relative; }
@@ -764,7 +763,7 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 .seat { position: relative; }
 .play .hud .seat .portrait { width: var(--pw); }
 /* One width for every seat, so the signs sit on the portrait whatever the name; a long name is cut short, never pushed into its neighbour. */
-.play .hud .seat { --pw: 54px; width: 4.9rem; }
+.play .hud .seat { --pw: 54px; width: 6rem; }
 .seat > span:not(.portrait) { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The name on the game's own plaque: the dark one for everyone, the gilded one for whoever's turn it is. */
 .play .hud .seat > span:not(.portrait) { margin-top: -7px; padding: 0 .15em; line-height: 1.25; background: none; box-shadow: none; border-radius: 0; color: var(--ink);
