@@ -77,11 +77,11 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 .menu h3 { font-family: var(--display); color: var(--gold); margin: .5rem 0 0; font-size: 1rem; text-shadow: 0 1px 3px #000, 0 0 10px #000c; }
 /* Painted plaques: enamel field in a brass rim; the rosette ends never stretch. Gold for the one next step,
    oxblood for the accusation, indigo for everything else. */
-.menu button, .setup .actions button, .setup > button, .lobby button:not(.card), .display-side footer button, .play .actions button, .modal button:not(.card), .finale button, .stepper button.primary {
+.menu button, .setup .actions button, .setup > button, .lobby button:not(.card), .display-side footer button, .play .actions button, .modal button:not(.card), .finale button, .stepper button.primary, .stepper button.hold {
   font-size: 1.05rem; line-height: 1.2; padding: .1em .6em; min-width: 8.5rem; color: #f3e6c4; background: none; box-shadow: none; border-radius: 0; text-shadow: 0 1px 2px #000c;
   border-style: solid; border-width: .6em 1.6em; border-image: url(/art/ui-btn.webp) 30 80 fill / .6em 1.6em stretch; }
 :is(.menu, .setup, .lobby, .play .actions, .modal, .finale, .stepper) button.primary:not(.card) { color: #2a1a08; text-shadow: 0 1px 0 #fff6; border-image-source: url(/art/ui-btn-primary.webp); border-image-slice: 35 80 fill; } /* taller art: 156px vs 132px */
-:is(.play .actions, .modal, .net-extras) button.danger { border-image-source: url(/art/ui-btn-danger.webp); }
+:is(.play .actions, .modal, .net-extras, .stepper) button.danger { border-image-source: url(/art/ui-btn-danger.webp); }
 :is(.menu, .setup, .lobby, .display-side footer, .play .actions, .modal, .finale) button:not(.card):hover:not(:disabled), .stepper button.primary:hover { filter: brightness(1.12); }
 .lang { position: absolute; inset-inline-end: 1rem; top: 1rem; }
 .audio-toggles { display: inline-flex; gap: .3rem; }

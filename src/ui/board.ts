@@ -75,7 +75,7 @@ export class Board {
     const s = this.getState();
     if (this.hover && !this.highlights.some((p) => JSON.stringify(p) === JSON.stringify(this.hover))) (this.hover = undefined), this.onHover?.(undefined);
     if (!this.highlights.length) this.canvas.classList.remove('can-pick');
-    const key = JSON.stringify([this.canvas.width, s.tokens, s.turn, s.players.map((p) => p.suspect), this.highlights, this.hover, this.selected, nameOf('maktaba'),
+    const key = JSON.stringify([this.canvas.width, s.tokens, s.turn, s.players.map((p) => [p.suspect, p.out]), this.highlights, this.hover, this.selected, nameOf('maktaba'),
       Object.values(this.images).filter((i) => i?.complete).length, this.garden.complete, this.burst?.t0]);
     if (key === this.drawn && !this.burst) return;
     this.drawn = key;
@@ -128,7 +128,7 @@ export class Board {
     // Tokens: hall tokens on their cell; room tokens on the room's open spots.
     const inside: Partial<Record<Room, Suspect[]>> = {};
     for (const who of SUSPECTS) {
-      if (!s.players.some((pl) => pl.suspect === who)) continue; // nobody plays them: no piece
+      if (!s.players.some((pl) => pl.suspect === who && !pl.out)) continue; // unplayed or eliminated: no piece
       const p = s.tokens[who];
       if (inRoom(p)) (inside[p.room] ??= []).push(who);
       else this.drawToken(who, (p.x + 0.5) * u, (p.y + 0.5) * u, u * 0.42, s);

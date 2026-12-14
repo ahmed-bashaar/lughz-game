@@ -83,9 +83,9 @@ export function shuffle<T>(a: T[], rand: () => number): T[] {
   return a;
 }
 
-// Only played pieces stand on the board: the others are never drawn, so their squares are free.
+// Only pieces still in play stand on the board: unplayed and eliminated ones are never drawn, so their squares are free.
 const blocked = (s: State, c: XY, self: Suspect) =>
-  s.players.some(({ suspect: o }) => o !== self && samePos(s.tokens[o], c));
+  s.players.some(({ suspect: o, out }) => !out && o !== self && samePos(s.tokens[o], c));
 
 const neighbours = ({ x, y }: XY): XY[] => [
   { x: x + 1, y }, { x: x - 1, y }, { x, y: y + 1 }, { x, y: y - 1 },

@@ -68,6 +68,13 @@ describe('movement', () => {
     s.tokens.zumurrud = { x: 8, y: 6 };
     expect(reachable(s, 'qurmuz', 1)).toEqual(expect.arrayContaining([{ x: 7, y: 7 }, { x: 8, y: 6 }, { x: 9, y: 7 }]));
   });
+  it('is not blocked by an eliminated player', () => {
+    const s = game();
+    s.tokens.banafsaj = { x: 9, y: 7 };
+    expect(reachable(s, 'qurmuz', 1)).not.toContainEqual({ x: 9, y: 7 });
+    s.players.find((p) => p.suspect === 'banafsaj')!.out = true;
+    expect(reachable(s, 'qurmuz', 1)).toContainEqual({ x: 9, y: 7 });
+  });
   it('leaves a room only through its doors, never straight into the next room', () => {
     const s = game();
     s.tokens.qurmuz = { room: 'qaa' };

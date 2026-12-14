@@ -610,7 +610,7 @@ export class Board3D {
     this.seenLog = s.log.length;
 
     const inside = new Map<Room, Suspect[]>();
-    const playing = SUSPECTS.filter((w) => s.players.some((pl) => pl.suspect === w));
+    const playing = SUSPECTS.filter((w) => s.players.some((pl) => pl.suspect === w && !pl.out)); // eliminated pieces leave the board
     for (const who of SUSPECTS) this.pieces.get(who)!.obj.visible = playing.includes(who); // nobody plays them: no piece
     for (const who of playing) {
       const p = s.tokens[who];
