@@ -447,8 +447,8 @@ button:active:not(:disabled) { scale: .96; }
 [dir=rtl] .notebook tr.cat span::after { background: linear-gradient(-90deg, #8a6f2e, #8a6f2e00); }
 .notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; line-height: 1.1; }
 /* A ledger line under every name runs into the grid, so each name reads across to its boxes. */
-.notebook tbody tr:not(.cat) th { border-bottom: 1px solid #8a6f2e3d; }
-.notebook tbody tr.cat + tr th { border-top: 1px solid #8a6f2e3d; }
+.notebook tbody tr:not(.cat) th { border-bottom: 1px dotted #8a6f2e80; }
+.notebook tbody tr:not(.cat):is(:has(+ tr.cat), :last-child) th { border-bottom-color: transparent; }
 .notebook tbody tr:not(.cat) th { vertical-align: middle; text-align: start; }
 .notebook tbody .thumb { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 2px #a8842e, 0 2px 3px #2b1f1455; }
 .notebook tbody th span { position: relative; }
@@ -485,9 +485,17 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .dots i { width: 6px; height: 6px; border-radius: 50%; background: #e9dcba; box-shadow: inset 0 1px 1px #2b1f1466; }
 .notebook .dots i.on { background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 55%, white), var(--c) 70%); box-shadow: 0 0 0 1px #2b1f1488; }
 /* The boxes: one ruled ledger grid in fine ink, like a real notebook page, with marks written in ink at the centre of each box. */
-.notebook td { text-align: center; padding: 0; background-color: #fffaf040; border: 0 solid #8a6f2e99; border-width: 0 0 1px; border-inline-end-width: 1px; }
-.notebook th + td { border-inline-start-width: 1px; }
-.notebook tr.cat + tr td { border-top-width: 1px; }
+.notebook td { text-align: center; padding: 0; background-color: #fffaf040; border: 0 solid #8a6f2e59; border-width: 0 0 1px; border-inline-end-width: 1px; }
+/* Each section's grid is one framed panel: hairlines inside, a firmer gilt line around it, the four corners eased. */
+.notebook { --frame: 1.5px solid #9a7430; }
+.notebook th + td { border-inline-start: var(--frame); }
+.notebook td:last-child { border-inline-end: var(--frame); }
+.notebook tr.cat + tr td { border-top: var(--frame); }
+.notebook tbody tr:is(:has(+ tr.cat), :last-child) td { border-bottom: var(--frame); }
+.notebook tr.cat + tr th + td { border-start-start-radius: 7px; }
+.notebook tr.cat + tr td:last-child { border-start-end-radius: 7px; }
+.notebook tbody tr:is(:has(+ tr.cat), :last-child) th + td { border-end-start-radius: 7px; }
+.notebook tbody tr:is(:has(+ tr.cat), :last-child) td:last-child { border-end-end-radius: 7px; }
 .notebook .cell { position: relative; display: grid; place-items: center; width: 100%; height: var(--cell); padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
   color: var(--ink-dark); font-family: var(--display); font-size: 1.05rem; font-weight: 700; line-height: 1; transition: background-color .15s, box-shadow .15s; }
 .notebook button.cell:hover { background-color: color-mix(in srgb, var(--c) 18%, #fffaf0); }
@@ -799,13 +807,18 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 .notebook tbody tr.asked > * { background-color: #ffdc6e66; }
 .notebook tbody tr.asked th { font-weight: 700; }
 /* One unbroken band from the portrait to the foot of the table, painted on the table itself so section headings and row washes never cut it. Columns are a fixed width, so the band is placed by counting columns from the end. */
-.notebook table.has-answer, .notebook :is(th, td).answered { --hl: color-mix(in srgb, var(--c, #b8860b) 62%, #3a2a14); } /* darkened, so a pale suspect colour still shows on parchment */
+.notebook table.has-answer { --hl: color-mix(in srgb, var(--c, #b8860b) 62%, #3a2a14); } /* darkened, so a pale suspect colour still shows on parchment */
 .notebook table.has-answer { --band: color-mix(in srgb, var(--hl) 22%, transparent);
-  background: linear-gradient(90deg, var(--hl) 0 1.5px, var(--band) 1.5px calc(100% - 1.5px), var(--hl) calc(100% - 1.5px)) no-repeat right calc(var(--ans) * var(--cell)) top / var(--cell) 100%; }
+  background: linear-gradient(var(--band), var(--band)) no-repeat right calc(var(--ans) * var(--cell)) top / var(--cell) 100%; }
+/* The band has no lines of its own: where it crosses the grid, the grid's own lines take its colour, so there is never a second line beside the first. */
+.notebook table.has-answer :is(td.answered, td:has(+ td.answered)) { border-inline-end-color: var(--hl); }
+.notebook table.has-answer th + td.answered { border-inline-start-color: var(--hl); }
 [dir=rtl] .notebook table.has-answer { background-position: left calc(var(--ans) * var(--cell)) top; }
 .notebook thead th.answered .thumb { animation: answered 1.2s ease-in-out infinite alternate; }
 /* Where the two meet is where a mark may go. */
-.notebook tr.asked td.answered .cell { box-shadow: inset 0 0 0 2.5px var(--hl); background-color: #fffaf0cc; }
+/* Where the asked row meets the answerer's column: the box turns white inside a frame that thickens the grid lines around it. */
+.notebook tr.asked td.answered { border-bottom-color: var(--hl); }
+.notebook tr.asked td.answered .cell { box-shadow: inset 0 0 0 2px var(--hl); background-color: #fffaf0e6; }
 @keyframes answered { to { box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 0 10px 3px var(--c); } }
 @media (prefers-reduced-motion: reduce) { .notebook thead th.answered .thumb { animation: none; } }
 /* The hand: light slides across the card under the pointer. */
