@@ -429,7 +429,7 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
 .notebook .thumb.weapon { background: var(--img, none) center / 86% no-repeat, radial-gradient(circle, #3a2e5e, #17112b); }
 .notebook .thumb.room { background: var(--img, none) center / cover, #241b40; }
-.notebook thead .thumb { margin: 0 auto; width: calc(100% - 8px); max-width: 36px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
+.notebook thead .thumb { margin: 0 auto; width: calc(100% - 12px); max-width: 36px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
 .notebook tr.cat th { text-align: start; padding: .55rem 0 .15rem; }
 .notebook tr.cat span { font-family: var(--display); font-size: 1rem; color: #6b3620; display: flex; align-items: center; gap: .4rem; }
 /* Each category opens with its own brass medallion. */
@@ -445,7 +445,6 @@ button:active:not(:disabled) { scale: .96; }
 [dir='rtl'] .notebook h3 { translate: 50% 0; }
 .notebook tr.cat span::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, #8a6f2e, #8a6f2e00); }
 [dir=rtl] .notebook tr.cat span::after { background: linear-gradient(-90deg, #8a6f2e, #8a6f2e00); }
-.notebook tbody tr:not(.cat):hover > * { background-color: #8a6f2e14; }
 .notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; line-height: 1.1; }
 .notebook tbody tr:not(.cat) th { vertical-align: middle; text-align: start; }
 .notebook tbody .thumb { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 2px #a8842e, 0 2px 3px #2b1f1455; }
@@ -786,11 +785,8 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 .seat .reply.show { background: #2e7d4f; }
 @keyframes reply-wait { to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .seat .reply { animation: none !important; } }
-/* The suggestion on the table: a highlighter drawn across its three rows, and a band of their colour down the column of whoever answered. */
-.notebook tbody tr.asked > * { background-image: linear-gradient(#ffe89a00 8%, #ffdc6e99 8% 92%, #ffe89a00 92%); border-bottom-color: transparent; }
-.notebook tbody tr.asked > :first-child { border-start-start-radius: 8px; border-end-start-radius: 8px; box-shadow: inset 3px 0 0 #c9951a; }
-[dir=rtl] .notebook tbody tr.asked > :first-child { box-shadow: inset -3px 0 0 #c9951a; }
-.notebook tbody tr.asked > :last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; }
+/* The suggestion on the table: a flat highlighter wash across its three rows, and a band of their colour down the column of whoever answered. */
+.notebook tbody tr.asked > * { background-color: #ffdc6e66; }
 .notebook tbody tr.asked th { font-weight: 700; }
 .notebook :is(th, td).answered { background-color: color-mix(in srgb, var(--c, #b8860b) 14%, transparent); }
 .notebook thead th.answered { border-radius: 10px 10px 0 0; }
