@@ -250,7 +250,7 @@ ul.members button.kick:hover { color: #fff; background: #7a1f1f; }
 /* ================= Player screen (layout A, and B on phones) ================= */
 .play {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, clamp(360px, 31vw, 450px));
+  grid-template-columns: minmax(0, 1fr) minmax(320px, clamp(360px, 34vw, 460px));
   grid-template-rows: auto minmax(0, 1fr) auto;
   grid-template-areas: 'hud drawer' 'stage drawer' 'dock drawer';
   height: 100dvh;
@@ -418,19 +418,15 @@ button:active:not(:disabled) { scale: .96; }
 /* Title on a brass plate riveted across the top of the cover. */
 .notebook h3 { font-family: var(--display); text-align: center; width: fit-content; white-space: nowrap; margin: -32px auto .3rem; padding: .3rem 2.4rem .25rem;
   font-size: 1.15rem; color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; }
-.notebook table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .84rem; }
+.notebook table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: .84rem; }
+/* The name column keeps to a band; every player column gets an equal share of the rest, which is what gives the portraits their size. */
+.notebook thead th:first-child { width: clamp(92px, 31%, 132px); }
 .notebook thead th { padding: 6px 2px 6px; vertical-align: top; }
 .notebook .thumb { display: block; flex: none; }
 .notebook .thumb.suspect { background: var(--img, none) 50% 26.7% / 142.86% no-repeat, radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 60%, #f6ecd2), color-mix(in srgb, var(--c) 80%, #140f24)); }
 .notebook .thumb.weapon { background: var(--img, none) center / 86% no-repeat, radial-gradient(circle, #3a2e5e, #17112b); }
 .notebook .thumb.room { background: var(--img, none) center / cover, #241b40; }
-.notebook thead .thumb { margin: 0 auto; width: calc(100% - 12px); max-width: 32px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
-/* Five or six players: the columns are narrower than a readable face, so the portraits stand in two staggered rows at full size, each centred on its own column. */
-.notebook thead tr:has(th:nth-child(6)) th:nth-child(n+2) { position: relative; height: 104px; padding: 0; }
-.notebook thead tr:has(th:nth-child(6)) th:nth-child(n+2) .thumb { position: absolute; top: 8px; left: 50%; translate: -50%; width: 36px; max-width: none; }
-.notebook thead tr:has(th:nth-child(6)) th:nth-child(n+2) .dots { position: absolute; top: 49px; left: 50%; translate: -50%; width: max-content; margin: 0; }
-.notebook thead tr:has(th:nth-child(6)) th:nth-child(odd) .thumb { top: 54px; }
-.notebook thead tr:has(th:nth-child(6)) th:nth-child(odd) .dots { top: 95px; }
+.notebook thead .thumb { margin: 0 auto; width: calc(100% - 12px); max-width: 36px; height: auto; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 3px var(--c), 0 2px 4px #2b1f1455; } /* the ring is drawn outside the face, so the face is narrower than its column and neighbours keep a gap */
 .notebook tr.cat th { text-align: start; padding: .55rem 0 .15rem; }
 .notebook tr.cat span { font-family: var(--display); font-size: 1rem; color: #6b3620; display: flex; align-items: center; gap: .4rem; }
 /* Each category opens with its own brass medallion. */
@@ -446,12 +442,10 @@ button:active:not(:disabled) { scale: .96; }
 [dir='rtl'] .notebook h3 { translate: 50% 0; }
 .notebook tr.cat span::after { content: ''; flex: 1; height: 2px; background: linear-gradient(90deg, #8a6f2e, #8a6f2e00); }
 [dir=rtl] .notebook tr.cat span::after { background: linear-gradient(-90deg, #8a6f2e, #8a6f2e00); }
-/* A ledger: a dotted rule under each line, a faint wash under the pointer. */
-.notebook tbody tr:not(.cat) > * { border-bottom: 1px dotted #8a6f2e66; }
 .notebook tbody tr:not(.cat):hover > * { background-color: #8a6f2e14; }
-.notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; white-space: nowrap; }
+.notebook tbody th { font-weight: 400; padding: 3px 0; padding-inline-end: .3rem; line-height: 1.1; overflow-wrap: anywhere; }
 .notebook tbody tr:not(.cat) th { vertical-align: middle; text-align: start; }
-.notebook tbody .thumb { width: 26px; height: 26px; border-radius: 6px; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 2px #a8842e, 0 2px 3px #2b1f1455; }
+.notebook tbody .thumb { width: 24px; height: 24px; border-radius: 6px; box-shadow: 0 0 0 1px #f6ecd2, 0 0 0 2px #a8842e, 0 2px 3px #2b1f1455; }
 .notebook tbody th span { position: relative; }
 /* Card names are buttons: tap to strike the row out, again to circle it. */
 .notebook th .name { all: unset; display: flex; align-items: center; gap: .35rem; cursor: var(--hand, pointer); border-radius: 6px; }
@@ -465,11 +459,12 @@ button:active:not(:disabled) { scale: .96; }
 .notebook tr.reach.hot th { background: #f0c45a99; box-shadow: inset 5px 0 0 var(--gold-hi); animation: none; }
 [dir=rtl] .notebook tr.reach.hot th { box-shadow: inset -5px 0 0 var(--gold-hi); }
 @media (prefers-reduced-motion: reduce) { .notebook tr.reach th { animation: none; } }
-.notebook tr.struck::after { content: ''; position: absolute; inset-inline: 0; top: 50%; height: 10px; margin-top: -5px; background: var(--ink-red); mask: url(/art/ink-strike.svg) center / 100% 100% no-repeat; opacity: .9; pointer-events: none; z-index: 1; }
+/* Ruled out: ink through the name only. A full strike also fades the row's boxes, so no line ever runs across the marks. */
+.notebook tr.struck td .cell { opacity: .38; }
 .notebook tr.struck th { color: #2b1f1499; }
 .notebook tr.struck .thumb { filter: grayscale(1) sepia(.4); opacity: .55; }
 .notebook th .name { position: relative; }
-.notebook tr.half .name::after { content: ''; position: absolute; inset-inline: -2px; top: 50%; height: 10px; margin-top: -5px; background: var(--ink-red); mask: url(/art/ink-strike.svg) center / 100% 100% no-repeat; opacity: .9; pointer-events: none; }
+.notebook :is(tr.half, tr.struck) th span::after { content: ''; position: absolute; inset-inline: -3px; top: 50%; height: 10px; margin-top: -5px; background: var(--ink-red); mask: url(/art/ink-strike.svg) center / 100% 100% no-repeat; opacity: .9; pointer-events: none; }
 .notebook tr.half th { color: #2b1f1499; }
 .notebook tr.circled th span { padding: 0 .4em; color: var(--ink-red); font-weight: 700; }
 .notebook tr.circled th span::after { content: ''; position: absolute; inset: -5px -3px; background: var(--ink-red); mask: url(/art/ink-circle.svg) center / 100% 100% no-repeat; pointer-events: none; }
@@ -799,7 +794,7 @@ h2, h3, h4, .banner strong { letter-spacing: .02em; }
 [dir=rtl] .notebook tbody tr.asked > :first-child { box-shadow: inset -3px 0 0 #c9951a; }
 .notebook tbody tr.asked > :last-child { border-start-end-radius: 8px; border-end-end-radius: 8px; }
 .notebook tbody tr.asked th { font-weight: 700; }
-.notebook :is(th, td).answered { background-color: color-mix(in srgb, var(--c, #b8860b) 20%, transparent); box-shadow: inset 1px 0 0 color-mix(in srgb, var(--c) 45%, transparent), inset -1px 0 0 color-mix(in srgb, var(--c) 45%, transparent); }
+.notebook :is(th, td).answered { background-color: color-mix(in srgb, var(--c, #b8860b) 14%, transparent); }
 .notebook thead th.answered { border-radius: 10px 10px 0 0; }
 .notebook thead th.answered .thumb { animation: answered 1.2s ease-in-out infinite alternate; }
 /* Where the two meet is where a mark may go. */
