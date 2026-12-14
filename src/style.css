@@ -687,6 +687,9 @@ button.hold span { position: relative; }
 @media (hover: hover) { button.card:hover:not(:disabled, .sel) { transform: translateY(-4px); box-shadow: inset 0 1px 0 #ffffff38, 0 0 0 1px #f3d99a, 0 12px 22px #000b; } }
 /* Setup: the choice stands in the middle of the courtyard, at a size worth choosing from. */
 .setup { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: .9rem; }
+/* The picked order sits on one line of fixed height, so choosing players never moves the screen. */
+.setup .roster { display: flex; flex-wrap: wrap; justify-content: center; gap: .2rem .8rem; min-height: 1.6em; margin: 0; }
+.setup { align-content: safe center; padding-top: 4rem; }
 .setup .cards { gap: .8rem; max-width: 26rem; } /* two even rows of three */
 .setup .cards .card { width: clamp(88px, 13vw, 128px); font-size: .9rem; }
 input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px #d4a63c40; }
