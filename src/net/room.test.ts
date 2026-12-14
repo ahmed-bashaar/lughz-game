@@ -364,6 +364,22 @@ it('a member who rejoins under a new name is renamed for everyone', async () => 
   expect(b.rs).toBeDefined();
 });
 
+it('a player who drops in the lobby gives their character back', async () => {
+  const hub = new Hub();
+  const a = node(hub, 'a', { create: 'RL' });
+  const b = node(hub, 'b', { join: 'RL' });
+  hub.link('b', 'a');
+  await drain();
+  b.intent({ t: 'pick', suspect: 'lulu' });
+  await drain();
+  hub.kill('b');
+  await drain();
+  expect(a.rs!.members.find((m) => m.id === 'b')!.suspect).toBeUndefined();
+  a.intent({ t: 'pick', suspect: 'lulu' });
+  await drain();
+  expect(a.rs!.members[0].suspect).toBe('lulu');
+});
+
 it('a player renames themselves in the lobby', async () => {
   const hub = new Hub();
   const a = node(hub, 'a', { create: 'RN' });

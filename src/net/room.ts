@@ -276,6 +276,9 @@ export class Room {
   private syncAway() {
     const rs = this.rs;
     if (!rs || !this.isHost) return;
+    // In the lobby, a player who dropped gives their character back for the others to pick.
+    const lost = (m: Member) => rs.phase === 'lobby' && !!m.suspect && !m.bot && !this.present(m.id, PAUSE_GRACE_MS);
+    if (rs.members.some(lost)) return this.commitRs({ ...rs, members: rs.members.map((m) => (lost(m) ? { ...m, suspect: undefined } : m)) });
     const away = rs.phase !== 'lobby' && rs.phase !== 'done'
       ? rs.seats.filter((id) => !this.memberOf(id)?.bot && (this.gone.has(id) || !this.present(id, PAUSE_GRACE_MS)))
       : [];
