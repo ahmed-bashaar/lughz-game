@@ -428,6 +428,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const asked: Card[] = sg ? [sg.suspect, sg.weapon, sg.room] : [];
     const col = (i: number) => (i === sg?.shownBy ? 'answered' : '');
     const others = s.players.map((_, i) => i).filter((i) => i !== sess.me); // my own column is my hand: struck rows say it
+    const ansAt = sg?.shownBy == null ? -1 : others.indexOf(sg.shownBy); // the answerer's column, for one unbroken band down the table
     const known = (i: number) => [...grid].filter(([c, row]) => row[i] === 'has' || (!row[i] && n[`${c}@${i}`] === 'v')).length;
     const head = h('tr', {}, h('th', {}), others.map((i) => {
       const p = s.players[i], size = handSize(i, s.players.length), k = Math.min(known(i), size);
@@ -493,7 +494,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const key = (cls: string, m: string, label: string) => h('li', {}, h('b', { class: `cell ${cls}` }, m), label);
     notesNode = h('section', { class: 'notebook' },
       h('h3', {}, t('notebook')),
-      h('table', {}, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS, 'suspect'), rows(t('weapons'), WEAPONS, 'weapon'), rows(t('rooms'), ROOMS, 'room'))),
+      h('table', ansAt < 0 ? {} : { class: 'has-answer', style: { '--ans': String(others.length - 1 - ansAt), '--c': COLORS[s.players[sg!.shownBy!].suspect] } }, h('thead', {}, head), h('tbody', {}, rows(t('suspects'), SUSPECTS, 'suspect'), rows(t('weapons'), WEAPONS, 'weapon'), rows(t('rooms'), ROOMS, 'room'))),
       h('footer', {},
         h('p', {}, t('noteHint')),
         h('ul', {}, key('m-v', '✓', t('noteHas')), key('m-x', '✕', t('noteNo')), key('m-q', '?', t('noteMaybe')), key('m-bang', '!', t('noteSure')),
