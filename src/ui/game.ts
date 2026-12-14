@@ -148,7 +148,6 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   let curtainFor = -1; // seat the curtain was last lifted for (shared devices)
   let seenCount = new Map<number, number>();
   let busy = false;
-  let ackTimer: number | undefined;
 
   const act = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -207,7 +206,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       // Why the device goes to them: to answer a suggestion in private, or to see the card just picked for them.
       const shownNow = sess.shown().slice(seenCount.get(me) ?? 0).at(-1);
       const why = s.phase === 'refute' ? fmt('toAnswer', { n: nameOf(s.players[s.suggestion!.by].suspect) }, mine.suspect)
-        : shownNow ? fmt('hasCard', { n: nameOf(s.players[shownNow.by].suspect) }, s.players[shownNow.by].suspect) : '';
+        : sess.review() && !shownNow ? t('reviewHint') : shownNow ? fmt('hasCard', { n: nameOf(s.players[shownNow.by].suspect) }, s.players[shownNow.by].suspect) : '';
       await modal<void>(
         (close) =>
           h('div', { class: 'curtain', style: { '--c': COLORS[mine.suspect] } },
@@ -248,9 +247,6 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     lastTurn = s.turn;
 
     const review = sess.review();
-    // Nobody is held for ever by a player who never continues.
-    if (review !== 'mine') (clearTimeout(ackTimer), (ackTimer = undefined));
-    else ackTimer ??= window.setTimeout(() => sess.ack(), CLOCK_MS);
     const next = waiting || review ? null : turnStep(s, me);
     const label: Record<StepAction, string> = { roll: t('roll'), end: t('end') };
     const run: Record<StepAction, () => unknown> = { roll: () => sess.send({ t: 'roll' }), end: () => sess.send({ t: 'end' }) };
@@ -424,7 +420,11 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     const reach = board.highlights.flatMap((p) => (inRoom(p) ? [p.room] : [])); // rooms the move on offer can reach
     // Under each player: a coloured dot per card I know they hold, grey for the rest.
     // The suggestion on the table: its three rows stand out, and once it is answered the column of whoever answered, showing where a mark may go.
-    const sg = s.phase === 'refute' || s.phase === 'post' ? s.suggestion : undefined;
+    // They stay through the review and the end of the turn, until the next dice are thrown. Read from the public log, as the suggestion itself is cleared when the turn ends.
+    const sgAt = s.log.findLastIndex((e) => e.t === 'suggest');
+    const since = sgAt < 0 || s.phase === 'over' ? [] : s.log.slice(sgAt);
+    const sgEv = since.some((e) => e.t === 'roll') ? undefined : (since[0] as Extract<Event, { t: 'suggest' }> | undefined);
+    const sg = sgEv && { ...sgEv.s, shownBy: since.find((e) => e.t === 'show')?.p };
     const asked: Card[] = sg ? [sg.suspect, sg.weapon, sg.room] : [];
     const col = (i: number) => (i === sg?.shownBy ? 'answered' : '');
     const others = s.players.map((_, i) => i).filter((i) => i !== sess.me); // my own column is my hand: struck rows say it

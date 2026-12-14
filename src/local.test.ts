@@ -44,3 +44,23 @@ it('passes automatically only for a refuter with no matching card', async () => 
   }
   expect(await autoRefute(s)).toBe(false); // not refuting any more
 });
+
+it('holds the game after a settled suggestion until every person has continued, the suggester first; bots never hold it', async () => {
+  const s = new LocalSession(['qurmuz', 'fayruz', 'banafsaj'], Math.random, null);
+  s.bots = new Set(['banafsaj']);
+  s.state.tokens.qurmuz = { room: 'diwan' };
+  s.state.phase = 'act';
+  s.state.canSuggest = true;
+  await s.send({ t: 'suggest', suspect: 'lulu', weapon: 'sayf' });
+  while ((s.state.phase as string) === 'refute') {
+    const seat = s.state.suggestion!.refuter;
+    const can = matching((s as any).hands[seat], s.state.suggestion!);
+    await s.send({ t: 'refute', card: can[0] ?? null });
+  }
+  expect(s.state.phase).toBe('post');
+  expect([s.review(), s.me]).toEqual(['mine', 0]);
+  s.ack();
+  expect([s.review(), s.me]).toEqual(['mine', 1]);
+  s.ack();
+  expect(s.review()).toBeNull();
+});

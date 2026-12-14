@@ -103,7 +103,7 @@ it('plays dice, private refute, accusation and a clean audit', async () => {
   }
   expect(seat0.priv.seen).toHaveLength(1);
   // The table gets time to note the answer: nothing moves until the two others have continued.
-  expect(a.rs!.acks!.seats).toEqual([0]);
+  expect(a.rs!.acks!.seats).toEqual([]);
   seat0.intent({ t: 'end' });
   await drain();
   expect(a.rs!.game!.turn).toBe(0);

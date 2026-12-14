@@ -50,7 +50,7 @@ export type RoomState = {
   dice?: { seat: number; partner: string; c?: string; by?: string; r2?: number }; // by: who made the commitment c
   accuse?: { seat: number; s: Suspect; w: Weapon; r: RoomId; order: number[]; step: number; vals: string[] };
   refutes: { at: number; seat: number; commit?: string }[]; // at = log index of the suggestion
-  acks?: { seats: number[] }; // a suggestion was just answered: play waits until every player here has continued (seats that have)
+  acks?: { seats: number[] }; // a suggestion was just answered: play waits until every player here, the suggester too, has continued (seats that have)
   autoShown: { at: number; card: Card }[]; // shown on behalf of a seat whose keys are public
   revealed: Record<number, { k1: string; k2: string }>; // keys made public: a bot seat from the start, or one whose player went away (the host plays it until they are back)
   quorum?: number; // key shares needed to rebuild a removed player's keys, fixed at the start
@@ -650,10 +650,9 @@ export class Room {
     }
   }
 
-  /** Time to note an answer: opened once a suggestion is settled, closed when every player here has continued.
-   * The one whose turn it is paces themselves, so they count from the start. */
+  /** Time to note an answer: opened once a suggestion is settled, closed when every player here has continued. Bots count as done. */
   private review(next: RoomState, open = false): RoomState {
-    if (open && next.game!.phase === 'post') next.acks = { seats: [next.game!.turn] };
+    if (open && next.game!.phase === 'post') next.acks = { seats: [] };
     if (next.acks && next.seats.every((_, s) => next.acks!.seats.includes(s) || this.botSeat(s, next))) delete next.acks;
     return next;
   }

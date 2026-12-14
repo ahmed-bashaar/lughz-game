@@ -35,11 +35,15 @@ export class LocalSession implements Session {
     const s = this.state;
     return s.phase === 'refute' ? s.suggestion!.refuter : s.turn;
   }
-  // One device has no review pause: a person's own turn waits for them anyway, and a bot's turn must not wait for anyone.
+  /** People who have yet to continue after a suggestion was settled: the device goes to each in turn, the suggester first. */
+  private pending: number[] = [];
   review() {
-    return null;
+    return this.pending.length ? ('mine' as const) : null;
   }
-  ack() {}
+  ack() {
+    this.pending.shift();
+    this.emit();
+  }
   /** Names the players typed at the start, by suspect. */
   names: Partial<Record<Suspect, string>> = {};
   playerName(seat: number) {
@@ -49,6 +53,7 @@ export class LocalSession implements Session {
     return this.bots.has(this.state.players[seat].suspect);
   }
   get me() {
+    if (this.pending.length) return (this.human = this.pending[0]);
     if (!this.isBot(this.actor)) this.human = this.actor;
     else if (this.isBot(this.human)) this.human = Math.max(0, this.state.players.findIndex((p) => !this.bots.has(p.suspect)));
     return this.human;
@@ -56,7 +61,7 @@ export class LocalSession implements Session {
   /** Start the computer players: call once the bots are set. */
   runBots() {
     const seat = this.actor;
-    if (this.state.phase === 'over' || !this.isBot(seat)) return;
+    if (this.state.phase === 'over' || this.pending.length || !this.isBot(seat)) return;
     const seq = this.state.seq;
     botStep(this.state, () => this.state.seq === seq, () => {
       const i = botIntent(this.state, seat, this.hands[seat], this.seen[seat]);
@@ -98,6 +103,11 @@ export class LocalSession implements Session {
         this.state = apply(s, me, { t: 'refute', shown: i.card !== null });
         if (i.card) {
           this.seen[s.suggestion!.by].push({ by: me, card: i.card });
+        }
+        // Settled: nobody plays on, bots included, until every person has noted it and continued.
+        if (this.state.phase === 'post') {
+          const n = this.state.players.length;
+          this.pending = Array.from({ length: n }, (_, k) => (this.state.turn + k) % n).filter((seat) => !this.isBot(seat));
         }
         break;
       }
