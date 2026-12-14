@@ -722,26 +722,16 @@ button.hold span { position: relative; }
 @media (hover: hover) { button.card:hover:not(:disabled, .sel) { transform: translateY(-4px); box-shadow: inset 0 1px 0 #ffffff38, 0 0 0 1px #f3d99a, 0 12px 22px #000b; } }
 /* Setup: the choice stands in the middle of the courtyard, at a size worth choosing from. */
 .setup { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: .9rem; }
-/* Who plays whom: one brass-rimmed capsule a character, the portrait at its head, the name field under the character's name. */
-.setup .roster { display: flex; flex-wrap: wrap; justify-content: center; gap: .55rem .7rem; max-width: 40rem; min-height: 3.2rem; margin: 0; padding: 0; list-style: none; }
-.setup { align-content: safe center; padding-top: 4rem; }
-.setup .hint { color: var(--muted); }
-.setup .roster label { display: grid; grid-template-columns: auto 1fr; column-gap: .6rem; align-items: center; width: 100%; padding: .28rem; padding-inline-end: 1rem; text-align: start;
-  border: 1px solid color-mix(in srgb, var(--c) 45%, #c9a24a); border-radius: 999px; background: linear-gradient(#241b47e6, #0e0b1cf2);
-  box-shadow: inset 0 1px 0 #ffffff1f, inset 0 -8px 14px #0006, 0 0 0 1px #000a, 0 5px 12px #0009; }
-.setup .roster li { flex: 0 1 11.5rem; min-width: min(9rem, 100%); }
-@media (max-width: 480px) { .setup .roster li { flex-basis: calc(50% - .35rem); min-width: 0; } .setup .roster label { column-gap: .4rem; padding-inline-end: .7rem; } .setup .roster .portrait { width: 34px; } }
-.setup .roster .portrait { grid-row: 1 / 3; width: 40px; }
-.setup .roster b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 .9rem/1.2 var(--display); letter-spacing: .02em; color: color-mix(in srgb, var(--c) 70%, #fff); text-shadow: 0 1px 2px #000; }
-.setup .roster input { width: 100%; min-width: 0; padding: 0 0 1px; font: inherit; font-size: .95rem; line-height: 1.3; color: var(--ink); background: none; border: 0; border-bottom: 1px solid #c9a24a66; border-radius: 0; box-shadow: none; text-align: start; }
-.setup .roster input:focus { outline: none; border-color: var(--gold-hi); box-shadow: 0 1px 0 var(--gold-hi); }
-.setup .roster input::placeholder { color: var(--muted); opacity: .8; }
-.setup .roster input:disabled { color: var(--muted); -webkit-text-fill-color: var(--muted); opacity: 1; border-color: transparent; }
-.setup .roster label:focus-within { border-color: var(--gold-hi); }
-/* The computer's seats sit back: dimmer brass, a quieter portrait. */
-.setup .roster label.bot { border-color: #8a622488; background: linear-gradient(#1a1333d9, #0e0b1ce6); box-shadow: inset 0 1px 0 #ffffff12, 0 0 0 1px #000a; }
-.setup .roster label.bot .portrait { filter: saturate(.6) brightness(.85); }
-.setup .roster label.bot b { opacity: .8; }
+/* Who plays whom: a brass plate under each picked card. A person's is the name field; the computer's is pewter. */
+.setup .seat-pick { display: grid; gap: .35rem; justify-items: center; width: clamp(88px, 13vw, 128px); }
+.setup .seat-pick .card { width: 100%; }
+.setup .who { box-sizing: border-box; display: block; width: 100%; min-width: 0; height: 1.9em; padding: 0 .3em; font: 700 .9rem/1.9 var(--display); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #3b2408; text-shadow: 0 1px 0 #fff7; background: none; border: 0 solid transparent; border-inline-width: .7em; border-radius: 0; box-shadow: none;
+  border-image: url(/art/ui-nameplate.webp) 0 62 fill / 0 .95em stretch; filter: drop-shadow(0 2px 4px #000a); }
+.setup input.who::placeholder { color: #3b2408; opacity: .55; font-weight: 400; }
+.setup input.who:focus { outline: none; filter: brightness(1.12) drop-shadow(0 0 6px #ffd36bcc); }
+.setup .who.bot { color: #1c1630; text-shadow: 0 1px 0 #fff8; filter: grayscale(1) brightness(.82) drop-shadow(0 2px 4px #000a); }
+.setup .who.none { visibility: hidden; }
 /* The person at a seat, under the character's name plate. */
 .seat .who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .62rem; line-height: 1.3; color: var(--ink); opacity: .85; }
 .card[data-tag] { position: relative; }
@@ -750,8 +740,8 @@ button.hold span { position: relative; }
 /* A bot's cog: a small badge on the rim of the medallion, opposite the hand count, clear of the face and the name. */
 .seat[data-tag]::after { content: '⚙'; position: absolute; top: -3px; inset-inline-start: calc(50% - var(--pw, 48px) / 2 - 6px); width: 1.5em; height: 1.5em; display: grid; place-items: center; border-radius: 50%;
   font-size: .7rem; line-height: 1; color: var(--gold-hi); background: radial-gradient(circle at 35% 30%, #3a2f66, #150f2a); box-shadow: 0 0 0 1px #c9a24a, 0 2px 3px #000a; }
-.setup .cards { gap: .8rem; max-width: 26rem; } /* two even rows of three */
-.setup .cards .card { width: clamp(88px, 13vw, 128px); font-size: .9rem; }
+.setup .cards { gap: .7rem .8rem; max-width: 26rem; } /* two even rows of three */
+.setup .cards .card { font-size: .9rem; }
 input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px #d4a63c40; }
 /* The one next step glows, slowly. */
 @media (prefers-reduced-motion: no-preference) {

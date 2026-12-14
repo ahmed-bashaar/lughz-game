@@ -1,9 +1,9 @@
 import './style.css';
 import './fonts';
-import { COLORS, SUSPECTS, type Suspect } from './game/data';
+import { SUSPECTS, type Suspect } from './game/data';
 import { getLang, nameOf, setLang, t, type Key } from './i18n';
 import { LocalSession } from './local';
-import { cardEl, gameScreen, portraitEl } from './ui/game';
+import { cardEl, gameScreen } from './ui/game';
 import { h } from './ui/dom';
 import { loadImages } from './assets';
 import { audioToggles, music, sfx } from './audio';
@@ -97,7 +97,6 @@ function localSetup() {
     draw();
   };
   const names = new Map<Suspect, string>(); // what each player typed, kept while they change their mind about a character
-  const cards = new Map<Suspect, HTMLElement>();
   const humans = () => [...picked.values()].filter((v) => v === 'human').length;
   const draw = () =>
     app.replaceChildren(
@@ -105,23 +104,14 @@ function localSetup() {
         langToggle(draw),
         h('h2', {}, `${t('players')} (${picked.size})`),
         h('small', { class: 'hint' }, t('botHint')),
+        // Who plays a character is written on a plate under its own card, so nobody has to match two lists.
         h('div', { class: 'cards pick' },
-          SUSPECTS.map((s) => {
-            const el = cardEl(s, images, () => tap(s), picked.has(s) ? `sel ${picked.get(s)}` : '');
-            // Every picked card says who plays it: the computer, or the name typed below.
-            if (picked.get(s) === 'bot') el.dataset.tag = t('bot');
-            else if (names.get(s)) el.dataset.tag = names.get(s)!;
-            cards.set(s, el);
-            return el;
-          })),
-        h('ul', { class: 'roster' }, [...picked].map(([s, v]) => h('li', { style: { color: COLORS[s], '--c': COLORS[s] } }, v === 'bot' ? h('label', { class: 'bot' }, portraitEl(images, s), h('b', {}, nameOf(s)), h('input', { value: `⚙ ${t('bot')}`, disabled: true }))
-          : h('label', {}, portraitEl(images, s), h('b', {}, nameOf(s)), h('input', { maxlength: 16, autocomplete: 'off', placeholder: t('playerName'), value: names.get(s) ?? '',
-              oninput: (e: Event) => {
-                const v = (e.target as HTMLInputElement).value.trim();
-                names.set(s, v);
-                if (v) cards.get(s)!.dataset.tag = v;
-                else delete cards.get(s)!.dataset.tag;
-              } }))))),
+          SUSPECTS.map((s) => h('div', { class: 'seat-pick' },
+            cardEl(s, images, () => tap(s), picked.has(s) ? `sel ${picked.get(s)}` : ''),
+            picked.get(s) === 'bot' ? h('span', { class: 'who bot' }, `⚙ ${t('bot')}`)
+            : picked.has(s) ? h('input', { class: 'who', maxlength: 16, autocomplete: 'off', placeholder: t('playerName'), 'aria-label': `${t('playerName')}: ${nameOf(s)}`, value: names.get(s) ?? '',
+                oninput: (e: Event) => names.set(s, (e.target as HTMLInputElement).value.trim()) })
+            : h('span', { class: 'who none' })))),
         humans() > 0 && h('small', { class: 'hint' }, t('nameHint')),
         h('label', { class: 'opt', title: t('candleHint') }, h('input', { type: 'checkbox', checked: candleOn, onchange: (e: Event) => (candleOn = (e.target as HTMLInputElement).checked) }), t('candleClock'), h('small', {}, t('candleHint'))),
         h('div', { class: 'actions' },
