@@ -3,6 +3,7 @@ import type { Card, Suspect } from './game/data';
 import { dealLocal, type Envelope } from './game/deal';
 import { apply, matching, newGame, type State } from './game/engine';
 import type { Intent, Session } from './session';
+import { botIntent } from './bot';
 
 const die = () => 1 + Math.floor(Math.random() * 6);
 
@@ -15,6 +16,11 @@ export class LocalSession implements Session {
   private marks: Record<string, string>[];
   private subs: (() => void)[] = [];
   solution?: Envelope;
+  private human = 0; // the last seat a person acted for: what the screen shows while bots play
+  private botTimer?: ReturnType<typeof setTimeout>;
+  /** Suspects played by the computer; `botDelay` paces them so each step can be followed on screen. */
+  bots = new Set<Suspect>();
+  botDelay = (s: State) => (['suggest', 'show', 'pass', 'noRefute', 'accuse'].includes(s.log.at(-1)?.t ?? '') ? 3600 : 1400);
 
   /** `order` draws the turn order; `null` keeps the suspect order (tests). */
   constructor(suspects: Suspect[], rand: () => number = Math.random, order: (() => number) | null = rand) {
@@ -26,9 +32,30 @@ export class LocalSession implements Session {
     this.marks = this.hands.map(() => ({}));
   }
 
-  get me() {
+  /** The seat whose move it is. */
+  private get actor() {
     const s = this.state;
     return s.phase === 'refute' ? s.suggestion!.refuter : s.turn;
+  }
+  private isBot(seat: number) {
+    return this.bots.has(this.state.players[seat].suspect);
+  }
+  get me() {
+    if (!this.isBot(this.actor)) this.human = this.actor;
+    else if (this.isBot(this.human)) this.human = Math.max(0, this.state.players.findIndex((p) => !this.bots.has(p.suspect)));
+    return this.human;
+  }
+  /** Start the computer players: call once the bots are set. */
+  runBots() {
+    clearTimeout(this.botTimer);
+    const seat = this.actor;
+    if (this.state.phase === 'over' || !this.isBot(seat)) return;
+    const seq = this.state.seq;
+    this.botTimer = setTimeout(() => {
+      if (this.state.seq !== seq) return;
+      const i = botIntent(this.state, seat, this.hands[seat], this.seen[seat]);
+      if (i) void this.send(i);
+    }, this.botDelay(this.state));
   }
   hand() {
     return this.hands[this.me];
@@ -48,10 +75,11 @@ export class LocalSession implements Session {
   }
   private emit() {
     this.subs.forEach((f) => f());
+    this.runBots();
   }
 
   async send(i: Intent) {
-    const me = this.me;
+    const me = this.actor;
     const s = this.state;
     switch (i.t) {
       case 'roll':

@@ -89,19 +89,35 @@ function joinMenu() {
 
 let candleOn = false; // the candle clock, for the next local game
 function localSetup() {
-  const picked = new Set<Suspect>();
+  const picked = new Map<Suspect, 'human' | 'bot'>(); // tap: a player; again: a bot; again: nobody
+  const tap = (s: Suspect) => {
+    const was = picked.get(s);
+    if (was === 'bot') picked.delete(s);
+    else picked.set(s, was ? 'bot' : 'human');
+    draw();
+  };
+  const humans = () => [...picked.values()].filter((v) => v === 'human').length;
   const draw = () =>
     app.replaceChildren(
       h('section', { class: 'setup' },
         langToggle(draw),
         h('h2', {}, `${t('players')} (${picked.size})`),
+        h('small', { class: 'hint' }, t('botHint')),
         h('div', { class: 'cards pick' },
-          SUSPECTS.map((s) =>
-            cardEl(s, images, () => (picked.has(s) ? picked.delete(s) : picked.add(s), draw()), picked.has(s) ? 'sel' : ''))),
-        h('ul', { class: 'roster' }, [...picked].map((s) => h('li', { style: { color: COLORS[s] } }, nameOf(s)))),
+          SUSPECTS.map((s) => {
+            const el = cardEl(s, images, () => tap(s), picked.has(s) ? `sel ${picked.get(s)}` : '');
+            if (picked.get(s) === 'bot') el.dataset.tag = t('bot');
+            return el;
+          })),
+        h('ul', { class: 'roster' }, [...picked].map(([s, v]) => h('li', { style: { color: COLORS[s] } }, v === 'bot' ? `${nameOf(s)} (${t('bot')})` : nameOf(s)))),
         h('label', { class: 'opt', title: t('candleHint') }, h('input', { type: 'checkbox', checked: candleOn, onchange: (e: Event) => (candleOn = (e.target as HTMLInputElement).checked) }), t('candleClock'), h('small', {}, t('candleHint'))),
         h('div', { class: 'actions' },
-          h('button', { class: 'primary', disabled: picked.size < 3 || undefined, onclick: () => play(new LocalSession([...picked])) }, t('start')),
+          h('button', { class: 'primary', disabled: picked.size < 3 || !humans() || undefined, onclick: () => {
+            const sess = new LocalSession([...picked.keys()]);
+            sess.bots = new Set([...picked].filter(([, v]) => v === 'bot').map(([s]) => s));
+            play(sess);
+            sess.runBots();
+          } }, t('start')),
           h('button', { onclick: home }, t('cancel')))),
     );
   draw();
