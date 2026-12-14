@@ -96,6 +96,7 @@ function localSetup() {
     else picked.set(s, was ? 'bot' : 'human');
     draw();
   };
+  const names = new Map<Suspect, string>(); // what each player typed, kept while they change their mind about a character
   const humans = () => [...picked.values()].filter((v) => v === 'human').length;
   const draw = () =>
     app.replaceChildren(
@@ -109,11 +110,15 @@ function localSetup() {
             if (picked.get(s) === 'bot') el.dataset.tag = t('bot');
             return el;
           })),
-        h('ul', { class: 'roster' }, [...picked].map(([s, v]) => h('li', { style: { color: COLORS[s] } }, v === 'bot' ? `${nameOf(s)} (${t('bot')})` : nameOf(s)))),
+        h('ul', { class: 'roster' }, [...picked].map(([s, v]) => h('li', { style: { color: COLORS[s], '--c': COLORS[s] } }, v === 'bot' ? `${nameOf(s)} (${t('bot')})`
+          : h('input', { maxlength: 16, autocomplete: 'off', placeholder: nameOf(s), 'aria-label': `${t('yourName')}: ${nameOf(s)}`, value: names.get(s) ?? '',
+              oninput: (e: Event) => names.set(s, (e.target as HTMLInputElement).value.trim()) })))),
+        humans() > 0 && h('small', { class: 'hint' }, t('nameHint')),
         h('label', { class: 'opt', title: t('candleHint') }, h('input', { type: 'checkbox', checked: candleOn, onchange: (e: Event) => (candleOn = (e.target as HTMLInputElement).checked) }), t('candleClock'), h('small', {}, t('candleHint'))),
         h('div', { class: 'actions' },
           h('button', { class: 'primary', disabled: picked.size < 3 || !humans() || undefined, onclick: () => {
             const sess = new LocalSession([...picked.keys()]);
+            for (const [s, v] of picked) if (v === 'human' && names.get(s)) sess.names[s] = names.get(s);
             sess.bots = new Set([...picked].filter(([, v]) => v === 'bot').map(([s]) => s));
             play(sess);
             sess.runBots();

@@ -6,7 +6,7 @@ export type Lang = 'ar' | 'en';
 const NAMES: Record<Card, [string, string]> = {
   qurmuz: ['قرمز', 'Qurmuz'],
   kahraman: ['كهرمان', 'Kahraman'],
-  lulu: ['لؤلؤ', 'Lulu'],
+  lulu: ['لؤلؤ', "Lu'lu'"],
   zumurrud: ['زمرد', 'Zumurrud'],
   fayruz: ['فيروز', 'Fayruz'],
   banafsaj: ['بنفسج', 'Banafsaj'],
@@ -28,7 +28,7 @@ const NAMES: Record<Card, [string, string]> = {
 };
 
 const T = {
-  title: ['لغز', 'Lugz'],
+  title: ['لغز', 'Lughz'],
   tagline: ['من؟ بماذا؟ وأين؟', 'Who? With what? Where?'],
   startGame: ['ابدأ لعبة', 'Start a game'],
   joinGame: ['انضم إلى لعبة', 'Join a game'],
@@ -98,6 +98,7 @@ const T = {
   emote_bravo: ['أحسنت!', 'Bravo!'],
   caseFile: ['ملف القضية', 'The case file'],
   bot: ['آلي', 'Bot'],
+  nameHint: ['اكتب اسم كل لاعب تحت شخصيته، إن شئت', 'Type each player\'s name under their character, if you like'],
   botHint: ['اضغط مرة للاعب، ومرتين ليلعب الحاسوب مكانه', 'Tap once for a player, twice for a computer player'],
   addBot: ['أضف لاعبًا آليًا', 'Add a bot'],
   candleClock: ['شمعة الوقت', 'Candle clock'],

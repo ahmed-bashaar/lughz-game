@@ -3,7 +3,7 @@
 // Built code under assets/ has a hash in its name and never changes: cache first.
 // Art, models, surfaces and audio asked for with a content hash (?v=...) never change at that address: cache first,
 // and older versions of the same file are dropped. Without a hash: the copy kept, refreshed in the background.
-const CACHE = 'lugz-v1';
+const CACHE = 'lughz-v1';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));

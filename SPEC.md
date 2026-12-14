@@ -1,4 +1,4 @@
-# Lugz (لغز) — Design Spec
+# Lughz (لغز) — Design Spec
 
 An Arabic deduction board game in the Cluedo genre, with original art, board and UI. Web only (installable PWA). Arabic first (RTL), English optional.
 

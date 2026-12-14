@@ -28,6 +28,8 @@ export interface Session {
   review(): 'mine' | 'others' | null;
   /** Continue after the review. */
   ack(): void;
+  /** The person at a seat, when they gave a name. */
+  playerName(seat: number): string;
   /** The computer plays this seat right now. */
   isBot(seat: number): boolean;
   hand(): Card[];

@@ -20,6 +20,11 @@ export class NetSession implements Session {
   ack() {
     this.room.intent({ t: 'ack' });
   }
+  playerName(seat: number) {
+    const rs = this.room.rs!;
+    const m = rs.members.find((x) => x.id === rs.seats[seat]);
+    return m && !m.bot ? m.name : '';
+  }
   isBot(seat: number) {
     return this.room.botSeat(seat);
   }

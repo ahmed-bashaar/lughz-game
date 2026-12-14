@@ -61,5 +61,5 @@ server.on('upgrade', (req, socket, head) => {
 // Proxies (Railway's included) close idle sockets: a ping every 25 s keeps lobbies open.
 setInterval(() => wss.clients.forEach((ws) => ws.ping()), 25_000).unref();
 
-server.listen(PORT, () => console.log(`Lugz on :${PORT}`));
+server.listen(PORT, () => console.log(`Lughz on :${PORT}`));
 export { server };

@@ -20,7 +20,7 @@ export const hexScalar = (h: string) => Fn.create(BigInt('0x' + h));
 const CARD_POINTS = new Map<string, Card>();
 const POINT_OF = {} as Record<Card, string>;
 for (const c of ALL_CARDS) {
-  const h = ristretto255_hasher.hashToCurve(utf8ToBytes(`lugz:${c}`)).toHex();
+  const h = ristretto255_hasher.hashToCurve(utf8ToBytes(`lughz:${c}`)).toHex();
   CARD_POINTS.set(h, c);
   POINT_OF[c] = h;
 }

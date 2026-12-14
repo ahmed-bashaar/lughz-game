@@ -220,7 +220,7 @@ export class Room {
     return this.rs?.members.find((m) => m.id === id);
   }
   private privKey() {
-    return `lugz:${this.rs!.code}:${this.me.id}`;
+    return `lughz:${this.rs!.code}:${this.me.id}`;
   }
   private save() {
     if (this.rs) this.store.set(this.privKey(), JSON.stringify(this.priv));

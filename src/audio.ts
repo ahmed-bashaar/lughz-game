@@ -11,7 +11,7 @@ type Sfx = 'dice' | 'step' | 'door' | 'flip' | 'deal' | 'win' | 'lose' | 'tick' 
 type Line = 'turn' | 'suggest' | 'show' | 'none' | 'accuse' | 'right' | 'wrong';
 
 const url = (p: string) => asset(`audio/${p}.mp3`);
-const prefs = { sound: localStorage.getItem('lugz:sound') !== 'off', music: localStorage.getItem('lugz:music') !== 'off' };
+const prefs = { sound: localStorage.getItem('lughz:sound') !== 'off', music: localStorage.getItem('lughz:music') !== 'off' };
 const MUSIC_VOL = 0.35;
 
 let unlocked = false;
@@ -171,7 +171,7 @@ export function audioToggles() {
     b.innerHTML = ICON[key][prefs[key] ? 0 : 1];
     b.onclick = () => {
       prefs[key] = !prefs[key];
-      localStorage.setItem(`lugz:${key}`, prefs[key] ? 'on' : 'off');
+      localStorage.setItem(`lughz:${key}`, prefs[key] ? 'on' : 'off');
       b.innerHTML = ICON[key][prefs[key] ? 0 : 1];
       b.setAttribute('aria-pressed', String(prefs[key]));
       if (key === 'music') {

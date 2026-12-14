@@ -96,8 +96,8 @@ export async function joinOfflineScreen(ctx: Ctx) {
   ctx.app.replaceChildren(h('section', { class: 'setup' }, h('h2', {}, t('joinOffline')), body, h('button', { onclick: () => (sc.stop(), ctx.home()) }, t('cancel'))));
   const parse = (txt: string) => {
     try {
-      const o = JSON.parse(txt.replace(/^LUGZ1:/, ''));
-      return txt.startsWith('LUGZ1:') && o.c && o.i && o.s ? o : null;
+      const o = JSON.parse(txt.replace(/^LUGHZ1:/, ''));
+      return txt.startsWith('LUGHZ1:') && o.c && o.i && o.s ? o : null;
     } catch {
       return null;
     }
@@ -106,7 +106,7 @@ export async function joinOfflineScreen(ctx: Ctx) {
     const o = parse(txt)!;
     body.replaceChildren(h('p', {}, t('connecting')));
     const sdp = await mesh.manualAnswer(o.i, expand(o.s));
-    body.replaceChildren(h('p', {}, t('showReply')), qrEl(`LUGZ1R:${JSON.stringify({ i: me.id, s: compress(sdp) })}`));
+    body.replaceChildren(h('p', {}, t('showReply')), qrEl(`LUGHZ1R:${JSON.stringify({ i: me.id, s: compress(sdp) })}`));
     const room = new Room(mesh, { id: me.id, name: me.name, role: 'player' }, me, store, { join: o.c });
     remember({ code: o.c, online: false, role: 'player' });
     room.onChange(() => room.rs && roomView(ctx, room, mesh, false));
@@ -123,9 +123,9 @@ function addDevicePanel(room: Room, mesh: Mesh) {
   pairPanels.set(room, box);
   const begin = async () => {
     const sdp = await mesh.manualOffer();
-    const offer = `LUGZ1:${JSON.stringify({ c: room.rs!.code, i: mesh.id, s: compress(sdp) })}`;
+    const offer = `LUGHZ1:${JSON.stringify({ c: room.rs!.code, i: mesh.id, s: compress(sdp) })}`;
     const sc = scanner(
-      (txt) => txt.startsWith('LUGZ1R:'),
+      (txt) => txt.startsWith('LUGHZ1R:'),
       async (txt) => {
         const o = JSON.parse(txt.slice(7));
         await mesh.manualAccept(o.i, expand(o.s));

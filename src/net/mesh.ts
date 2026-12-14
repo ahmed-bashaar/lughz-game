@@ -130,7 +130,7 @@ export class Mesh implements Net {
   // ----- links -----
   private newLink(id: string, offering: boolean): Link {
     const pc = new RTCPeerConnection({ iceServers: this.ice });
-    const dc = pc.createDataChannel('lugz', { negotiated: true, id: 0 });
+    const dc = pc.createDataChannel('lughz', { negotiated: true, id: 0 });
     const l: Link = { pc, dc, up: false, last: Date.now(), offering };
     if (id) this.bind(id, l);
     return l;

@@ -4,7 +4,7 @@ export type Identity = { id: string; name: string; sk: string; pk: string };
 
 // ?as=<tag> gives a separate identity per tab, for testing on one machine.
 const tag = new URLSearchParams(location.search).get('as') ?? '';
-export const storageKey = (k: string) => `lugz:${tag}:${k}`;
+export const storageKey = (k: string) => `lughz:${tag}:${k}`;
 
 export function identity(): Identity {
   const raw = localStorage.getItem(storageKey('me'));

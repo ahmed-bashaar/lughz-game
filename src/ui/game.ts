@@ -213,7 +213,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
           h('div', { class: 'curtain', style: { '--c': COLORS[mine.suspect] } },
             portraitEl(images, mine.suspect, 'big'),
             h('p', {}, t('passTo')),
-            h('h2', {}, nameOf(mine.suspect)),
+            h('h2', {}, sess.playerName(me) || nameOf(mine.suspect)),
+            sess.playerName(me) && h('p', { class: 'muted' }, nameOf(mine.suspect)),
             why && h('p', { class: 'muted' }, why),
             h('button', { class: 'primary', onclick: () => close() }, t('ready'))),
         false,
@@ -238,7 +239,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
         portraitEl(images, p.suspect, '', face(s, p.suspect)),
         h('i', { class: 'count', title: t('hand') }, String(handSize(i, s.players.length))),
         replyEl(s, i),
-        h('span', {}, nameOf(p.suspect)))));
+        h('span', {}, nameOf(p.suspect)),
+        sess.playerName(i) && h('small', { class: 'who' }, sess.playerName(i)))));
 
     const btn = (label: string, on: () => void, cls = '') =>
       h('button', { class: cls, onclick: () => act(async () => on()) }, label);
@@ -478,7 +480,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
             const num = n[`${k}#`] ?? '';
             return h('td', { class: col(i), style: { '--c': COLORS[s.players[i].suspect] } },
               h('button', {
-                class: `cell m-${MARK_CLASS[mark]} ${auto ? 'auto' : ''} ${k === freshNote ? 'fresh' : ''}`,
+                class: `cell m-${MARK_CLASS[mark]} ${auto ? 'auto' : ''} ${num ? 'has-num' : ''} ${k === freshNote ? 'fresh' : ''}`,
                 'aria-label': `${nameOf(c)}, ${nameOf(s.players[i].suspect)}${auto ? ` (${t('noteAuto')})` : ''}`,
                 'aria-expanded': String(openNote === k),
                 onclick: () => ((openNote = openNote === k ? '' : k), refresh()),

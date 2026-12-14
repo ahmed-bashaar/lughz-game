@@ -43,6 +43,11 @@ export class LocalSession implements Session {
     this.gate = false;
     this.emit();
   }
+  /** Names the players typed at the start, by suspect. */
+  names: Partial<Record<Suspect, string>> = {};
+  playerName(seat: number) {
+    return this.names[this.state.players[seat].suspect] ?? '';
+  }
   isBot(seat: number) {
     return this.bots.has(this.state.players[seat].suspect);
   }
