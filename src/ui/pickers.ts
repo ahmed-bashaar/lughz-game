@@ -1,5 +1,6 @@
-// A suggestion is one choice per screen in the board's place: who, then what, then a summary to confirm.
-// The accusation is a single screen there with all three rows; it confirms only with a hold and can be called off.
+// Suggest and accuse, one choice per screen: who, then what (then where), then a summary to confirm.
+// Both take the board's place, not a dialog, so the notebook stays in view beside or below them.
+// The accusation is a different screen in a different colour, confirms only with a hold, and can be called off; a suggestion cannot.
 import { ROOMS, SUSPECTS, WEAPONS, type Card, type Room, type Suspect, type Weapon } from '../game/data';
 import type { Suggestion } from '../game/engine';
 import { fmt, nameOf, t } from '../i18n';
@@ -56,27 +57,13 @@ export async function pickSuggestion(images: Images, room: Room, help: PickHelp)
   return v && { suspect: v[0] as Suspect, weapon: v[1] as Weapon };
 }
 
-/** One screen in the board's place: all three rows at once, scrolling, with the notebook still in reach. Confirms only with a hold. */
-export function pickAccusation(images: Images, { host, circled, watch, expire }: PickHelp): Promise<Suggestion | null> {
-  const rows = [{ label: t('whoDidIt'), options: SUSPECTS }, { label: t('withWhat'), options: WEAPONS }, { label: t('where'), options: ROOMS }] as Step[];
-  return new Promise((resolve) => {
-    const picks: Card[] = [];
-    const full = () => picks.filter(Boolean).length === 3;
-    const close = (ok: boolean) => (stop(), unexpire?.(), box.remove(),
-      resolve(ok ? { suspect: picks[0] as Suspect, weapon: picks[1] as Weapon, room: picks[2] as Room } : null));
-    const hold = holdButton(t('holdToAccuse'), 1500, () => full() && close(true), 'danger confirm');
-    const grids = rows.map(() => h('div', { class: 'cards pick' }));
-    const draw = () => {
-      hold.disabled = !full();
-      rows.forEach((row, i) => grids[i].replaceChildren(...row.options.map((c) =>
-        cardEl(c, images, () => ((picks[i] = c), draw()), `${picks[i] === c ? 'sel' : ''} ${circled(c) ? 'circled' : ''}`))));
-    };
-    const box = h('div', { class: 'stepper docked solve all turn-in' }, h('h3', {}, t('solveTitle')), h('p', { class: 'warn' }, t('accuseWarn')),
-      rows.flatMap((row, i) => [h('h4', {}, row.label), grids[i]]),
-      h('div', { class: 'actions' }, hold, h('button', { type: 'button', onclick: () => close(false) }, t('cancel'))));
-    draw();
-    const stop = watch(draw); // circling a card in the notebook marks it here at once
-    const unexpire = expire?.(() => close(false)); // out of time: called off
-    host.append(box);
-  });
+export async function pickAccusation(images: Images, help: PickHelp): Promise<Suggestion | null> {
+  const v = await stepper(images, 'solve', t('solveTitle'),
+    [{ label: t('whoDidIt'), options: SUSPECTS }, { label: t('withWhat'), options: WEAPONS }, { label: t('where'), options: ROOMS }], help, true,
+    (p, close) => [
+      h('div', { class: 'cards summary' }, p.map((c) => cardEl(c, images))),
+      h('p', { class: 'warn' }, t('accuseWarn')),
+      holdButton(t('holdToAccuse'), 1500, () => close(p), 'danger confirm'),
+    ]);
+  return v && { suspect: v[0] as Suspect, weapon: v[1] as Weapon, room: v[2] as Room };
 }

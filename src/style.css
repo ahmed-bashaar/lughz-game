@@ -529,7 +529,7 @@ button:active:not(:disabled) { scale: .96; }
 .modal .actions { position: sticky; z-index: 2; bottom: -1.2rem; margin: .8rem -1.2rem -1.2rem; padding: .6rem 0 .8rem; background: linear-gradient(#1a143000, #1a1430f2 30%); }
 :is(.modal, .stepper.docked) h4 { font-family: var(--display); color: var(--gold); margin: .6rem 0 .3rem; }
 /* The suggestion and accusation pickers stand in for the board, so the notebook stays in view. */
-.play .stage > .stepper.docked { position: absolute; inset: .4rem; z-index: 6; overflow-y: auto; align-content: center; padding: 1rem; text-align: center;
+.play .stage > .stepper.docked { position: absolute; inset: .4rem; z-index: 6; overflow-y: auto; align-content: safe center; padding: 1rem; text-align: center;
   background: linear-gradient(#251c42f2, #1a1430fa), url(/art/ui-lattice.webp) 0 0 / 256px; border: 2px solid #8a6f2e; border-radius: 14px; box-shadow: 0 30px 80px #000c; }
 .play .stage > .stepper.docked h3 { white-space: normal; max-width: 100%; }
 .stepper.docked .actions { margin-top: .6rem; display: flex; gap: .6rem; justify-content: center; }
@@ -604,12 +604,8 @@ button:active:not(:disabled) { scale: .96; }
 .stepper .cards.pick { gap: .6rem; }
 .stepper .cards.pick .card { width: clamp(84px, 26vw, 112px); }
 .stepper .cards.summary .card { width: clamp(84px, 24vw, 120px); }
-/* The accusation: every row on one scrolling screen. */
-.play .stage > .stepper.all { align-content: start; }
-.stepper.all .cards.pick { gap: .4rem; }
-.stepper.all .cards.pick .card { width: clamp(60px, 20vw, 92px); }
-.stepper.all .actions { flex-wrap: wrap; position: sticky; z-index: 2; width: 100%; box-sizing: content-box; bottom: -1rem; margin: .4rem -1rem 0; padding: .9rem 0 .5rem; background: linear-gradient(#1a070b00, #1a070b 30%); }
-@media (max-width: 700px) { .play:has(.stepper.all) .step { display: none; } } /* the whole height for the three rows; Cancel brings the step card back */
+/* Phones: the accusation takes the whole stage and the step card's room; the notebook side tab stays in reach. */
+@media (max-width: 700px) { .play:has(.stepper.solve) .step { display: none; } .stepper.solve .cards.pick { gap: .4rem; } .stepper.solve .cards.pick .card { width: clamp(72px, 23vw, 104px); } }
 .stepper .confirm { min-width: 14rem; margin-top: .6rem; }
 .turn-in { animation: turn-in .22s ease-out both; }
 @keyframes turn-in { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 14px)); } }
