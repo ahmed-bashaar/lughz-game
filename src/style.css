@@ -513,8 +513,8 @@ button:active:not(:disabled) { scale: .96; }
 .notebook .cell.m-bang { color: #5b2a86; background: #d6bdf088; box-shadow: inset 0 0 0 2px #5b2a86; }
 /* Every check is green and every cross red: vivid when I made it, muted when the game did (those are fixed). */
 .notebook :is(td, li) > .cell:is(.m-v, .m-x) { background: #f6e27a99; }
-.notebook :is(td, li) > .cell.auto.m-v { color: #6f9a76; background: #cfe6c8; }
-.notebook :is(td, li) > .cell.auto.m-x { color: #b98880; background: #f0d3cc; }
+.notebook :is(td, li) > .cell.auto.m-v { color: #3f9a55; background: #bfe8bd; }
+.notebook :is(td, li) > .cell.auto.m-x { color: #c9574a; background: #f6c4bb; }
 .notebook .cell.auto.m-x .glyph::before { width: 46%; }
 /* Along the foot of the box: five fixed places, one per number 1-5, on a rail of their own so they never crowd the mark. */
 .notebook .cell .slots { position: absolute; inset: auto 2px 1px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); direction: ltr;
