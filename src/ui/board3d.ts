@@ -679,9 +679,9 @@ export class Board3D {
     // 5: an accusation: close on the accuser, alone in the light.
     const accuser = fresh.findLast((e) => e.t === 'accuse');
     if (accuser && !first) this.flyTo(this.pieces.get(s.players[accuser.p].suspect)!.obj.position.clone().setY(0.6), 8, 0.9);
-    // Roofs stay on over the whole board; every roof lifts while choosing a move, and the one over the room the camera came in to see.
+    // Roofs stay on over the whole board; every roof lifts while anyone chooses a move or walks it, and the one over the room the camera came in to see.
     const offered = this.highlights.flatMap((p) => (inRoom(p) ? [p.room] : []));
-    this.reveal = new Set(this.highlights.length ? ROOMS : this.focus ? [this.focus] : []);
+    this.reveal = new Set(this.highlights.length || s.phase === 'move' ? ROOMS : this.focus ? [this.focus] : []);
     for (const sp of this.labels.children as THREE.Sprite[]) {
       const on = !this.highlights.length ? undefined : offered.includes(sp.userData.room);
       const chosen = this.selected && inRoom(this.selected) && this.selected.room === sp.userData.room;
@@ -708,7 +708,7 @@ export class Board3D {
 
   /** Fades each shell toward hidden when its room must be seen (someone inside, a choice there, a tunnel trip through it). True while any is moving. */
   private fadeShells(dt: number) {
-    const open = new Set(this.reveal);
+    const open = new Set(this.follow?.piece.path.length ? ROOMS : this.reveal);
     for (const p of this.pieces.values()) if (p.tunnel && p.path.length) p.tunnel.forEach((r) => open.add(r));
     if (this.look !== CHOOSE_DIR) for (const r of [...open]) inFront(r).forEach((f) => open.add(f)); // seen steeply, rooms to the south hide nothing
     let busy = false;

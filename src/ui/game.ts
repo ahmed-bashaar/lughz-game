@@ -528,7 +528,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   // The pickers take the board's place, so the notebook stays in view on wide screens and its drawer opens on phones; they mark circled cards as they change.
   const help = {
     host: stage,
-    circled: (c: Card) => sess.notes()[c] === 'o',
+    // A card the game has since lined (it is in my hand, or was shown to me) is no longer circled.
+    circled: (c: Card) => sess.notes()[c] === 'o' && !sess.hand().includes(c) && !deduce(sess.state, sess.shown()).get(c)!.includes('has'),
     watch: (fn: () => void) => (notesWatch.add(fn), () => notesWatch.delete(fn)),
     expire: onExpire,
   };

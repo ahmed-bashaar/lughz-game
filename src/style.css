@@ -410,7 +410,7 @@ button:active:not(:disabled) { scale: .96; }
 
 /* Notebook: the detective's own book. A leather spine strap carries the title; the page is painted parchment,
    ruled like a ledger, with marks inked by hand (display face) and the game's certain knowledge stamped. */
-.notebook { --ink-red: #9b2a1f; --ink-green: #2f6b3a; --rule: #8a6f2e40; position: relative; color: var(--ink-dark);
+.notebook { --ink-red: #9b2a1f; --ink-green: #2f6b3a; --mark-red: #cf1f12; --mark-green: #14902f; --rule: #8a6f2e40; position: relative; color: var(--ink-dark);
   /* Rebuilt from parts (art-src/frames.py): corners as painted, leather strips that repeat, a parchment tile beneath. */
   border: solid transparent; border-width: 34px 36px 36px; background: url(/art/ui-parchment.webp) 0 0 / 220px;
   border-image: url(/art/ui-notebook-frame.webp) 230 / 42px round;
@@ -507,13 +507,13 @@ button:active:not(:disabled) { scale: .96; }
 .notebook td > .cell .glyph { position: absolute; inset: 0; display: grid; place-items: center; font: inherit; }
 .notebook td > .cell:is(.m-v, .m-x) .glyph { font-size: 0; }
 .notebook td > .cell:is(.m-v, .m-x) .glyph::before { content: ''; width: 62%; aspect-ratio: 1; background: currentColor; mask: var(--mark) center / contain no-repeat; }
-.notebook .cell.m-v { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 12.8l5 5.2L19.8 6.2' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); color: var(--ink-green); }
-.notebook .cell.m-x { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E"); color: var(--ink-red); }
+.notebook .cell.m-v { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4.5 12.8l5 5.2L19.8 6.2' fill='none' stroke='%23000' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); color: var(--mark-green); }
+.notebook .cell.m-x { --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' fill='none' stroke='%23000' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E"); color: var(--mark-red); }
 .notebook .cell.m-q { color: #7a5a12; background: #f1d48a77; }
-.notebook .cell.m-bang { color: var(--ink-green); background: #9fd6a888; box-shadow: inset 0 0 0 2px var(--ink-green); }
-/* Marks the game made are fixed: a card they hold is a check on a green wash, a card they lack a faded cross. */
-.notebook .cell.auto.m-v { background: #cfe6c8; }
-.notebook .cell.auto.m-x { color: #8a6f2e99; }
+.notebook .cell.m-bang { color: #5b2a86; background: #d6bdf088; box-shadow: inset 0 0 0 2px #5b2a86; }
+/* Every check is green and every cross red: vivid when I made it, muted when the game did (those are fixed). */
+.notebook .cell.auto.m-v { color: #6f9a76; }
+.notebook .cell.auto.m-x { color: #b98880; }
 .notebook .cell.auto.m-x .glyph::before { width: 46%; }
 /* Along the foot of the box: five fixed places, one per number 1-5, on a rail of their own so they never crowd the mark. */
 .notebook .cell .slots { position: absolute; inset: auto 2px 1px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); direction: ltr;
@@ -533,8 +533,8 @@ button:active:not(:disabled) { scale: .96; }
 .note-pick .cell.on, .note-pick .num.on { background: #fff9; box-shadow: inset 0 0 0 2px var(--ink-red); }
 .note-pick .num { color: #1c1530; }
 .note-pick .erase { color: #1c1530; font-size: 1.2rem; }
-.notebook .note-pick .m-x { color: var(--ink-red); }
-.notebook .note-pick .m-v { color: var(--ink-green); }
+.notebook .note-pick .m-x { color: var(--mark-red); }
+.notebook .note-pick .m-v { color: var(--mark-green); }
 .note-pick .num:focus-visible, .note-pick .cell:focus-visible { outline: 2px solid var(--ink-red); outline-offset: 1px; }
 .notebook .cell.fresh .glyph { animation: ink .3s ease-out; }
 .notebook footer { margin-top: .6rem; padding-top: .45rem; border-top: 1px solid var(--rule); font-size: .78rem; }
