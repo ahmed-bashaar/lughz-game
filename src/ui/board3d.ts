@@ -555,6 +555,7 @@ export class Board3D {
 
     this.camera.position.copy(OVERVIEW_AT).addScaledVector(OVERVIEW_DIR, 42);
     this.controls = new OrbitControls(this.camera, this.canvas);
+    this.canvas.style.cursor = ''; // the controls put the system arrow on the canvas; ours comes from the stylesheet
     // The camera is directed, not steered: it shows what's happening or the whole board.
     Object.assign(this.controls, { enabled: false, enableDamping: true, minDistance: 8, maxDistance: 200, minPolarAngle: 0.1, maxPolarAngle: 1.2 });
     this.controls.target.copy(OVERVIEW_AT); // frame the whole table, near edge included
