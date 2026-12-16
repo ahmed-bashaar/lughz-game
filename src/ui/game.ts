@@ -137,6 +137,8 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
   let stepKey = '';
   let seenLog = -1;
   let dealt = false;
+  let handOpen = false; // cards lie face down until their holder asks to see them
+  let handFor = -1;
   let notesDrawn = ''; // the data the notebook was last drawn from
   const logList = h('ol');
   /** Replay a one-off entrance animation. */
@@ -201,6 +203,7 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
       handle.hidden = true;
       redraw(step, null, () => []); // the last player's buttons go now, not after the hand-off scene
       redraw(handPane, null, () => []), redraw(drawer, null, () => []);
+      handOpen = false;
       stageScenes();
       await scenesDone();
       // Why the device goes to them: to answer a suggestion in private, or to see the card just picked for them.
@@ -284,13 +287,16 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     };
 
     const hand = sess.hand();
-    if (redraw(handPane, [getLang(), hand], () => [
-        h('div', { class: `hand ${dealt ? '' : 'deal-in'}`, style: { '--n': String(hand.length) } },
+    if (handFor !== me) (handFor = me), (handOpen = false);
+    const flipHand = () => ((handOpen = !handOpen), sfx('flip', 0.4), render());
+    if (redraw(handPane, [getLang(), hand, handOpen], () => [
+        h('div', { class: `hand ${handOpen ? '' : 'face-down'} ${dealt ? '' : 'deal-in'}`, style: { '--n': String(hand.length) }, onclick: flipHand, 'aria-hidden': String(!handOpen) },
           hand.map((c, i) => {
             const el = cardEl(c, images);
             el.style.setProperty('--i', String(i - (hand.length - 1) / 2));
             return el;
-          }))])) dealt ||= hand.length > 0;
+          })),
+        hand.length > 0 && h('button', { class: 'hand-toggle', 'aria-pressed': String(handOpen), onclick: flipHand }, t(handOpen ? 'hideCards' : 'showCards'))])) dealt ||= hand.length > 0;
 
     const notesKey = JSON.stringify([s.log.length, s.players.map((p) => p.out), sess.notes(), sess.shown().length, hand, board.highlights]);
     if (redraw(drawer, [getLang(), me], () => [

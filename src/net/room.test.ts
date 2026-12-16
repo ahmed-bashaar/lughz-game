@@ -428,3 +428,18 @@ it('starts with the candle clock when the host asks for it', async () => {
   await drain();
   expect(c.rs!.timer).toBe(true);
 });
+
+it('a card a bot shows counts as shown by that bot, not by a player who passed before it', async () => {
+  const { a } = await setup();
+  const me = a.rs!.seats.indexOf('a');
+  const [passer, shower] = [1, 2].map((k) => (me + k) % 3);
+  hostEdit(a, (rs) => {
+    const g = rs.game!;
+    g.log.push({ t: 'suggest', p: me, s: { suspect: 'lulu', weapon: 'sayf', room: 'diwan' } } as never);
+    const at = g.log.length - 1;
+    rs.refutes.push({ at, seat: passer }, { at, seat: shower });
+    rs.autoShown.push({ at, card: 'sayf' });
+  });
+  await drain();
+  expect(a.priv.seen).toContainEqual({ by: shower, card: 'sayf' });
+});

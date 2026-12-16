@@ -480,7 +480,7 @@ export class Room {
     for (const a of rs.autoShown.slice(prev?.autoShown.length ?? 0)) {
       const sug = rs.game!.log[a.at];
       const to = sug?.t === 'suggest' && this.seenOf(sug.p);
-      if (to) to.push({ by: rs.refutes.find((r) => r.at === a.at && r.commit === undefined)?.seat ?? -1, card: a.card });
+      if (to) to.push({ by: rs.refutes.findLast((r) => r.at === a.at)?.seat ?? -1, card: a.card });
     }
   }
 

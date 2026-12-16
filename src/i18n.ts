@@ -51,6 +51,8 @@ const T = {
   show: ['أظهر', 'Show'],
   youHaveNone: ['ليس معك أيٌّ منها', 'You have none of these', 'ليس معكِ أيٌّ منها'],
   hand: ['أوراقك', 'Your cards'],
+  showCards: ['اكشف أوراقك', 'Show your cards'],
+  hideCards: ['اقلب أوراقك', 'Hide your cards'],
   notes: ['الملاحظات', 'Notes'],
   log: ['السجل', 'Log'],
   suspects: ['المشتبه بهم', 'Suspects'],

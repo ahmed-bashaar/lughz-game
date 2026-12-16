@@ -155,10 +155,21 @@ h1, h2, h3, h4 { margin: 0.4em 0; }
 .card.can { box-shadow: 0 0 0 3px var(--gold-hi); animation: beckon 1.4s ease-in-out infinite; }
 .card.dim { opacity: 0.35; }
 .card.back { width: 54px; aspect-ratio: 3 / 4; padding: 0; background: url(/art/ui-cardback.webp) center / cover, #231b42; border: 2px solid var(--gold); }
-.card.flip { animation: flip .6s ease-out both; }
+.card.flip { animation: flip .6s both; }
+/* A card turning over shows its back for the first half of the turn, then its face. */
+.card.flip, .scene.verdict .cards .card { position: relative; }
+.card.flip::after, .scene.verdict .cards .card::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; pointer-events: none;
+  background: url(/art/ui-cardback.webp) center / cover, #231b42; box-shadow: inset 0 0 0 2px var(--gold); animation: flip-back .6s both; }
+.scene.verdict .cards .card::after { animation-duration: .7s; animation-delay: inherit; }
+@keyframes flip-back { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
+/* Face down until asked: the back covers each card in the hand. */
+.hand.face-down { cursor: var(--hand, pointer); }
+.hand.face-down .card { position: relative; }
+.hand.face-down .card::before, .hand.face-down .card:hover::before { background: url(/art/ui-cardback.webp) center / cover, #231b42; box-shadow: inset 0 0 0 2px var(--gold); border-radius: inherit; }
+.hand-toggle { display: block; margin: .4rem auto 0; }
 .pick .card { width: 76px; }
 @keyframes beckon { 50% { transform: translateY(-3px); } }
-@keyframes flip { from { transform: perspective(600px) rotateY(180deg); filter: brightness(.3); } }
+@keyframes flip { 0% { transform: perspective(600px) rotateY(180deg); filter: brightness(.6); animation-timing-function: ease-in; } 50% { transform: perspective(600px) rotateY(90deg); animation-timing-function: ease-out; } 100% { transform: perspective(600px) rotateY(0); } }
 
 .notes summary, .log summary { cursor: var(--hand, pointer); font-weight: 700; margin-top: 0.8rem; }
 .notes-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
@@ -350,7 +361,7 @@ ul.members button.kick:hover { color: #fff; background: #7a1f1f; }
 .scene.intro p { font-size: clamp(1.2rem, 3vw, 2rem); }
 /* The envelope: three cards flip one by one, then the verdict lands in its own painting. */
 .scene.verdict .cards { top: 12%; inset-inline-start: auto; left: 50%; translate: -50%; z-index: 4; }
-.scene.verdict .cards .card { width: clamp(80px, 15cqw, 150px); animation: flip .7s ease-out .5s both; }
+.scene.verdict .cards .card { width: clamp(80px, 15cqw, 150px); animation: flip .7s .5s both; }
 .scene.verdict .cards .card:nth-child(2) { animation-delay: 1.3s; }
 .scene.verdict .cards .card:nth-child(3) { animation-delay: 2.1s; }
 .scene.verdict.landed .cards { top: .8rem; scale: .7; translate: -50% -15%; transition: .5s; }

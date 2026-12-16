@@ -1,6 +1,7 @@
 import { COLORS, SUSPECTS, type Suspect } from '../game/data';
 import { identity, saveIdentity, store, type Identity } from '../identity';
 import { fmt, getLang, nameOf, t } from '../i18n';
+import { reachable } from '../game/engine';
 import { auditRoom } from '../net/audit';
 import { Mesh } from '../net/mesh';
 import { MAX_PLAYERS, MIN_PLAYERS, Room, type Role } from '../net/room';
@@ -304,6 +305,8 @@ function displayScreen(room: Room, ctx: Ctx, mesh: Mesh, online: boolean): HTMLE
     const g = rs.game;
     const fresh = g.log.length !== seen ? 'fresh' : '';
     seen = g.log.length;
+    // The squares and rooms the player can move to light up here too, as they do on their phone.
+    board.highlights = g.phase === 'move' && g.roll ? reachable(g, g.players[g.turn].suspect, g.roll) : [];
     board.draw();
     root.dataset.heat = String(heat(g));
     scenes.push(g);
