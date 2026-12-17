@@ -124,9 +124,9 @@ export function gameScreen(sess: Session, images: Images, onExit: () => void, op
     root.classList.toggle('notes-open', open);
     handle.setAttribute('aria-expanded', String(open));
   }
-  // A tap anywhere outside the notebook (and its tab) closes it.
+  // A tap anywhere outside the notebook (and its tab) closes it; on phones the drawer's own empty edge counts as outside.
   document.addEventListener('pointerdown', (e) => {
-    if (root.isConnected && root.classList.contains('notes-open') && !drawer.contains(e.target as Node) && !handle.contains(e.target as Node)) setNotes(false);
+    if (root.isConnected && root.classList.contains('notes-open') && (!drawer.contains(e.target as Node) || e.target === drawer) && !handle.contains(e.target as Node)) setNotes(false);
   });
   function setTab(next: Tab) {
     if (root.dataset.tab !== next) restart(root, 'tab-in');

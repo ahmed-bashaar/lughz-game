@@ -675,7 +675,8 @@ button:active:not(:disabled) { scale: .96; }
     padding: calc(2.6rem + env(safe-area-inset-top)) 0 1rem; padding-inline-end: .5rem; pointer-events: none; } /* flush with the tab */
   .play .drawer > * { pointer-events: auto; } /* a tap beside the notebook reaches the game, and closes it */
   [dir='rtl'] .play .drawer { --side: -1; }
-  .play.notes-open .drawer { position: fixed; transform: none; visibility: visible; transition: transform .3s ease; }
+  /* Open, the drawer takes touches itself, so a swipe scrolls the notebook and never the page behind it; a tap on its empty edge still closes it. */
+  .play.notes-open .drawer { position: fixed; transform: none; visibility: visible; transition: transform .3s ease; pointer-events: auto; overscroll-behavior: contain; }
   /* The notebook's own leather tab: against the screen's edge when shut, against the notebook's when open. */
   .notes-handle { display: block; position: fixed; z-index: 16; top: calc(42% - 33px); inset-inline-end: 0; width: 42px; height: 130px; padding: 0;
     border: 0; border-radius: 0; background: none; box-shadow: none; filter: drop-shadow(-2px 3px 6px #000a); transition: inset-inline-end .3s ease; }
